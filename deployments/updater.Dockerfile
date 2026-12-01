@@ -4,7 +4,7 @@
 # stack with the Docker socket. Build from the repository root:
 #   docker build -f deployments/updater.Dockerfile -t polythought-updater .
 # On the builder's own platform, Go cross-compiling for the image's (D373): no emulation.
-FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
 
 ARG TARGETOS TARGETARCH
 
