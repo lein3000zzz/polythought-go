@@ -73,7 +73,7 @@ func TestTradeScope(t *testing.T) {
 		_, err = svc.Activate(ctx, build, "wf-1")
 		require.ErrorIs(t, err, domain.ErrInsufficientScope)
 
-		_, err = svc.Run(ctx, build, "wf-1", "")
+		_, err = svc.Run(ctx, build, "wf-1", "", workflows.Call{})
 		require.ErrorIs(t, err, domain.ErrInsufficientScope)
 		assert.Contains(t, err.Error(), "it needs the live scope")
 		// The mocks were asked to create, save, switch on or run nothing.
@@ -96,7 +96,7 @@ func TestTradeScope(t *testing.T) {
 			_, err = svc.Activate(ctx, p, "wf-1")
 			require.NoError(t, err)
 
-			_, err = svc.Run(ctx, p, "wf-1", "")
+			_, err = svc.Run(ctx, p, "wf-1", "", workflows.Call{})
 			require.NoError(t, err)
 		}
 	})

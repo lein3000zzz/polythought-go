@@ -113,6 +113,7 @@ __all__ = [
     "LiveCaps",
     "LiveConfirm",
     "LiveConfirmRequest",
+    "LogLine",
     "LoggedOrder",
     "LoggedOrderPage",
     "LoginRequest",
@@ -1229,6 +1230,11 @@ class LiveConfirmRequest(TypedDict):
     run: NotRequired[bool]
 
 
+class LogLine(TypedDict):
+    level: Literal["log", "info", "warn", "error"]
+    text: str
+
+
 class LoggedOrder(TypedDict):
     at: str
     # By is the agent or token behind its run when it was placed; absent for you.
@@ -1456,6 +1462,10 @@ class NodeRun(TypedDict):
     finishedAt: NotRequired[str]
     # items per input port
     input: NotRequired[dict[str, int]]
+    # Logs are the lines the node wrote as it ran, such as a code node's ctx.log calls: the first
+    # 100, each cut short. The text is the code's, and may repeat what it read. Execution lists
+    # leave them out.
+    logs: NotRequired[list[LogLine]]
     nodeId: str
     # items per output port
     output: NotRequired[dict[str, int]]
@@ -1973,7 +1983,14 @@ class RunCounts(TypedDict):
 
 
 class RunRequest(TypedDict):
-    # Trigger is the trigger node to start from; left out means the manual trigger.
+    # Body is the body of the call an inbound webhook trigger runs as if it had: any JSON, read as
+    # a real call's would be. For inbound webhook triggers only.
+    body: NotRequired[Any]
+    # Query is that call's query, each name's values. For inbound webhook triggers only.
+    query: NotRequired[dict[str, list[str]]]
+    # Trigger is the trigger node to start from; left out means the only manual trigger, or else
+    # the only schedule, or else the only inbound webhook, and with a body or a query, the only
+    # inbound webhook.
     trigger: NotRequired[str]
 
 

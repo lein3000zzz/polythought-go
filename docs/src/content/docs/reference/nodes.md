@@ -43,7 +43,7 @@ Each node has a page with its settings. In the editor, the node list on the left
 
 | Node | Type | What it does |
 |---|---|---|
-| [Airport reading](/docs/reference/nodes/weather/airport/) | `weather.airport` | Puts an airport's latest observation on each item, its METAR from aviationweather.gov, with the day's high and low so far as the temperature markets count them: routine reports only, in the local day. |
+| [Airport reading](/docs/reference/nodes/weather/airport/) | `weather.airport` | Puts an airport's latest observation on each item, its METAR from aviationweather.gov, with the day's high and low so far as the temperature markets count them: routine reports only, in the local day, and in the whole degrees the markets resolve on. |
 | [Weather forecast](/docs/reference/nodes/weather/forecast/) | `weather.forecast` | Puts a forecast on each item: the daily highs and lows of several weather models side by side, from Open-Meteo, for a city Polymarket lists temperature markets for or any place. |
 
 ## Data

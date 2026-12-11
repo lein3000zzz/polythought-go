@@ -28,7 +28,8 @@ var _ engine.Node = (*Airport)(nil)
 
 // Airport puts an airport's latest observation on each item, its METAR, and the day's high
 // and low so far as the temperature markets count them: routine reports only, no SPECI, in
-// tenths of a degree Celsius, through the station's local day (D441).
+// tenths of a degree Celsius, through the station's local day (D441). The whole degrees
+// the markets resolve on go along, made whole by the city's rule.
 type Airport struct {
 	weather ports.WeatherReader
 	now     func() time.Time
@@ -61,6 +62,10 @@ var airportField = engine.Field{Name: "airport", Kind: engine.FieldObject, Descr
 		shape.Nullable(shape.Number("low", "The lowest so far, in the unit.")),
 		shape.Nullable(shape.Number("highC", "The highest so far, in °C.")),
 		shape.Nullable(shape.Number("lowC", "The lowest so far, in °C.")),
+		shape.Nullable(shape.Number("highWhole", "The highest so far as the markets resolve on it: a whole degree in the unit. "+
+			"The nearest, a value ending in exactly half going up (16.5 is 17, -8.5 is -8), taken from the tenths of °C "+
+			"and in °F converted exactly first; for Hong Kong, the whole degree at or below.")),
+		shape.Nullable(shape.Number("lowWhole", "The lowest so far as the markets resolve on it, made whole the same way.")),
 		shape.Number("reports", "The routine reports counted."),
 	}},
 	shape.Optional(shape.Text("note", "What the city's markets resolve by, when not its station's METARs.")),
@@ -71,7 +76,8 @@ func (*Airport) Type() engine.NodeType {
 		Name:  AirportType,
 		Label: "Airport reading",
 		Description: "Puts an airport's latest observation on each item, its METAR from aviationweather.gov, with the " +
-			"day's high and low so far as the temperature markets count them: routine reports only, in the local day.",
+			"day's high and low so far as the temperature markets count them: routine reports only, in the local day, " +
+			"and in the whole degrees the markets resolve on.",
 		Inputs:  []string{engine.DefaultPort},
 		Outputs: []string{engine.DefaultPort},
 		Reads:   true,
@@ -284,6 +290,16 @@ func readingJSON(a airportAsk, obs []ports.Observation, now time.Time) map[strin
 		return *f
 	}
 
+	// whole is a reading as the markets resolve on it, from its tenths of °C: not from the
+	// unit's tenth, which would round twice (4.7 °C is 40.46 °F, so 40, not 40.5's 41).
+	whole := func(c *float64) any {
+		if c == nil {
+			return nil
+		}
+
+		return a.city.Rounding.Whole(*c, a.f)
+	}
+
 	out := map[string]any{
 		"station": latest.Station, "name": latest.Name, "city": nil, "observedAt": latest.ObservedAt.UTC(),
 		"routine": latest.Routine, "temp": in(latest.TempC), "tempC": ptr(latest.TempC), "dewpoint": in(latest.DewpointC),
@@ -291,7 +307,8 @@ func readingJSON(a airportAsk, obs []ports.Observation, now time.Time) map[strin
 		"wind": map[string]any{"dir": intOrNil(latest.WindDir), "speedKt": intOrNil(latest.WindKt), "gustKt": intOrNil(latest.GustKt)},
 		"raw":  latest.Raw,
 		"today": map[string]any{
-			"date": date, "zone": a.loc.String(), "high": in(high), "low": in(low), "highC": ptr(high), "lowC": ptr(low), "reports": counted,
+			"date": date, "zone": a.loc.String(), "high": in(high), "low": in(low), "highC": ptr(high), "lowC": ptr(low),
+			"highWhole": whole(high), "lowWhole": whole(low), "reports": counted,
 		},
 	}
 

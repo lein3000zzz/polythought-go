@@ -765,7 +765,7 @@ func (a *app) handleConfirmed() {
 			return "", err
 		}
 
-		e, err := a.workflows.Run(ctx, p, c.WorkflowID, in.Trigger)
+		e, err := a.workflows.Run(ctx, p, c.WorkflowID, in.Trigger, in.Call)
 		if err != nil {
 			return "", err
 		}
@@ -1092,6 +1092,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 
 	a.code = code.New(compiler, runner, code.Data{
 		Markets: pmc.reader, Events: pmc.reader, OrderBooks: a.quotes.Books(pmc.reader), Wallets: a.wallets, Positions: pmc.reader,
+		History: pmc.reader,
 	})
 
 	// Every trade on Polymarket, while anyone follows a trader, with the Data API

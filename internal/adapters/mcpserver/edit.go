@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -24,10 +25,11 @@ import (
 type Editing interface {
 	Create(ctx context.Context, p auth.Principal, def workflows.Definition) (domain.Workflow, error)
 	Update(ctx context.Context, p auth.Principal, id domain.WorkflowID, version int, def workflows.Definition) (domain.Workflow, error)
+	DryRun(ctx context.Context, p auth.Principal, id domain.WorkflowID, version int, def workflows.Definition) (workflows.DryRun, error)
 	Delete(ctx context.Context, p auth.Principal, id domain.WorkflowID) error
 	Activate(ctx context.Context, p auth.Principal, id domain.WorkflowID) (domain.Workflow, error)
 	SwitchOff(ctx context.Context, p auth.Principal, id domain.WorkflowID, cancelOrders bool) (domain.Workflow, error)
-	Run(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID) (domain.Execution, error)
+	Run(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID, call workflows.Call) (domain.Execution, error)
 	CancelExecution(ctx context.Context, p auth.Principal, id domain.WorkflowID, execID domain.ExecutionID) (domain.Execution, error)
 	Answer(ctx context.Context, p auth.Principal, id domain.WorkflowID, execID domain.ExecutionID, option int) error
 }
@@ -59,12 +61,31 @@ type updateIn struct {
 	ID      string `json:"id" jsonschema:"the workflow's ID"`
 	Version int    `json:"version" jsonschema:"the version you read it at, as get_workflow gave it: a newer one means someone changed it since"`
 	writeIn
+
+	DryRun bool `json:"dryRun,omitempty" jsonschema:"check the change as saving it would, and say what it would do, saving nothing"`
 }
 
 type savedOut struct {
 	workflowSummary
 
 	Hidden []string `json:"hidden,omitempty" jsonschema:"personal settings kept as they were, as node.setting"`
+	// DryRun is what saving the change would do, for a dry run.
+	DryRun *dryRunOut `json:"dryRun,omitempty" jsonschema:"for dryRun: what saving the change would do; nothing was saved, and the rest is the workflow as it is"`
+}
+
+type dryRunOut struct {
+	WouldSave         bool         `json:"wouldSave" jsonschema:"no problems: the same call without dryRun would save it"`
+	Problems          []problemOut `json:"problems" jsonschema:"what saving it would refuse, node by node, as check_workflow says them"`
+	Changes           changesOut   `json:"changes" jsonschema:"what it would change of the graph, by node ID; where nodes sit on the canvas aside"`
+	NeedsConfirmation bool         `json:"needsConfirmation" jsonschema:"saving it would wait for the user to confirm it, as a change to a workflow that trades live and is on"`
+}
+
+type changesOut struct {
+	NodesAdded         []string  `json:"nodesAdded,omitempty"`
+	NodesRemoved       []string  `json:"nodesRemoved,omitempty"`
+	NodesChanged       []string  `json:"nodesChanged,omitempty" jsonschema:"nodes kept whose type, name, notes, failure handling or settings would change"`
+	ConnectionsAdded   []connOut `json:"connectionsAdded,omitempty"`
+	ConnectionsRemoved []connOut `json:"connectionsRemoved,omitempty"`
 }
 
 type switchIn struct {
@@ -76,7 +97,10 @@ type switchIn struct {
 
 type runIn struct {
 	ID      string `json:"id" jsonschema:"the workflow's ID"`
-	Trigger string `json:"trigger,omitempty" jsonschema:"the manual trigger or schedule to start from, when it has several"`
+	Trigger string `json:"trigger,omitempty" jsonschema:"the trigger to start from, when it has several"`
+	// Body and Query are the call an inbound webhook trigger runs as if it had.
+	Body  any                 `json:"body,omitempty" jsonschema:"for an inbound webhook trigger: the body of the call to run it as if it had, any JSON, read as a real call's would be"`
+	Query map[string][]string `json:"query,omitempty" jsonschema:"for an inbound webhook trigger: that call's query, each name's values"`
 }
 
 type deletedOut struct {
@@ -107,7 +131,9 @@ func (s *Server) addEditTools(srv *mcp.Server) {
 		Description: "Replace a workflow's graph with workflow code or JSON, as get_workflow gave it and changed: the version " +
 			"you read must still be current. Nodes it had keep their places on the canvas; new ones go beside theirs. Personal " +
 			`settings left {"$personal": "hidden"} keep their values. One that runs carries on with the new graph; one that ` +
-			"trades live and is on may wait for the user to confirm the change, as get_confirmation then says.",
+			"trades live and is on may wait for the user to confirm the change, as get_confirmation then says. With dryRun, " +
+			"nothing is saved, held or restarted: it runs every check saving would and says the problems, the nodes and " +
+			"connections it would add, remove and change, and whether the user would have to confirm it.",
 		Handle: s.updateWorkflow,
 	})
 
@@ -127,9 +153,10 @@ func (s *Server) addEditTools(srv *mcp.Server) {
 
 	add(s, srv, Tool[runIn, executionOut]{
 		Name: "run_workflow", Title: "Run a workflow", Scope: domain.ScopeBuild,
-		Description: "Run a workflow once, now, from its manual trigger or schedule, and wait for it to end: each node's " +
-			"status and counts, as get_execution has them; get_execution_items gives the items it kept. One that trades " +
-			"live may wait for the user to confirm it, as get_confirmation then says.",
+		Description: "Run a workflow once, now, from its manual trigger, schedule or inbound webhook, and wait for it to end: " +
+			"each node's status, counts and logged lines, as get_execution has them; get_execution_items gives the items it kept. An " +
+			"inbound webhook runs as if its address were called with the body and query given, or with nothing; only it " +
+			"takes them. One that trades live may wait for the user to confirm it, as get_confirmation then says.",
 		Handle: s.runWorkflow,
 	})
 
@@ -227,16 +254,63 @@ func (s *Server) updateWorkflow(ctx context.Context, p auth.Principal, in update
 
 	def.Nodes = workflowcode.Place(def.Nodes, def.Connections, places)
 
-	w, err := s.edit.Update(ctx, p, id, in.Version, def)
-	if errors.Is(err, domain.ErrConflict) {
-		return savedOut{}, fmt.Errorf("%w: the workflow changed since version %d; get_workflow again and make the change on that", domain.ErrConflict, in.Version)
+	if in.DryRun {
+		dry, err := s.edit.DryRun(ctx, p, id, in.Version, def)
+		if err != nil {
+			return savedOut{}, changedSince(err, in.Version)
+		}
+
+		sum, err := s.summaryOf(ctx, was)
+		if err != nil {
+			return savedOut{}, err
+		}
+
+		return savedOut{workflowSummary: sum, DryRun: dryRunOf(dry)}, nil
 	}
 
+	w, err := s.edit.Update(ctx, p, id, in.Version, def)
 	if err != nil {
-		return savedOut{}, err
+		return savedOut{}, changedSince(err, in.Version)
 	}
 
 	return s.savedOf(ctx, w)
+}
+
+// changedSince says what to do about a version changed since it was read.
+func changedSince(err error, version int) error {
+	if errors.Is(err, domain.ErrConflict) {
+		return fmt.Errorf("%w: the workflow changed since version %d; get_workflow again and make the change on that", domain.ErrConflict, version)
+	}
+
+	return err
+}
+
+func dryRunOf(d workflows.DryRun) *dryRunOut {
+	ids := func(nodes []domain.NodeID) []string {
+		out := make([]string, len(nodes))
+		for i, n := range nodes {
+			out[i] = string(n)
+		}
+
+		return out
+	}
+
+	conns := func(cs []domain.Connection) []connOut {
+		out := make([]connOut, len(cs))
+		for i, c := range cs {
+			out[i] = connOut{From: string(c.From), FromPort: c.FromPort, To: string(c.To), ToPort: c.ToPort}
+		}
+
+		return out
+	}
+
+	return &dryRunOut{
+		WouldSave: len(d.Problems) == 0, Problems: problemsOf(d.Problems), NeedsConfirmation: d.Confirm,
+		Changes: changesOut{
+			NodesAdded: ids(d.Changes.NodesAdded), NodesRemoved: ids(d.Changes.NodesRemoved), NodesChanged: ids(d.Changes.NodesChanged),
+			ConnectionsAdded: conns(d.Changes.ConnectionsAdded), ConnectionsRemoved: conns(d.Changes.ConnectionsRemoved),
+		},
+	}
 }
 
 func (s *Server) savedOf(ctx context.Context, w domain.Workflow) (savedOut, error) {
@@ -278,7 +352,18 @@ func (s *Server) switchWorkflow(ctx context.Context, p auth.Principal, in switch
 }
 
 func (s *Server) runWorkflow(ctx context.Context, p auth.Principal, in runIn) (executionOut, error) {
-	e, err := s.edit.Run(ctx, p, domain.WorkflowID(in.ID), domain.NodeID(in.Trigger))
+	call := workflows.Call{Query: in.Query}
+
+	if in.Body != nil {
+		body, err := json.Marshal(in.Body)
+		if err != nil {
+			return executionOut{}, invalid("body: it is not JSON")
+		}
+
+		call.Body = body
+	}
+
+	e, err := s.edit.Run(ctx, p, domain.WorkflowID(in.ID), domain.NodeID(in.Trigger), call)
 	if err != nil {
 		return executionOut{}, err
 	}

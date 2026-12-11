@@ -121,8 +121,13 @@ func (n *Node) Run(ctx context.Context, rc engine.RunContext, in engine.Ports) (
 		Execution: ports.CodeExecution{ID: string(rc.ExecutionID), WorkflowID: string(rc.WorkflowID), StartedAt: rc.StartedAt},
 	})
 
+	// What the code logged is kept on the node's run, and goes to the server's log too.
 	for _, l := range res.Logs {
 		n.log.Info(ctx, l.Text, "workflow_id", rc.WorkflowID, "execution_id", rc.ExecutionID, "node_id", rc.NodeID, "level", l.Level)
+
+		if rc.Log != nil {
+			rc.Log(l.Level, l.Text)
+		}
 	}
 
 	var codeErr *domain.CodeError

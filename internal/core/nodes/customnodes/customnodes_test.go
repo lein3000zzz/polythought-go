@@ -9,6 +9,7 @@ import (
 
 	"github.com/lein3000zzz/the-watchers/pkg/observability/logging"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
@@ -16,18 +17,20 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/customnodes"
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/shape"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
+	loggingmocks "github.com/lein3000zzz/polythought-go/internal/mocks/logging"
 )
 
 // caller answers with what it is given to, and keeps the call.
 type caller struct {
 	got    ports.CodeCall
 	output string
+	logs   []ports.CodeLog
 	err    error
 }
 
 func (c *caller) Call(_ context.Context, call ports.CodeCall) (ports.CodeResult, error) {
 	c.got = call
-	return ports.CodeResult{Output: json.RawMessage(c.output)}, c.err
+	return ports.CodeResult{Output: json.RawMessage(c.output), Logs: c.logs}, c.err
 }
 
 var started = time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
@@ -87,6 +90,27 @@ func jsons(items []engine.Item) []map[string]any {
 	}
 
 	return out
+}
+
+// What the code logged is kept on the node's run, and goes to the server's log too.
+func TestLogs(t *testing.T) {
+	t.Parallel()
+
+	log := loggingmocks.NewMockLogger(t)
+	log.EXPECT().Info(mock.Anything, "2 items", []any{
+		"workflow_id", domain.WorkflowID("wf-1"), "execution_id", domain.ExecutionID("ex-1"), "node_id", domain.NodeID("n"), "level", "warn",
+	}).Once()
+
+	var kept []domain.LogLine
+
+	node := customnodes.New(split(), &caller{output: `{"wide":[],"tight":[]}`, logs: []ports.CodeLog{{Level: "warn", Text: "2 items"}}}, log)
+	_, err := node.Run(context.Background(), engine.RunContext{
+		ExecutionID: "ex-1", WorkflowID: "wf-1", NodeID: "n", Params: engine.LiteralParams(node.Type(), nil),
+		Log: func(level, text string) { kept = append(kept, domain.LogLine{Level: level, Text: text}) },
+	}, engine.Ports{engine.DefaultPort: {{JSON: map[string]any{"spread": "0.01"}}}})
+	require.NoError(t, err)
+
+	assert.Equal(t, []domain.LogLine{{Level: "warn", Text: "2 items"}}, kept)
 }
 
 func TestTypeOf(t *testing.T) {

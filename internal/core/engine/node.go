@@ -79,6 +79,9 @@ type RunContext struct {
 	// By is the agent or token behind the execution (D407), for what the node does in its
 	// name, such as an order (D408): zero for the user.
 	By domain.Actor
+	// Log keeps a line on the node's run, for whoever inspects the execution, as code
+	// nodes keep what their code logged; see domain.NodeRun.Logs. Nil keeps nothing.
+	Log func(level, text string)
 }
 
 type TriggerContext struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,8 +20,8 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 )
 
-// settle is how long a session's close may take to reach the ledger. The SDK closes one in
-// the background, and on a busy runner under the race detector that has taken over a second.
+// settle is how long a session's close may take to reach the ledger: the SDK closes one in
+// the background.
 const settle = 5 * time.Second
 
 // ledger keeps sessions in memory, as the database does.
@@ -28,11 +29,14 @@ type ledger struct {
 	mu         sync.Mutex
 	rows       map[string]ports.MCPSession
 	superseded []string
+	opened     []string // every session it was asked to keep
 }
 
 func (l *ledger) Open(_ context.Context, s ports.MCPSession) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+
+	l.opened = append(l.opened, s.ID)
 
 	if _, ok := l.rows[s.ID]; !ok {
 		l.rows[s.ID] = s
@@ -100,6 +104,13 @@ func (l *ledger) count() int {
 	return len(l.rows)
 }
 
+func (l *ledger) openedIDs() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return slices.Clone(l.opened)
+}
+
 // sessionServer is a server keeping its sessions in l, and a client of alice's agent.
 func sessionServer(t *testing.T, l *ledger) (*mcpserver.Server, func() *mcp.ClientSession) {
 	t.Helper()
@@ -142,6 +153,23 @@ func sessionServerWith(
 
 		return session, err
 	}
+}
+
+// discover is a client's probe of the protocol versions spoken, which the SDK's client sends
+// before it opens a session.
+func discover() *http.Request {
+	const version = "2026-07-28"
+
+	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"server/discover",`+
+		`"params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"`+version+`","io.modelcontextprotocol/clientCapabilities":{},`+
+		`"io.modelcontextprotocol/clientInfo":{"name":"claude-code","version":"2.1.300"}}}}`))
+	req.Header.Set("Authorization", "Bearer poa_agent")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Mcp-Protocol-Version", version)
+	req.Header.Set("Mcp-Method", "server/discover")
+
+	return req
 }
 
 // allowing lets n through, then none.
@@ -213,6 +241,30 @@ func TestSessionLimits(t *testing.T) {
 
 		_, err = first.CallTool(ctx, &mcp.CallToolParams{Name: "whoami"})
 		require.Error(t, err)
+	})
+
+	t.Run("a client's probe before it opens one, neither kept nor counted", func(t *testing.T) {
+		l := &ledger{rows: map[string]ports.MCPSession{}}
+		srv, open := sessionServerWith(t, l, func(d *mcpserver.Deps) {
+			d.SessionLimits = func() mcpserver.SessionLimits { return mcpserver.SessionLimits{PerHolder: 1} }
+		})
+
+		s, err := open("claude-code")
+		require.NoError(t, err)
+
+		_, err = s.CallTool(ctx, &mcp.CallToolParams{Name: "whoami"})
+		require.NoError(t, err)
+
+		// The SDK answers it on a session of its own, and closes that once it has.
+		probe := httptest.NewRecorder()
+		srv.ServeHTTP(probe, discover())
+		require.Equal(t, http.StatusOK, probe.Code, probe.Body.String())
+		require.Contains(t, probe.Body.String(), "supportedVersions")
+
+		assert.Equal(t, []string{s.ID()}, l.openedIDs(), "only the session the client opened")
+
+		_, err = s.CallTool(ctx, &mcp.CallToolParams{Name: "whoami"})
+		require.NoError(t, err, "not closed for the agent's limit")
 	})
 
 	t.Run("so many new ones a minute, per user", func(t *testing.T) {

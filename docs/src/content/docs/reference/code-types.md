@@ -563,6 +563,14 @@ export interface PolymarketMarketsSettings {
     slugs?: string[] | Expression;
     /** Only markets with these tags. */
     tagIds?: string[] | Expression;
+    /** In days from the run, like 7: only markets scheduled to end after then. The scheduled end is when Polymarket expects to settle it; a market can close earlier. Negative counts back. Empty for no bound. */
+    endsAfter?: number | Expression;
+    /** In days from the run, like 45: only markets scheduled to end before then. Empty for no bound. */
+    endsBefore?: number | Expression;
+    /** Only markets with at least this many dollars on their order books. Empty for any. */
+    minLiquidity?: DecimalText | number | Expression;
+    /** Only markets that have traded at least this many dollars over their life, not only the last 24 hours. Empty for any. */
+    minVolume?: DecimalText | number | Expression;
 }
 
 /** An item Markets (polymarket.markets) sends on. */
@@ -1918,6 +1926,42 @@ export declare const orderBooks: {
     get(tokenIds: string[], options?: {
         depth?: number;
     }): Promise<(OrderBook | null)[]>;
+};
+/** An outcome's price at one moment. */
+export interface PricePoint {
+    /** RFC 3339 text. */
+    at: string;
+    /** Text, like "0.0200": exact, for {@link dec}. */
+    price: string;
+}
+/** How far back a price history goes from now: an hour, 6 hours, a day, a week, 30 days, or all of it. */
+export type PriceWindow = '1h' | '6h' | '1d' | '1w' | '1m' | 'max';
+/** A time: a Date, RFC 3339 text, or milliseconds since 1970. */
+export type TimeLike = Date | string | number;
+/** Which prices {@link priceHistory.get} gives: a window back from now, or a start and an end. */
+export type PriceHistoryOptions = {
+    window?: PriceWindow;
+    start?: never;
+    end?: never;
+} | {
+    start: TimeLike;
+    end?: TimeLike;
+    window?: never;
+};
+/** Prices over time on Polymarket. */
+export declare const priceHistory: {
+    /**
+     * An outcome's prices, by its token ID, oldest first: over a window back from now, 1d
+     * unless given, or from start until end, now unless given, at most 30 days apart. About
+     * 500 points over the time asked, a minute apart at the finest; max gives the whole
+     * history at Polymarket's own resolution. A resolved market's last point is where it
+     * settled: 1 for the outcome that won, 0 for one that lost.
+     *
+     * @example
+     * const points = await priceHistory.get(tokenId, { window: '6h' })
+     * const change = dec(points[points.length - 1].price).minus(points[0].price)
+     */
+    get(tokenId: string, options?: PriceHistoryOptions): Promise<PricePoint[]>;
 };
 /** Your positions. */
 export declare const positions: {

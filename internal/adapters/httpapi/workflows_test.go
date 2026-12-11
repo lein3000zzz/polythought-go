@@ -53,6 +53,7 @@ func TestWorkflowRoutes(t *testing.T) {
 				"main":  {{JSON: json.RawMessage(`{"price":0.020}`)}},
 				"error": {{JSON: json.RawMessage(`{"v":1}`), Error: "boom"}},
 			},
+			Logs: []domain.LogLine{{Level: "warn", Text: "thin book <0.02>"}},
 		}},
 	}
 
@@ -261,7 +262,7 @@ func TestWorkflowRoutes(t *testing.T) {
 			name: "run without a body uses the manual trigger",
 			req:  request{method: "POST", path: "/api/v1/workflows/wf-1/run", headers: cookie},
 			setup: func(w *httpapimocks.MockWorkflowService, _ *httpapimocks.MockNodeTypes) {
-				w.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID("")).Return(exec, nil)
+				w.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID(""), workflows.Call{}).Return(exec, nil)
 			},
 			wantStatus: http.StatusOK,
 			wantBody: []string{
@@ -273,9 +274,33 @@ func TestWorkflowRoutes(t *testing.T) {
 			name: "run a named trigger",
 			req:  request{method: "POST", path: "/api/v1/workflows/wf-1/run", body: `{"trigger":"m2"}`, headers: cookie},
 			setup: func(w *httpapimocks.MockWorkflowService, _ *httpapimocks.MockNodeTypes) {
-				w.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID("m2")).Return(exec, nil)
+				w.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID("m2"), workflows.Call{}).Return(exec, nil)
 			},
 			wantStatus: http.StatusOK,
+		},
+		{
+			name: "run an inbound webhook as if called with a body and a query",
+			req: request{
+				method: "POST", path: "/api/v1/workflows/wf-1/run", headers: cookie,
+				body: `{"trigger":"hook","body":{"side":"yes","price":0.420},"query":{"city":["nyc"],"tag":["a","b"]}}`,
+			},
+			setup: func(w *httpapimocks.MockWorkflowService, _ *httpapimocks.MockNodeTypes) {
+				w.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID("hook"), workflows.Call{
+					Body:  json.RawMessage(`{"price":0.420,"side":"yes"}`), // its numbers as sent
+					Query: map[string][]string{"city": {"nyc"}, "tag": {"a", "b"}},
+				}).Return(exec, nil)
+			},
+			wantStatus: http.StatusOK,
+		},
+		{
+			name: "a body for a trigger that takes none is refused, saying why",
+			req:  request{method: "POST", path: "/api/v1/workflows/wf-1/run", body: `{"trigger":"manual","body":"hi"}`, headers: cookie},
+			setup: func(w *httpapimocks.MockWorkflowService, _ *httpapimocks.MockNodeTypes) {
+				w.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID("manual"), workflows.Call{Body: json.RawMessage(`"hi"`)}).
+					Return(domain.Execution{}, fmt.Errorf("%w: \"manual\" is not an inbound webhook trigger, and only those take a body and a query", domain.ErrInvalidInput))
+			},
+			wantStatus: http.StatusBadRequest,
+			wantBody:   []string{`"code":"invalid_input"`, `only those take a body and a query`},
 		},
 		{
 			name: "executions",
@@ -288,6 +313,7 @@ func TestWorkflowRoutes(t *testing.T) {
 			wantBody:   []string{`"executions":[{"id":"ex-1"`, `"nextCursor":"ex-1"`},
 			check: func(t *testing.T, w *ut.ResponseRecorder) {
 				assert.NotContains(t, w.Body.String(), "samples", "lists stay small")
+				assert.NotContains(t, w.Body.String(), "logs", "lists stay small")
 			},
 		},
 		{
@@ -298,6 +324,17 @@ func TestWorkflowRoutes(t *testing.T) {
 			},
 			wantStatus: http.StatusOK,
 			wantBody:   []string{`"workflowVersion":2`, `"triggeredBy":"manual"`, `"samples":{`},
+			check: func(t *testing.T, w *ut.ResponseRecorder) {
+				var got struct {
+					Runs []struct {
+						Logs []map[string]string `json:"logs"`
+					} `json:"runs"`
+				}
+
+				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+				require.Len(t, got.Runs, 1)
+				assert.Equal(t, []map[string]string{{"level": "warn", "text": "thin book <0.02>"}}, got.Runs[0].Logs, "the lines its node logged")
+			},
 		},
 		{
 			name: "a waiting execution says where and until when",
