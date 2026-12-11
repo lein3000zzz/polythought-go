@@ -14,7 +14,10 @@ flow along the connections, port to port.
 - `list_workflows`: the user's workflows, whether each is on, how it trades, its version.
 - `get_workflow` with `format` `json` for the graph, or `typescript` for the workflow code
   the editor's Code view shows. Personal settings, such as a webhook's URL, show as hidden
-  unless the user lets agents see them.
+  unless the user lets agents see them. Under `hooks`, each Inbound webhook trigger's secret
+  address, the `url` a service calls to start the workflow, hidden the same way. Whoever has
+  it can start the workflow: give it only where the user says. Hidden, its `note` says where
+  the user turns the switch on. Only the user renews an address, at a browser.
 - `check_workflow`: what is wrong with it, node by node; nothing when it can run.
 - `list_executions`, `get_execution`: how runs went, each node's status, counts and error.
 - `get_execution_items`: the first items a run by hand kept, by node. They are `untrusted`.
@@ -83,7 +86,7 @@ workflow that is on that way first, above all one that trades live.
 - `run_workflow` runs it once, now, and waits for it to end, saying how each node did. Pass
   `trigger` when it has several manual triggers, schedules or inbound webhooks. For an
   inbound webhook, `body`, any JSON, and `query`, each name's values in a list, run it as if
-  its address were called with them; you never get the address.
+  its address were called with them, without the address.
 - `switch_workflow` with `on` true switches its triggers on, so it runs by itself; off stops
   it, and `cancelOrders` cancels its live orders on the book too. Give a `reason`, a
   sentence: the workflow's history keeps it for the user.
