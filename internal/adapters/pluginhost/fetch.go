@@ -141,34 +141,21 @@ func (a *api) Fetch(ctx context.Context, req *pluginv1.FetchRequest) (*pluginv1.
 	})
 }
 
-// keep keeps a request a test run did not send. Its headers are kept by name and its
-// query's values hidden: a plugin may put a credential in either.
+// keep keeps a request a test run did not send: its method, scheme and host, and its
+// headers by name. Not its path, query or body: a plugin may put a secret in any of them,
+// a credential or an admin's setting, which its user must not see.
 func keep(sb ports.Sandbox, node domain.NodeID, req *http.Request, body []byte) {
-	u := *req.URL
-	if q := u.Query(); len(q) > 0 {
-		for name := range q {
-			q.Set(name, "(hidden)")
-		}
-
-		u.RawQuery = q.Encode()
-	}
-
-	raw := json.RawMessage("null")
-	if trimmed := bytes.TrimSpace(body); len(trimmed) > 0 {
-		if json.Valid(trimmed) {
-			raw = trimmed
-		} else if text, err := json.Marshal(string(body)); err == nil {
-			raw = text
-		}
-	}
+	to := (&url.URL{Scheme: req.URL.Scheme, Host: req.URL.Host}).String()
+	payload, _ := json.Marshal(fmt.Sprintf("(a plugin's request: its path and its body of %d bytes are not kept, as they may "+
+		"carry its secrets)", len(body)))
 
 	sb.Capture(domain.Sent{
-		NodeID: node, Kind: domain.SentHTTP, To: u.String(), Method: req.Method,
-		Headers: slices.Sorted(maps.Keys(req.Header)), Payload: raw,
+		NodeID: node, Kind: domain.SentHTTP, To: to, Method: req.Method,
+		Headers: slices.Sorted(maps.Keys(req.Header)), Payload: payload,
 	})
 
 	sb.Note(node, fmt.Sprintf("Its plugin's %s to %s was not sent: a test run sends only requests that read. "+
-		"The plugin got 204 No Content instead.", req.Method, u.Hostname()))
+		"The plugin got 204 No Content instead.", req.Method, req.URL.Hostname()))
 }
 
 // request is the plugin's request, held to its permissions and the run's limits.

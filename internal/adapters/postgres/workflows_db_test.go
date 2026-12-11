@@ -347,7 +347,8 @@ func TestExecutions(t *testing.T) {
 					NodeID: "hook", Kind: domain.SentWebhook, To: "https://example.com/x", Personal: true, Method: "POST",
 					Headers: []string{"Authorization"}, Payload: json.RawMessage(`{"a":1}`), At: at,
 				}},
-				Notes: []domain.TestNote{{NodeID: "wait", Text: "It went on at once."}},
+				Notes:    []domain.TestNote{{NodeID: "wait", Text: "It went on at once."}},
+				Personal: []string{"https://example.com/x"},
 			}
 
 			require.NoError(t, execs.Save(ctx, normal))
@@ -375,6 +376,7 @@ func TestExecutions(t *testing.T) {
 			assert.True(t, decimal.RequireFromString("10").Equal(got.Test.Account.Holdings[0].Shares))
 			assert.Equal(t, test.Test.Sent, got.Test.Sent)
 			assert.Equal(t, test.Test.Notes, got.Test.Notes)
+			assert.Equal(t, test.Test.Personal, got.Test.Personal, "kept, to hide them")
 
 			stats, err := execs.RunStats(ctx, w.OwnerID, at.Add(-time.Hour), at.Add(-24*time.Hour), at.Add(-7*24*time.Hour))
 			require.NoError(t, err)

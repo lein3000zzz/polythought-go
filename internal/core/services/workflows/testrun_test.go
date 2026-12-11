@@ -3,6 +3,7 @@ package workflows_test
 import (
 	"context"
 	"encoding/json"
+	neturl "net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -34,6 +35,7 @@ type made struct {
 	workflow domain.Workflow
 	draft    bool
 	answers  map[domain.NodeID]json.RawMessage
+	personal []string
 	sb       *noteBox
 }
 
@@ -45,9 +47,9 @@ type noteBox struct {
 
 func (n *noteBox) Note(_ domain.NodeID, text string) { n.notes = append(n.notes, text) }
 
-func (s *sandboxes) make(w domain.Workflow, draft bool, answers map[domain.NodeID]json.RawMessage) ports.Sandbox {
+func (s *sandboxes) make(r workflows.SandboxRun) ports.Sandbox {
 	sb := &noteBox{}
-	s.made = append(s.made, made{workflow: w, draft: draft, answers: answers, sb: sb})
+	s.made = append(s.made, made{workflow: r.Workflow, draft: r.Draft, answers: r.Answers, personal: r.Personal, sb: sb})
 
 	return sb
 }
@@ -326,24 +328,64 @@ func TestTestRunsAnHour(t *testing.T) {
 	assert.Contains(t, err.Error(), "at most 2 test runs an hour")
 }
 
-func TestTestRunHidesPersonalAddresses(t *testing.T) {
-	svc, d, _, _ := withTests(t, 0, nil)
-	d.repo.EXPECT().Get(mock.Anything, mock.Anything, mock.Anything).Return(stored, nil)
+func TestTestRunHidesPersonalValues(t *testing.T) {
+	const secret = "https://secret.example/hook?a=1&b=2"
 
-	sent := []domain.Sent{
-		{NodeID: "hook", Kind: domain.SentWebhook, To: "https://secret.example/hook", Personal: true},
-		{NodeID: "post", Kind: domain.SentHTTP, To: "https://api.example/x"},
+	hooked := flowOf(
+		domain.NodeSpec{ID: "manual", Type: triggers.ManualType},
+		domain.NodeSpec{ID: "hook", Type: "output.webhook", Params: map[string]any{"url": secret, "message": "{{ params.url }}"}},
+	)
+
+	// What the run did: its webhook's message, an expression, carried the address, as
+	// JSON writes it.
+	ran := domain.Execution{
+		ID: "ex-1", Error: "failed at " + secret,
+		Runs: []domain.NodeRun{{NodeID: "hook", Samples: map[string][]domain.ItemSample{
+			"main": {{JSON: json.RawMessage(`{"url":"https://secret.example/hook?a=1\u0026b=2"}`)}},
+		}}},
+		Test: &domain.TestRun{
+			Sent: []domain.Sent{
+				{NodeID: "hook", Kind: domain.SentWebhook, To: secret, Personal: true, Payload: json.RawMessage(`{"content":"https://secret.example/hook?a=1\u0026b=2"}`)},
+				{NodeID: "post", Kind: domain.SentHTTP, To: "https://api.example/x?to=" + neturl.QueryEscape(secret)},
+			},
+			Notes:    []domain.TestNote{{NodeID: "hook", Text: "posted to " + secret}},
+			Personal: []string{secret},
+		},
 	}
 
-	d.executor.EXPECT().Execute(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-		Return(engine.Result{Execution: domain.Execution{ID: "ex-1", Test: &domain.TestRun{Sent: sent}}}, nil)
+	for _, tt := range []struct {
+		name   string
+		caller auth.Principal
+		hidden bool
+	}{
+		{name: "an agent that may not see personal settings", caller: buildOnly, hidden: true},
+		{name: "the user", caller: alice},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, d, boxes, _ := withTests(t, 0, nil)
+			d.repo.EXPECT().Get(mock.Anything, mock.Anything, mock.Anything).Return(hooked, nil)
+			d.executor.EXPECT().Execute(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				Return(engine.Result{Execution: ran}, nil)
 
-	exec, err := svc.TestRun(context.Background(), buildOnly, "wf-1", workflows.Test{})
-	require.NoError(t, err)
+			exec, err := svc.TestRun(context.Background(), tt.caller, "wf-1", workflows.Test{})
+			require.NoError(t, err)
 
-	assert.NotContains(t, exec.Test.Sent[0].To, "secret", "an agent that may not see personal settings")
-	assert.Equal(t, "https://api.example/x", exec.Test.Sent[1].To)
-	assert.Equal(t, "https://secret.example/hook", sent[0].To, "the record is not changed")
+			require.Len(t, boxes.made, 1)
+			assert.Equal(t, []string{secret}, boxes.made[0].personal, "the record keeps what to hide")
+
+			raw, err := json.Marshal(exec)
+			require.NoError(t, err)
+
+			if tt.hidden {
+				assert.NotContains(t, string(raw), "secret.example", "nowhere: where, what, notes, items or errors")
+				assert.JSONEq(t, `{"content":"(hidden: a personal setting)"}`, string(exec.Test.Sent[0].Payload))
+			} else {
+				assert.Equal(t, secret, exec.Test.Sent[0].To)
+			}
+
+			assert.Equal(t, secret, ran.Test.Sent[0].To, "the record is not changed")
+		})
+	}
 }
 
 func TestTestTrades(t *testing.T) {

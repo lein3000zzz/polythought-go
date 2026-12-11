@@ -1380,8 +1380,8 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		// Test runs, which change nothing real: each in a sandbox of its own, its orders on
 		// a paper account made for it, filled against the live book.
 		workflows.WithTestRuns(workflows.TestRuns{
-			Sandbox: func(w domain.Workflow, draft bool, answers map[domain.NodeID]json.RawMessage) ports.Sandbox {
-				return sandboxes.New(testruns.Run{Workflow: w, Draft: draft, Answers: answers})
+			Sandbox: func(r workflows.SandboxRun) ports.Sandbox {
+				return sandboxes.New(testruns.Run{Workflow: r.Workflow, Draft: r.Draft, Answers: r.Answers, Personal: r.Personal})
 			},
 			Types:   a.customNodes,
 			Trades:  a.traders,

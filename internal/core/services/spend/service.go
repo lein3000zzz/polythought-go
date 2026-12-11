@@ -385,6 +385,11 @@ func (s *Service) notice(ctx context.Context, owner domain.UserID, month time.Ti
 		return
 	}
 
+	// A test run tells nobody: the spend counts, and a real run's notice comes as ever.
+	if ports.SandboxOf(ctx) != nil {
+		return
+	}
+
 	claimed, err := s.usage.ClaimNotice(ctx, owner, month, n, was, sig, s.now())
 	if err != nil {
 		s.log.Warn(ctx, "Agent spend notice not claimed", "user_id", owner, "notice", n, logging.Err(err))

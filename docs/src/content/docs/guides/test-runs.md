@@ -49,13 +49,22 @@ Test runs are listed apart from executions: open **History** and its **Test runs
 | Wait | Ends at once. The run notes when it would have gone on. |
 | Telegram question, plugins' questions | Take the answer you gave, and go on through that button. With no answer, the run stops there, cancelled, saying so. |
 | Local agent | Takes the answer you gave. The task it would have handed your agents is kept. With no answer, the run stops there. |
-| Market data, Order books, Read dataset, weather, Ask a model, AI agent, code | Run as normal. What an AI agent or a model spends is real, and counts toward your caps. |
-| Plugins' fetches | As HTTP request: only what reads is sent. |
+| Market data, Order books, Read dataset, weather, Ask a model, AI agent, code | Run as normal. What an AI agent or a model spends is real, and counts toward your caps, but a test run sends no notice of them. Your model's last answer or error stays as it was. |
+| Plugins' fetches | As HTTP request: only what reads is sent. Of one not sent, the run keeps the method and the host, and the names of its headers: not its path or body, which may carry the plugin's secrets. |
 
-A plugin's node runs its own process. What it asks of Polythought stays in the test run, but
-the files it keeps itself are beyond the run's reach.
+A plugin's node runs its own process. What it asks of Polythought stays in the test run, and
+the plugin is told it is a test run. What its process does on its own, such as the files it
+keeps, is the plugin's to hold back.
+
+A GET is sent because it should only read. Some services change things on a GET all the
+same: a link that sends a message, say. Test such a request with another method, or leave it
+out of the test.
 
 ## What it never changes
+
+Where a test run would have sent to one of your personal settings, such as a webhook's
+address, agents and tokens you have not let see those get it hidden, wherever it turns up in
+the run.
 
 A test run moves nothing a real run keeps: the workflow's orders, holdings and paper
 account, its run stats and results, its executions list, what its nodes remember, the runs an

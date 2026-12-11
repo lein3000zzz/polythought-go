@@ -65,6 +65,9 @@ type Run struct {
 	// Answers are what to answer the nodes that ask, by node: for a question, a button's
 	// text or its index from 0; for a task for the owner's agents, what they would answer.
 	Answers map[domain.NodeID]json.RawMessage
+	// Personal are the values of the workflow's personal settings, which its record keeps
+	// to hide them from those who may not see them.
+	Personal []string
 }
 
 // Sandbox is one test run's: a paper account of its own, what it would have sent, what
@@ -251,6 +254,7 @@ func (s *Sandbox) Report(ctx context.Context) *domain.TestRun {
 
 	return &domain.TestRun{
 		Draft: s.run.Draft, Account: acc, Sent: slices.Clone(s.sent), Notes: slices.Clone(s.notes),
+		Personal: slices.Clone(s.run.Personal),
 	}
 }
 

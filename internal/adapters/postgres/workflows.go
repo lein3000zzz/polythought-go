@@ -661,6 +661,7 @@ type testDoc struct {
 	Holdings    []domain.Holding     `json:"holdings,omitempty"`
 	Sent        []sentDoc            `json:"sent,omitempty"`
 	Notes       []noteDoc            `json:"notes,omitempty"`
+	Personal    []string             `json:"personal,omitempty"`
 }
 
 type sentDoc struct {
@@ -687,7 +688,7 @@ func testOf(t *domain.TestRun) (*string, error) {
 
 	doc := testDoc{
 		Draft: t.Draft, StartedWith: t.Account.StartedWith, Cash: t.Account.Cash, Orders: t.Account.Orders,
-		Holdings: t.Account.Holdings,
+		Holdings: t.Account.Holdings, Personal: t.Personal,
 	}
 
 	for _, sent := range t.Sent {
@@ -726,7 +727,7 @@ func fromTestDoc(raw *string) (*domain.TestRun, error) {
 	}
 
 	t := &domain.TestRun{
-		Draft: doc.Draft,
+		Draft: doc.Draft, Personal: doc.Personal,
 		Account: domain.TestAccount{
 			StartedWith: doc.StartedWith, Cash: doc.Cash, Orders: doc.Orders, Holdings: doc.Holdings,
 		},

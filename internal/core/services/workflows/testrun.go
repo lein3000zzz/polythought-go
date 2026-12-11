@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -32,13 +33,16 @@ const (
 	// offers to replay, and maxTestTrades how many in all.
 	tradesPerTrader = 20
 	maxTestTrades   = 100
+	// tradersRead is the most followed traders whose trades one look reads, each a call to
+	// Polymarket's Data API, which real triggers share: the first rows of the table.
+	tradersRead = 20
 )
 
 // TestRuns are what test runs need.
 type TestRuns struct {
 	// Sandbox makes the sandbox one goes in: a paper account of its own, what it would
 	// send kept, its nodes' memory its own, its questions answered as given.
-	Sandbox func(w domain.Workflow, draft bool, answers map[domain.NodeID]json.RawMessage) ports.Sandbox
+	Sandbox func(r SandboxRun) ports.Sandbox
 	// Types are each owner's node types, for what a trigger emits.
 	Types engine.Catalog
 	// Trades are a trader's latest trades, for replaying one as Wallet activity would
@@ -47,6 +51,16 @@ type TestRuns struct {
 	// PerHour is the most test runs a user may start in an hour, read on each; 0 for no
 	// limit.
 	PerHour func() int
+}
+
+// SandboxRun is what a test run's sandbox is for.
+type SandboxRun struct {
+	Workflow domain.Workflow
+	Draft    bool // the graph is not the one saved
+	Answers  map[domain.NodeID]json.RawMessage
+	// Personal are the values of its personal settings, for its record to hide them from
+	// those who may not see them, wherever they turn up.
+	Personal []string
 }
 
 // TraderTrades reads a trader's latest trades, the newest first.
@@ -200,7 +214,7 @@ func (s *Service) TestRun(ctx context.Context, p auth.Principal, id domain.Workf
 		return domain.Execution{}, fmt.Errorf("%w: at most %d test runs an hour; try again later", domain.ErrRateLimited, most)
 	}
 
-	sb := s.tests.Sandbox(w, draft, t.Answers)
+	sb := s.tests.Sandbox(SandboxRun{Workflow: w, Draft: draft, Answers: t.Answers, Personal: s.personalValues(w)})
 	for _, n := range notes {
 		sb.Note(trigger, n)
 	}
@@ -534,6 +548,10 @@ func (s *Service) testTrades(ctx context.Context, reg *engine.Registry, w domain
 		}
 	}
 
+	if len(followed) > tradersRead {
+		followed = followed[:tradersRead]
+	}
+
 	var out []TestTrade
 
 	for _, wallet := range followed {
@@ -576,26 +594,107 @@ func (s *Service) TestRuns(ctx context.Context, p auth.Principal, id domain.Work
 	return page, err
 }
 
-// testForCaller is a test run as the caller may see it: where it would have sent what
-// a personal setting names, such as a webhook's address, hidden from a token or an agent
-// whose user has not let them see those.
+// minPersonal is the shortest personal value hidden wherever it turns up: a shorter one
+// would hide too much else.
+const minPersonal = 8
+
+// personalValues are the values of w's personal settings, such as a webhook's address,
+// each once.
+func (s *Service) personalValues(w domain.Workflow) []string {
+	if s.personal == nil {
+		return nil
+	}
+
+	var out []string
+
+	for _, n := range w.Nodes {
+		for _, name := range s.personal(n.Type) {
+			if v, ok := n.Params[name].(string); ok && len(strings.TrimSpace(v)) >= minPersonal && !slices.Contains(out, v) {
+				out = append(out, v)
+			}
+		}
+	}
+
+	return out
+}
+
+// testForCaller is a test run as the caller may see it. For a token or an agent whose
+// user has not let them see personal settings, the values of those it ran with are hidden
+// wherever they turn up: where it would have sent something, what it would have sent, its
+// notes, items and errors. An expression can put a webhook's address in its message, say.
 func (s *Service) testForCaller(p auth.Principal, e domain.Execution) domain.Execution {
 	if e.Test == nil || p.SeesPersonal() {
 		return e
 	}
 
 	t := *e.Test
-	t.Sent = slices.Clone(t.Sent)
+	hide := hider(t.Personal)
+	t.Personal = nil
 
-	for i := range t.Sent {
-		if t.Sent[i].Personal {
-			t.Sent[i].To = hiddenTo
+	t.Sent = slices.Clone(t.Sent)
+	for i, sent := range t.Sent {
+		if sent.Personal {
+			sent.To = hiddenTo
 		}
+
+		sent.To, sent.Payload = hide(sent.To), hideJSON(hide, sent.Payload)
+		t.Sent[i] = sent
 	}
 
-	e.Test = &t
+	t.Notes = slices.Clone(t.Notes)
+	for i := range t.Notes {
+		t.Notes[i].Text = hide(t.Notes[i].Text)
+	}
+
+	e.Test, e.Error = &t, hide(e.Error)
+
+	e.Runs = slices.Clone(e.Runs)
+	for i, r := range e.Runs {
+		r.Error = hide(r.Error)
+
+		if r.Samples != nil {
+			samples := make(map[string][]domain.ItemSample, len(r.Samples))
+			for port, items := range r.Samples {
+				for _, it := range items {
+					samples[port] = append(samples[port], domain.ItemSample{JSON: hideJSON(hide, it.JSON), Error: hide(it.Error)})
+				}
+			}
+
+			r.Samples = samples
+		}
+
+		e.Runs[i] = r
+	}
 
 	return e
+}
+
+// hideJSON is raw with what hide hides hidden; nothing stays nothing.
+func hideJSON(hide func(string) string, raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return raw
+	}
+
+	return json.RawMessage(hide(string(raw)))
+}
+
+// hider replaces each of values in a text, as it is, as JSON writes it inside a string,
+// and as a URL's query writes it.
+func hider(values []string) func(string) string {
+	var pairs []string
+
+	for _, v := range values {
+		quoted, _ := json.Marshal(v)
+		pairs = append(pairs, v, hiddenTo, string(quoted[1:len(quoted)-1]), hiddenTo, url.QueryEscape(v), hiddenTo)
+	}
+
+	if len(pairs) == 0 {
+		return func(s string) string { return s }
+	}
+
+	r := strings.NewReplacer(pairs...)
+
+	return r.Replace
 }
 
 // PruneTestRuns deletes test runs that finished before the retention window.

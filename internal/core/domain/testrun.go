@@ -24,6 +24,11 @@ type TestRun struct {
 	// Notes are where it went otherwise than a real run would: a wait it did not wait
 	// out, say.
 	Notes []TestNote
+
+	// Personal are the values of the personal settings it ran with, such as a webhook's
+	// address: hidden wherever they turn up in it from those who may not see them. Never
+	// shown.
+	Personal []string
 }
 
 // TestAccount is a test run's own paper account, as the run left it.
