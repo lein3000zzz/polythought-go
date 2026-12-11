@@ -737,3 +737,58 @@ func TestReaderPriceHistoryWindow(t *testing.T) {
 		require.ErrorIs(t, err, domain.ErrInvalidInput)
 	})
 }
+
+// The trade archive pages back through a market's trades, the most a request gives at a
+// time; a cursor the Data API refuses is a stale one, to start over without.
+func TestReaderMarketTradePage(t *testing.T) {
+	ctx := context.Background()
+	query := func(cursor string) pm.TradesQuery {
+		return pm.TradesQuery{Conditions: []string{"0xc"}, Limit: 1000, Cursor: cursor}
+	}
+
+	setup := func(t *testing.T) (*Reader, *polymarketmocks.MockDataClient) {
+		t.Helper()
+
+		data := polymarketmocks.NewMockDataClient(t)
+
+		return NewReader(polymarketmocks.NewMockGammaClient(t), polymarketmocks.NewMockClobClient(t), data), data
+	}
+
+	t.Run("a page and where the next starts", func(t *testing.T) {
+		r, data := setup(t)
+		data.EXPECT().Trades(mock.Anything, query("")).Return(tradesAt("c1", 30, 20), nil).Once()
+		data.EXPECT().Trades(mock.Anything, query("c1")).Return(tradesAt("", 10), nil).Once()
+
+		page, err := r.MarketTradePage(ctx, "0xc", "")
+		require.NoError(t, err)
+		assert.Equal(t, "c1", page.Next)
+		require.Len(t, page.Trades, 2)
+		assert.Equal(t, time.Unix(30, 0).UTC(), page.Trades[0].At)
+
+		page, err = r.MarketTradePage(ctx, "0xc", "c1")
+		require.NoError(t, err)
+		assert.Empty(t, page.Next, "the market's first trade")
+	})
+
+	t.Run("a cursor refused is stale", func(t *testing.T) {
+		r, data := setup(t)
+		data.EXPECT().Trades(mock.Anything, query("old")).Return(pm.Page[pm.Trade]{}, &pm.APIError{StatusCode: 400, Body: `{"error":"invalid cursor"}`}).Once()
+
+		_, err := r.MarketTradePage(ctx, "0xc", "old")
+		require.ErrorIs(t, err, ports.ErrStaleCursor)
+	})
+
+	t.Run("other failures are themselves", func(t *testing.T) {
+		r, data := setup(t)
+		data.EXPECT().Trades(mock.Anything, query("")).Return(pm.Page[pm.Trade]{}, &pm.APIError{StatusCode: 400}).Once()
+		data.EXPECT().Trades(mock.Anything, query("c1")).Return(pm.Page[pm.Trade]{}, errUpstream).Once()
+
+		_, err := r.MarketTradePage(ctx, "0xc", "")
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, ports.ErrStaleCursor, "no cursor to be stale")
+
+		_, err = r.MarketTradePage(ctx, "0xc", "c1")
+		require.ErrorIs(t, err, errUpstream)
+		assert.NotErrorIs(t, err, ports.ErrStaleCursor)
+	})
+}
