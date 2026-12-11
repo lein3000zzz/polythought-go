@@ -53,4 +53,6 @@ type Users struct {
 	Shortcuts                string
 	Dashboard                string
 	DataChosen               bool
+	MaxMarketPaper           *decimal.Decimal
+	MaxMarketLive            *decimal.Decimal
 }

@@ -62,6 +62,9 @@ var routeScopes = map[string]access{
 	"PUT /api/v1/me/live-confirm":               browserOnly,
 	"PUT /api/v1/me/shortcuts":                  need(domain.ScopeSettings), // the editor's keys (D420)
 	"PUT /api/v1/me/dashboard":                  need(domain.ScopeSettings), // the dashboard's parts (D429)
+	// A cap on what goes in one market holds back what agents and tokens trade: theirs to
+	// read, the user's to change, at a browser.
+	"PUT /api/v1/me/market-caps": browserOnly,
 	"POST /api/v1/tokens":                       browserOnly,
 	"DELETE /api/v1/tokens/:id":                 browserOnly,
 	"PUT /api/v1/notifications/:key":            need(domain.ScopeSettings),

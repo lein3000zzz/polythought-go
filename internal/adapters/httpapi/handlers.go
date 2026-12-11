@@ -62,6 +62,9 @@ type userDTO struct {
 	Shortcuts map[string]string `json:"shortcuts,omitempty" validate:"optional"`
 	// Dashboard is how you set the workflows' dashboard (D429): yours, in /me only.
 	Dashboard *dashboardDTO `json:"dashboard,omitempty" validate:"optional"`
+	// MarketCaps are the most all your workflows together may put in any one market:
+	// yours, in /me only.
+	MarketCaps *marketCapsDTO `json:"marketCaps,omitempty" validate:"optional"`
 	CreatedAt time.Time     `json:"createdAt" format:"date-time"`
 } // @name User
 
@@ -71,6 +74,54 @@ type dashboardDTO struct {
 	// rest show.
 	Hidden []string `json:"hidden"`
 } // @name Dashboard
+
+// marketCapsDTO is the most all your workflows together may put in any one market, on
+// paper and live apart: dollars to the cent, as text like "40.00"; left out, no cap. A
+// market counts both its outcomes: what your workflows hold there at cost, and what their
+// resting buys may still spend. A buy that would go over is refused; a sell never is.
+type marketCapsDTO struct {
+	Paper *string `json:"paper,omitempty" validate:"optional" example:"40.00"`
+	Live  *string `json:"live,omitempty" validate:"optional" example:"40.00"`
+} // @name MarketCaps
+
+func toMarketCapsDTO(c domain.MarketCaps) *marketCapsDTO {
+	dto := &marketCapsDTO{}
+
+	if c.Paper != nil {
+		p := c.Paper.StringFixed(2)
+		dto.Paper = &p
+	}
+
+	if c.Live != nil {
+		l := c.Live.StringFixed(2)
+		dto.Live = &l
+	}
+
+	return dto
+}
+
+func (dto marketCapsDTO) caps() (domain.MarketCaps, error) {
+	var c domain.MarketCaps
+
+	for _, m := range []struct {
+		name string
+		text *string
+		into **decimal.Decimal
+	}{{"paper", dto.Paper, &c.Paper}, {"live", dto.Live, &c.Live}} {
+		if m.text == nil {
+			continue
+		}
+
+		v, err := decimal.NewFromString(strings.TrimSpace(*m.text))
+		if err != nil {
+			return c, fmt.Errorf("%w: %s: %q is not an amount, like 40.00", domain.ErrInvalidInput, m.name, *m.text)
+		}
+
+		*m.into = &v
+	}
+
+	return c, c.Check()
+}
 
 // liveCapsDTO caps a user's live buys in whole dollars: one order, and 24 hours. Left out,
 // the instance's cap; 0, none.
@@ -560,6 +611,7 @@ func (s *Server) me(_ context.Context, c *app.RequestContext) {
 	out := s.userDTO(p.User)
 	out.Shortcuts = p.User.Shortcuts // yours alone: no other user's list says theirs
 	out.Dashboard = &dashboardDTO{Hidden: p.User.Dashboard.Hidden}
+	out.MarketCaps = toMarketCapsDTO(p.User.MarketCaps)
 
 	if out.Dashboard.Hidden == nil {
 		out.Dashboard.Hidden = []string{}
@@ -627,6 +679,45 @@ func (s *Server) setDashboard(ctx context.Context, c *app.RequestContext) {
 	p, _ := principal(c)
 
 	if err := s.auth.SetDashboard(ctx, p, domain.Dashboard{Hidden: req.Hidden}); err != nil {
+		s.fail(ctx, c, err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+// setMarketCaps sets the most all your workflows together may put in any one market, on
+// paper and live, in place of what you set before: one left out is no cap. Every buy is
+// checked against it as it is placed, whatever places it. Only at a browser: an agent or
+// a token reads it in /me, but may not change it.
+//
+//	@Summary	Set your cap on one market
+//	@ID			setMarketCaps
+//	@Tags		me
+//	@Param		body	body	marketCapsDTO	true	"Your caps; one left out is none"
+//	@Success	204
+//	@Failure	400	{object}	errorBody	"invalid_input: not an amount in whole cents, from 0.01 to 10000000"
+//	@Failure	401	{object}	errorBody	"unauthenticated"
+//	@Failure	403	{object}	errorBody	"forbidden: not from a browser session"
+//	@Security	SessionCookie
+//	@Router		/me/market-caps [put]
+func (s *Server) setMarketCaps(ctx context.Context, c *app.RequestContext) {
+	var req marketCapsDTO
+
+	if err := decodeJSON(c, &req); err != nil {
+		s.fail(ctx, c, err)
+		return
+	}
+
+	caps, err := req.caps()
+	if err != nil {
+		s.fail(ctx, c, err)
+		return
+	}
+
+	p, _ := principal(c)
+
+	if err := s.auth.SetMarketCaps(ctx, p, caps); err != nil {
 		s.fail(ctx, c, err)
 		return
 	}
