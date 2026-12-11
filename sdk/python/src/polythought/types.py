@@ -122,6 +122,7 @@ __all__ = [
     "MLModelList",
     "MLModelURLRequest",
     "Market",
+    "MarketCaps",
     "MarketList",
     "MarketOutcome",
     "MarketTrade",
@@ -1360,6 +1361,11 @@ class Market(TypedDict):
     volume24h: str
 
 
+class MarketCaps(TypedDict):
+    live: NotRequired[str]
+    paper: NotRequired[str]
+
+
 class MarketList(TypedDict):
     markets: list[Market]
 
@@ -2468,6 +2474,9 @@ class User(TypedDict):
     # orders.
     liveStopped: bool
     liveStoppedAt: NotRequired[str]
+    # MarketCaps are the most all your workflows together may put in any one market: yours, in /me
+    # only.
+    marketCaps: NotRequired[MarketCaps]
     mayUseData: bool
     # MayWriteCode says whether they may write code now, as code access and CodeChosen have it.
     mayWriteCode: bool

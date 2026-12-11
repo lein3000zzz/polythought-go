@@ -716,6 +716,20 @@ func (c codeTypes) Declarations(ctx context.Context, p auth.Principal) ([]ports.
 // workflows trade live from a wallet being unlinked (D218).
 type laterTrading struct{ a *app }
 
+// Mode, HoldingsAcross and MarketRoom are for the code SDK, made before the trading
+// service.
+func (l laterTrading) Mode(ctx context.Context, w domain.WorkflowID) (domain.TradingMode, error) {
+	return l.a.trading.Mode(ctx, w)
+}
+
+func (l laterTrading) HoldingsAcross(ctx context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) ([]ports.MarketHolding, error) {
+	return l.a.trading.HoldingsAcross(ctx, owner, mode, market)
+}
+
+func (l laterTrading) MarketRoom(ctx context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) (ports.MarketRoom, error) {
+	return l.a.trading.MarketRoom(ctx, owner, mode, market)
+}
+
 func (l laterTrading) TradingLive(ctx context.Context, owner domain.UserID, wallet domain.WalletID) ([]string, error) {
 	return l.a.trading.TradingLive(ctx, owner, wallet)
 }
@@ -1093,7 +1107,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 
 	a.code = code.New(compiler, runner, code.Data{
 		Markets: pmc.reader, Events: pmc.reader, OrderBooks: a.quotes.Books(pmc.reader), Wallets: a.wallets, Positions: pmc.reader,
-		History: pmc.reader,
+		History: pmc.reader, Exposures: laterTrading{a},
 	})
 
 	// Every trade on Polymarket, while anyone follows a trader, with the Data API

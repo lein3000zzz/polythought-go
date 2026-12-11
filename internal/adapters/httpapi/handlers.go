@@ -65,7 +65,7 @@ type userDTO struct {
 	// MarketCaps are the most all your workflows together may put in any one market:
 	// yours, in /me only.
 	MarketCaps *marketCapsDTO `json:"marketCaps,omitempty" validate:"optional"`
-	CreatedAt time.Time     `json:"createdAt" format:"date-time"`
+	CreatedAt  time.Time      `json:"createdAt" format:"date-time"`
 } // @name User
 
 // dashboardDTO is how you set the workflows' dashboard (D429).

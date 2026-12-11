@@ -64,10 +64,10 @@ var routeScopes = map[string]access{
 	"PUT /api/v1/me/dashboard":                  need(domain.ScopeSettings), // the dashboard's parts (D429)
 	// A cap on what goes in one market holds back what agents and tokens trade: theirs to
 	// read, the user's to change, at a browser.
-	"PUT /api/v1/me/market-caps": browserOnly,
-	"POST /api/v1/tokens":                       browserOnly,
-	"DELETE /api/v1/tokens/:id":                 browserOnly,
-	"PUT /api/v1/notifications/:key":            need(domain.ScopeSettings),
+	"PUT /api/v1/me/market-caps":     browserOnly,
+	"POST /api/v1/tokens":            browserOnly,
+	"DELETE /api/v1/tokens/:id":      browserOnly,
+	"PUT /api/v1/notifications/:key": need(domain.ScopeSettings),
 	// The linked chat confirms what tokens and agents ask for: linking it is the user's (A1).
 	"POST /api/v1/telegram/link":   browserOnly,
 	"DELETE /api/v1/telegram/link": browserOnly,

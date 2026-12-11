@@ -128,6 +128,35 @@ the ones after them.
 Sells always go ahead: they lower what is at risk, so a copy is never stuck in a position
 the guard let it into.
 
+### Across all your workflows
+
+The Risk guard holds one workflow to its caps. Two workflows can still buy the same
+market, each within its own caps, and together hold more than you meant. **Most in one
+market, across all my workflows**, under **Settings → Trading**, caps that. It has a value
+for paper and one for live, in dollars, each off until you set it.
+
+A market counts both its outcomes. What counts against the cap is:
+
+- what all your workflows hold there in that mode, at cost: shares times the average price
+  paid, fees included, not what they are worth now, so the cap does not move with prices;
+- what their buys resting on the book, or on their way, may still spend, at their limit
+  prices;
+- and the new buy itself, at its limit price, or its dollars for a buy of dollars.
+
+Every buy is checked when it is placed, whatever places it: Place order, Place orders,
+code and custom nodes, plugins and AI agents. A buy that would go over is refused, not
+made smaller, and its reason says the cap, what is in the market already and what the buy
+would add. Sells are never refused: selling makes room again. Buys placed at the same
+moment by different workflows are checked one after another, so they cannot both slip
+under the cap.
+
+Paper and live are counted apart: paper holdings never use up the live cap. Fees are not
+in the new buy's count, so once it fills, a market can sit a few cents over the cap.
+
+You change the cap at a browser only. An agent over MCP, or an API token, reads it but
+cannot change it. Code reads it too, with what is left: see
+[What the code works with](/docs/guides/code/#what-the-code-works-with).
+
 ## Place them
 
 [Place order](/docs/reference/nodes/trading/place-order/) places each item's copy. An order

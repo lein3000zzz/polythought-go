@@ -8,6 +8,7 @@ export const settingsPages = [
   { slug: 'account', label: 'Account' },
   { slug: 'telegram', label: 'Telegram' },
   { slug: 'notifications', label: 'Notifications' },
+  { slug: 'trading', label: 'Trading' },
   { slug: 'agents', label: 'AI agents' },
   { slug: 'tokens', label: 'API tokens' },
   { slug: 'connected', label: 'Connected agents' },
