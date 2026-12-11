@@ -16,7 +16,7 @@ Works out a copy of each trade a followed trader made: how much to buy, or how m
 | Inputs | `main` |
 | Outputs | `main`, `skipped` |
 
-Items that fail stop the execution, unless **Continue on failure** is on: then they leave on the `error` port instead. What fails is tried again only when **Retry** asks.
+Items that fail stop the execution, unless **Continue on failure** is on: then they leave on the `error` port instead. It only reads, so what fails is tried again 3 more times to begin with, as **Retry** says.
 
 ## Settings
 

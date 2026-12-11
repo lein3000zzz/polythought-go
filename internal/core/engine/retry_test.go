@@ -159,6 +159,22 @@ func TestExecuteRetries(t *testing.T) {
 		assert.Equal(t, map[string]int{engine.DefaultPort: 3}, run.Output)
 	})
 
+	t.Run("all its items, for a node that weighs them together", func(t *testing.T) {
+		f := &flaky{tries: map[string]int{}, itemTill: map[string]int{"b": 1}}
+
+		typ := engine.NodeType{Reads: true, RetryAll: true}
+		res, err := retrying(t, f, typ).Execute(ctx, flow(domain.NodeSpec{Params: map[string]any{"tag": "{{ name }}"}}), "trigger", fired(three...))
+		require.NoError(t, err)
+		require.Equal(t, domain.ExecutionSucceeded, res.Execution.Status, res.Execution.Error)
+
+		out := res.Outputs["flaky"][engine.DefaultPort]
+		assert.Equal(t, []string{"a", "b", "c"}, itemNames(out), "in the order it got them")
+		assert.Equal(t, map[string]int{"a": 2, "b": 2, "c": 2}, f.tries, "the others again too")
+		assert.Equal(t, map[string]any{"name": "c", "tag": "c", "try": 2}, out[2].JSON, "each with its own settings")
+		assert.Equal(t, []engine.ItemRef{{Port: engine.DefaultPort, Index: 2}}, out[2].Source)
+		assert.Equal(t, 2, res.Execution.Runs[1].Tries)
+	})
+
 	t.Run("the whole run, when it failed as a whole", func(t *testing.T) {
 		f := &flaky{tries: map[string]int{}, wholeTill: 2}
 
@@ -272,19 +288,26 @@ func TestValidateRetry(t *testing.T) {
 }
 
 // What no wait mends fails at once: marked final, or not found, or a setting that is wrong.
+// So it does for a node that weighs its items together.
 func TestRetryLeavesWhatIsFinal(t *testing.T) {
-	for _, cause := range []error{
-		engine.Final(errors.New("answered 404")),
-		fmt.Errorf("no event %q: %w", "x", domain.ErrNotFound),
-		fmt.Errorf("%w %q", engine.ErrInvalidParam, "url"),
+	for _, tc := range []struct {
+		cause    error
+		retryAll bool
+	}{
+		{cause: engine.Final(errors.New("answered 404"))},
+		{cause: fmt.Errorf("no event %q: %w", "x", domain.ErrNotFound)},
+		{cause: fmt.Errorf("%w %q", engine.ErrInvalidParam, "url")},
+		{cause: engine.Final(errors.New("not a trade")), retryAll: true},
 	} {
+		cause := tc.cause
+
 		t.Run(cause.Error(), func(t *testing.T) {
 			runs := 0
 
 			r := engine.NewRegistry()
 			require.NoError(t, r.RegisterTrigger(fakeTrigger{typ: engine.NodeType{Name: "test.trigger", Outputs: mainPorts()}}))
 			require.NoError(t, r.RegisterNode(fakeNode{
-				typ: engine.NodeType{Name: "test.flaky", Inputs: mainPorts(), Outputs: mainPorts(), Reads: true},
+				typ: engine.NodeType{Name: "test.flaky", Inputs: mainPorts(), Outputs: mainPorts(), Reads: true, RetryAll: tc.retryAll},
 				run: func(_ context.Context, _ engine.RunContext, in engine.Ports) (engine.Ports, error) {
 					runs++
 					out := engine.Ports{}

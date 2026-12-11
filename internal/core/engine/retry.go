@@ -128,12 +128,14 @@ func checkRetry(v *domain.ValidationError, n domain.NodeSpec, typ NodeType, trig
 
 // retried tries what the node failed again, up to retries more times: the whole run when
 // it failed as a whole, else only the items it failed, each with its own settings, those
-// it now sends on going after the others. A node that waits, panics or is cancelled is not
-// retried. It gives what the last try left and how many tries there were.
+// it now sends on going after the others; or, for a node that weighs them together, all
+// its items again. A node that waits, panics or is cancelled is not retried. It gives what
+// the last try left and how many tries there were.
 func (x *execution) retried(
 	ctx context.Context,
 	id domain.NodeID,
 	retries int,
+	all bool,
 	rc RunContext,
 	given, out Ports,
 	err error,
@@ -156,6 +158,10 @@ func (x *execution) retried(
 		case !whole:
 			if sub, kept, rest = failedInputs(out, given); sub.Len() == 0 {
 				return out, tries, err
+			}
+
+			if all {
+				sub, kept, rest = given, everyIndex(given), Ports{}
 			}
 		}
 
@@ -231,6 +237,20 @@ func failedInputs(out, given Ports) (sub Ports, kept map[string][]int, rest Port
 	}
 
 	return sub, kept, rest
+}
+
+// everyIndex keeps every item of in, as failedInputs keeps those to try again.
+func everyIndex(in Ports) map[string][]int {
+	kept := make(map[string][]int, len(in))
+
+	for port, items := range in {
+		kept[port] = make([]int, len(items))
+		for i := range items {
+			kept[port][i] = i
+		}
+	}
+
+	return kept
 }
 
 // originals are refs to the items tried again as the indexes of the items the node got.
