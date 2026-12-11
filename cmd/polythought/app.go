@@ -58,6 +58,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/services/notify"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/oauth"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/plugins"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/quotes"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/settings"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/spend"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/stats"
@@ -134,6 +135,7 @@ type app struct {
 	registry        *engine.Registry
 	supervisor      *engine.Supervisor
 	feed            *feed.Hub
+	quotes          *quotes.Recorder
 	traders         *traders.Hub
 	trading         *trading.Service
 	confirmations   *confirmations.Service
@@ -559,6 +561,15 @@ func codeAccess(s *settings.Snapshot) domain.CodeAccess {
 
 func dataAccess(s *settings.Snapshot) domain.DataAccess {
 	return domain.DataAccess(s.String(config.KeyDataAccess))
+}
+
+// quoteSettings are how the admin has quotes recorded and kept.
+func quoteSettings(s *settings.Snapshot) quotes.Settings {
+	return quotes.Settings{
+		On:        s.Bool(config.KeyQuotesRecord),
+		MaxTokens: s.Int(config.KeyQuotesMaxTokens),
+		Keep:      s.Duration(config.KeyQuotesKeep),
+	}
 }
 
 func datasetLimits(s *settings.Snapshot) datasets.Limits {
@@ -1062,15 +1073,26 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		return err
 	}
 
-	a.code = code.New(compiler, runner, code.Data{
-		Markets: pmc.reader, Events: pmc.reader, OrderBooks: pmc.reader, Wallets: a.wallets, Positions: pmc.reader,
-	})
-
 	// One market stream for the whole process; serve runs it.
 	a.feed, err = feed.NewHub(a.util, pmadapter.NewStream(streamClient), feed.WithMaxTokens(current.Int(config.KeyFeedMaxTokens)))
 	if err != nil {
 		return err
 	}
+
+	// The best bid and ask of the tokens workflows use, recorded from that stream for
+	// backtests, as Polymarket keeps no history of its books; serve runs it. Workflows
+	// watch the market, read books and place orders through it, which is how it knows
+	// which tokens they use.
+	a.quotes = quotes.New(quotes.Deps{
+		Feed: a.feed, Books: pmc.reader, Repo: postgres.NewQuotes(a.db), Orders: postgres.NewLedger(a.db),
+		Settings: func() quotes.Settings { return quoteSettings(a.settings.Current()) },
+		Logger:   a.util.Logger,
+		Chunk:    min(50, current.Int(config.KeyFeedMaxTokens)),
+	})
+
+	a.code = code.New(compiler, runner, code.Data{
+		Markets: pmc.reader, Events: pmc.reader, OrderBooks: a.quotes.Books(pmc.reader), Wallets: a.wallets, Positions: pmc.reader,
+	})
 
 	// Every trade on Polymarket, while anyone follows a trader, with the Data API
 	// filling gaps (D87); serve runs it too.
@@ -1150,10 +1172,10 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 	a.history = history.New(postgres.NewWorkflowHistory(a.db), a.util.Logger)
 
 	a.trading = trading.New(trading.Deps{
-		Ledger: ledger, Books: pmc.reader, Rules: pmc.reader, Markets: pmc.reader,
+		Ledger: a.quotes.Ledger(ledger), Books: pmc.reader, Rules: pmc.reader, Markets: pmc.reader,
 		Workflows: laterWorkflows{a}, Logger: a.util.Logger, PaperBalance: paperBalance,
 		Trading: a.workflowTrading, Exchange: pmc.exchange, Keys: a.wallets, Wallets: a.wallets, Notifier: a.notify,
-		Feed: a.feed, Stream: pmc.orders, Confirm: a.confirmations,
+		Feed: a.quotes.Feed(a.feed), Stream: pmc.orders, Confirm: a.confirmations,
 		LiveOn:      func() bool { return a.settings.Current().Bool(config.KeyLiveTrading) },
 		BuilderCode: func() string { return a.settings.Current().String(config.KeyBuilderCode) },
 		Users:       postgres.NewUsers(a.db),
@@ -1209,7 +1231,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 	err = nodes.Register(a.registry, nodes.Deps{
 		Markets:      pmc.reader,
 		Events:       pmc.reader,
-		OrderBooks:   pmc.reader,
+		OrderBooks:   a.quotes.Books(pmc.reader),
 		PriceHistory: pmc.reader,
 		Trades:       pmc.reader,
 		Positions:    pmc.reader,
@@ -1237,7 +1259,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		LLM:           llmClient,
 		Spend:         a.spend,
 		TaskAgents:    a.taskAgents,
-		Feed:          a.feed,
+		Feed:          a.quotes.Feed(a.feed),
 		Traders:       a.traders,
 		Orders:        a.trading,
 		Books:         ledger,

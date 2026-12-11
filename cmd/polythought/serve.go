@@ -118,6 +118,12 @@ func serve(ctx context.Context) error {
 		}
 	}()
 
+	// The best bid and ask of the tokens workflows use, over that feed, and the quotes past
+	// what is kept dropped hourly.
+	go a.quotes.Run(ctx)
+	go a.quotes.RunSweeper(ctx, time.Hour)
+	a.settings.Subscribe(func(*settings.Snapshot) { a.quotes.Wake() })
+
 	go func() {
 		if err := a.traders.Run(ctx); err != nil {
 			log.Error(ctx, "Trader feed stopped", logging.Err(err))

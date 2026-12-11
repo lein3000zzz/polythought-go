@@ -18,7 +18,10 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 )
 
-var _ ports.Ledger = (*Ledger)(nil)
+var (
+	_ ports.Ledger        = (*Ledger)(nil)
+	_ ports.OrderedTokens = (*Ledger)(nil)
+)
 
 // Ledger keeps orders, paper accounts and holdings. Amounts are numeric, read and written
 // as decimals: nothing rounds on the way.
@@ -916,4 +919,34 @@ func toHoldingModel(h domain.Holding, workflow uuid.UUID) (model.Holdings, error
 		TokenID: string(h.TokenID), MarketID: string(h.MarketID),
 		Shares: h.Shares, Cost: h.Cost, Realized: h.Realized, UpdatedAt: h.UpdatedAt,
 	}, nil
+}
+
+// TokensOrdered are the tokens workflows placed orders on since then, each with when its
+// latest order was placed; settlements are no orders.
+func (r *Ledger) TokensOrdered(ctx context.Context, since time.Time) (map[domain.TokenID]time.Time, error) {
+	rows, err := r.db.conn(ctx).QueryContext(ctx, `
+		SELECT token_id, max(created_at) FROM orders
+		WHERE created_at >= $1 AND order_type <> $2
+		GROUP BY token_id`, since.UTC(), string(domain.OrderSettle))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := map[domain.TokenID]time.Time{}
+
+	for rows.Next() {
+		var (
+			token string
+			at    time.Time
+		)
+
+		if err := rows.Scan(&token, &at); err != nil {
+			return nil, err
+		}
+
+		out[domain.TokenID(token)] = at.UTC()
+	}
+
+	return out, rows.Err()
 }
