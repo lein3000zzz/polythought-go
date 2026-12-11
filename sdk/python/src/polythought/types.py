@@ -1256,6 +1256,10 @@ class LoggedOrder(TypedDict):
     price: str
     # Question and Outcome name its market and outcome, when known.
     question: NotRequired[str]
+    # QueueAhead is, for a paper order that rested on the book, the shares ahead of it in the
+    # queue at its price: trades at its price use them up before it fills. Kept as it last stood
+    # once the order ended; absent for other orders.
+    queueAhead: NotRequired[str]
     reason: NotRequired[str]
     # Shares asked for, or for a buy of dollars, Dollars.
     shares: NotRequired[str]
@@ -1670,6 +1674,10 @@ class Order(TypedDict):
     postOnly: bool
     # Price is the limit: the most a buy pays per share, the least a sell takes.
     price: str
+    # QueueAhead is, for a paper order that rested on the book, the shares ahead of it in the
+    # queue at its price: trades at its price use them up before it fills. Kept as it last stood
+    # once the order ended; absent for other orders.
+    queueAhead: NotRequired[str]
     reason: NotRequired[str]
     # Shares asked for, or for a buy of dollars, Dollars.
     shares: NotRequired[str]

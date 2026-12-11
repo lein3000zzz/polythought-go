@@ -65,9 +65,11 @@ type Deps struct {
 	Patience, Poll time.Duration
 
 	// Resting orders (3p3a): optional; without Feed, paper ones rest but never fill,
-	// without Stream, live ones are read every so often only.
-	Feed   ports.MarketFeed
-	Stream ports.LiveOrderStream
+	// without Stream, live ones are read every so often only. FeedChunk is how many tokens
+	// one subscription to Feed holds, no more than it takes; 0 for 50.
+	Feed      ports.MarketFeed
+	FeedChunk int
+	Stream    ports.LiveOrderStream
 
 	// Confirm holds tokens' and agents' going live and turning the kill switch off for
 	// their users, where the users say so (D406); optional.
@@ -115,7 +117,8 @@ type Service struct {
 	inFlight  map[domain.OrderID]struct{}                               // live orders on their way (D233)
 	gates     map[gateKey]*marketGate                                   // buys checked against a cap on one market
 
-	nudges chan struct{} // a live order now rests: WatchLive looks at once
+	nudges  chan struct{} // a live order now rests: WatchLive looks at once
+	resting chan struct{} // a paper order now rests: RestEvery looks at once
 
 	prices *lru.Cache[domain.TokenID, price] // the stats' marks, kept a little (D429)
 }
@@ -133,9 +136,13 @@ func New(d Deps) *Service {
 		d.Patience = defaultPatience
 	}
 
+	if d.FeedChunk <= 0 {
+		d.FeedChunk = feedChunk
+	}
+
 	return &Service{
 		d: d, locks: make(map[domain.WorkflowID]*sync.Mutex), nudges: make(chan struct{}, 1),
-		prices: lru.New[domain.TokenID, price](pricesKept),
+		resting: make(chan struct{}, 1), prices: lru.New[domain.TokenID, price](pricesKept),
 	}
 }
 

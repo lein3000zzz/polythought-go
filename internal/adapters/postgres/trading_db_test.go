@@ -288,6 +288,69 @@ func TestRestingOrders(t *testing.T) {
 			require.NoError(t, ledger.Update(ctx, o, nil))
 		}
 	})
+
+	t.Run("a paper GTD's rows through its life: resting in the queue, filled in part, expired", func(t *testing.T) {
+		row := func(id domain.OrderID) (status, reason string, ahead *string, expires time.Time, fills int) {
+			t.Helper()
+
+			require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT status, reason, queue_ahead::text, expires_at,
+				(SELECT count(*) FROM order_fills WHERE order_id = orders.id) FROM orders WHERE id = $1`, string(id)).
+				Scan(&status, &reason, &ahead, &expires, &fills))
+
+			return status, reason, ahead, expires, fills
+		}
+
+		gtd := resting(w.ID, domain.ModePaper)
+		gtd.Expires = at.Add(30 * time.Minute)
+		gtd.Reason = "rests on the book at 0.4, 0 of 10 shares filled"
+		gtd.QueueAhead = decimal.NewNullDecimal(num("250.5"))
+		require.NoError(t, ledger.Record(ctx, gtd, nil))
+
+		status, reason, ahead, expires, fills := row(gtd.ID)
+		assert.Equal(t, "open", status)
+		assert.Equal(t, gtd.Reason, reason)
+		require.NotNil(t, ahead)
+		assert.Equal(t, "250.5", *ahead)
+		assert.True(t, expires.Equal(at.Add(30*time.Minute)), "30 minutes after it was placed: %s", expires)
+		assert.Zero(t, fills)
+
+		// Trades at its price used up what was ahead; one went beyond it.
+		gtd.QueueAhead = decimal.NewNullDecimal(decimal.Zero)
+		gtd.Reason = "rests on the book at 0.4, 4 of 10 shares filled"
+		gtd.Fills = []domain.OrderFill{{Price: num("0.4"), Shares: num("4"), Dollars: num("1.6"), Fee: decimal.Zero, At: at.Add(time.Minute)}}
+		require.NoError(t, ledger.Update(ctx, gtd, &ports.LedgerChange{Cash: num("-1.6"), Holding: domain.Holding{
+			WorkflowID: w.ID, Mode: domain.ModePaper, TokenID: "t-yes", MarketID: "0xm", Shares: num("14"), Cost: num("5.6"),
+			Realized: decimal.Zero, UpdatedAt: at,
+		}}))
+
+		status, _, ahead, _, fills = row(gtd.ID)
+		assert.Equal(t, "open", status)
+		require.NotNil(t, ahead)
+		assert.Equal(t, "0", *ahead)
+		assert.Equal(t, 1, fills)
+
+		open, err := ledger.WorkflowOpenOrders(ctx, w.ID, domain.ModePaper)
+		require.NoError(t, err)
+		require.Len(t, open, 1)
+		assert.Equal(t, "0", open[0].QueueAhead.Decimal.String(), "read back with the order")
+		assert.True(t, open[0].QueueAhead.Valid)
+
+		gtd.Status, gtd.Reason = domain.OrderExpired, "expired, 4 of 10 shares filled"
+		require.NoError(t, ledger.Update(ctx, gtd, nil))
+
+		status, reason, ahead, _, fills = row(gtd.ID)
+		assert.Equal(t, "expired", status)
+		assert.Equal(t, "expired, 4 of 10 shares filled", reason)
+		require.NotNil(t, ahead, "kept as it last stood")
+		assert.Equal(t, 1, fills, "what it filled stays")
+
+		_, _, ahead, _, _ = row(live.ID)
+		assert.Nil(t, ahead, "a live order has no paper queue")
+
+		got, err := ledger.Order(ctx, live.ID)
+		require.NoError(t, err)
+		assert.False(t, got.QueueAhead.Valid)
+	})
 }
 
 func TestLiveSafety(t *testing.T) {

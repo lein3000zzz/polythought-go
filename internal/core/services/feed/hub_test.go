@@ -285,3 +285,104 @@ func TestHubSubscribeValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestHubDeliversEachTokensUpdatesToAllItsSubscribers(t *testing.T) {
+	hub, stream, _ := startHub(t, observability.NoopUtility())
+	ctx := context.Background()
+
+	a, err := hub.Subscribe(ctx, []domain.TokenID{"t1"})
+	require.NoError(t, err)
+
+	b, err := hub.Subscribe(ctx, []domain.TokenID{"t2", "t1"})
+	require.NoError(t, err)
+
+	stream.updates <- trade("t1")
+
+	assert.Equal(t, trade("t1"), next(t, a.Updates()))
+	assert.Equal(t, trade("t1"), next(t, b.Updates()), "a token another subscriber held first")
+}
+
+// heldStream is a stream whose unsubscribes wait for the test to let them go on. It
+// knows which tokens it sends, as its subscribes and unsubscribes left them, in order.
+type heldStream struct {
+	*fakeStream
+
+	entered chan struct{}
+	release chan struct{}
+
+	sending sync.Map // domain.TokenID → bool
+}
+
+func (s *heldStream) Subscribe(ctx context.Context, ids ...domain.TokenID) error {
+	for _, id := range ids {
+		s.sending.Store(id, true)
+	}
+
+	return s.fakeStream.Subscribe(ctx, ids...)
+}
+
+func (s *heldStream) Unsubscribe(ctx context.Context, ids ...domain.TokenID) error {
+	s.entered <- struct{}{}
+	<-s.release
+
+	for _, id := range ids {
+		s.sending.Store(id, false)
+	}
+
+	return s.fakeStream.Unsubscribe(ctx, ids...)
+}
+
+func (s *heldStream) watched(token domain.TokenID) bool {
+	on, _ := s.sending.Load(token)
+
+	return on == true
+}
+
+func TestHubKeepsATokenSubscribedWhenItsLastSubscriberLeavesAsAnotherComes(t *testing.T) {
+	stream := &heldStream{fakeStream: newFakeStream(), entered: make(chan struct{}), release: make(chan struct{})}
+
+	hub, err := NewHub(observability.NoopUtility(), stream)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	go func() { _ = hub.Run(ctx) }()
+
+	old, err := hub.Subscribe(ctx, []domain.TokenID{"t1"})
+	require.NoError(t, err)
+
+	closed := make(chan struct{})
+
+	go func() {
+		defer close(closed)
+		old.Close() // the last subscriber of t1: the hub unsubscribes it from the stream
+	}()
+
+	<-stream.entered // the unsubscribe is on its way
+
+	subscribed := make(chan struct{})
+
+	var fresh any
+
+	go func() {
+		defer close(subscribed)
+
+		fresh, err = hub.Subscribe(ctx, []domain.TokenID{"t1"})
+	}()
+
+	// The new subscriber may come before or after the unsubscribe: either way, t1 stays
+	// subscribed while it watches.
+	select {
+	case <-subscribed:
+	case <-time.After(30 * time.Millisecond):
+	}
+
+	close(stream.release)
+	<-closed
+	<-subscribed
+
+	require.NoError(t, err)
+	require.NotNil(t, fresh)
+	assert.True(t, stream.watched("t1"), "the stream still sends t1 to its subscriber")
+}

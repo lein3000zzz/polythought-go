@@ -28,8 +28,12 @@ export function resultText(o: Order): string {
   const dollars = fills.reduce((n, f) => n + Number(f.dollars), 0)
   const fees = fills.reduce((n, f) => n + Number(f.fee), 0)
 
-  if (o.status !== 'filled' && o.status !== 'partial')
-    return `${o.status}: ${o.reason ?? ''}`.trim()
+  if (o.status !== 'filled' && o.status !== 'partial') {
+    const what = `${o.status}: ${o.reason ?? ''}`.trim()
+    // A paper order resting on the book waits behind what the book had at its price.
+    if (o.status !== 'open' || o.queueAhead === undefined) return what
+    return `${what}, ${formatShares(o.queueAhead)} shares ahead of it in the queue`
+  }
 
   let what = `${o.status}: ${formatShares(String(shares))} shares for ${formatDollars(String(dollars))}`
   if (fees > 0) what += `, ${formatDollars(String(fees))} in fees`
