@@ -79,6 +79,7 @@ var errorMapping = []struct {
 	{domain.ErrInvalidWorkflow, http.StatusBadRequest, "invalid_workflow"},
 	{domain.ErrCodeOff, http.StatusForbidden, "code_off"},
 	{domain.ErrDataOff, http.StatusForbidden, "data_off"},
+	{domain.ErrTradeArchiveOff, http.StatusForbidden, "trade_archive_off"},
 	{domain.ErrDatasetExists, http.StatusConflict, "dataset_exists"},
 	{domain.ErrDatasetFull, http.StatusConflict, "dataset_full"},
 	{domain.ErrModelExists, http.StatusConflict, "model_exists"},

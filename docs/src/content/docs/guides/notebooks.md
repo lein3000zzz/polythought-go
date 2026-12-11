@@ -49,6 +49,19 @@ token = markets[0]["outcomes"][0]["tokenId"]
 prices = pt.market.history_frame(token, window="1w")  # a time index, prices as numbers
 ```
 
+A market's trades over months come from the trade archive, which an admin turns on under
+**Config → Trade archive**:
+
+```python
+trades = pt.market.trades_frame(markets[0]["id"], "2026-01-01")  # a time index, oldest first
+```
+
+`trades` and `trades_frame` wait up to `wait` seconds, 600 unless you say, while the archive
+reads from Polymarket what it does not hold yet: a busy market's year takes a few minutes the
+first time, and only what is new after that. If the wait runs out, they return what is held,
+with a warning: call again later for the rest. See
+[Market data over the API](/docs/guides/market-data/#past-trades).
+
 What your workflows recorded is a table too, once they record (step 4):
 
 ```python

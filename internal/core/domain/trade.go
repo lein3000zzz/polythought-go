@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -50,3 +51,6 @@ type PricePoint struct {
 	At    time.Time
 	Price decimal.Decimal
 }
+
+// ErrTradeArchiveOff is the trade archive asked for while an admin has it off.
+var ErrTradeArchiveOff = errors.New("the trade archive is off on this server: an admin can turn it on under Config, Trade archive")
