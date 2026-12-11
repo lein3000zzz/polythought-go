@@ -24,6 +24,7 @@ import { PasswordSection } from '@/features/settings/PasswordSection'
 import { ShortcutsSection } from '@/features/settings/ShortcutsSection'
 import { TelegramSection } from '@/features/settings/TelegramSection'
 import { TokensSection } from '@/features/settings/TokensSection'
+import { TradingSection } from '@/features/settings/TradingSection'
 import { useJump } from '@/lib/jump'
 
 /**
@@ -58,6 +59,12 @@ export function SettingsPage() {
       label: n.label,
       words: `${n.group} ${n.description} notifications`,
     })),
+    {
+      slug: 'trading',
+      key: 'market-cap',
+      label: 'Most in one market, across all my workflows',
+      words: 'cap limit market risk exposure dollars paper live workflows buys',
+    },
     ...(noAgents
       ? []
       : [
@@ -204,6 +211,8 @@ export function SettingsPage() {
             <TelegramSection />
           ) : slug === 'notifications' ? (
             <NotificationsSection />
+          ) : slug === 'trading' ? (
+            <TradingSection />
           ) : slug === 'agents' ? (
             <AgentsSection />
           ) : slug === 'tokens' ? (

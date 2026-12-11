@@ -1704,6 +1704,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/market-caps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set your cap on one market */
+        put: operations["setMarketCaps"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/password": {
         parameters: {
             query?: never;
@@ -4180,6 +4197,12 @@ export interface components {
             tickSize: string;
             volume24h: string;
         };
+        MarketCaps: {
+            /** @example 40.00 */
+            live?: string;
+            /** @example 40.00 */
+            paper?: string;
+        };
         MarketList: {
             markets: components["schemas"]["Market"][];
         };
@@ -5401,6 +5424,11 @@ export interface components {
             liveStopped: boolean;
             /** Format: date-time */
             liveStoppedAt?: string;
+            /**
+             * @description MarketCaps are the most all your workflows together may put in any one market:
+             *     yours, in /me only.
+             */
+            marketCaps?: components["schemas"]["MarketCaps"];
             mayUseData: boolean;
             /**
              * @description MayWriteCode says whether they may write code now, as code access and CodeChosen
@@ -10982,6 +11010,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: not from a browser session */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setMarketCaps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Your caps; one left out is none */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketCaps"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_input: not an amount in whole cents, from 0.01 to 10000000 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             /** @description unauthenticated */
             401: {

@@ -1970,6 +1970,84 @@ export declare const positions: {
         limit?: number;
     }): Promise<Position[]>;
 };
+/**
+ * What all your workflows hold of one outcome, in the mode the run's workflow trades in,
+ * and their buys for it resting on the book or on their way. Amounts are text, for
+ * {@link dec}.
+ */
+export interface Holding {
+    /** paper or live: the run's mode. */
+    mode: 'paper' | 'live';
+    /** The market's condition ID, 0x… */
+    marketId: string;
+    tokenId: string;
+    shares: string;
+    /** What the shares cost, fees included: shares times the average price paid. */
+    cost: string;
+    /** The shares the resting buys may still get. */
+    restingShares: string;
+    /** What the resting buys may still spend, at their limits. */
+    resting: string;
+    /** The workflows that hold it or bid for it. */
+    workflows: HoldingWorkflow[];
+}
+/** One workflow's part of a {@link Holding}. */
+export interface HoldingWorkflow {
+    id: string;
+    name: string;
+    /** The workflow is gone, and its live holding outlived it. */
+    deleted: boolean;
+    shares: string;
+    cost: string;
+    restingShares: string;
+    resting: string;
+}
+/**
+ * Your cap on one market, in the run's mode: the most all your workflows together may put
+ * in it, both outcomes. Amounts are dollars as text, for {@link dec}.
+ */
+export interface MarketCap {
+    mode: 'paper' | 'live';
+    marketId: string;
+    /** The cap; null when you set none. */
+    cap: string | null;
+    /** What your workflows hold in the market, at cost. */
+    held: string;
+    /** What their buys resting on the book or on their way may still spend. */
+    resting: string;
+    /** held and resting together: what counts against the cap. */
+    used: string;
+    /** What a buy may still add: the cap less used, never below 0; null with no cap. */
+    left: string | null;
+}
+/**
+ * What all your workflows hold, and your cap on one market. Both are in the mode the run's
+ * workflow trades in, paper or live. A buy that would take a market over your cap is
+ * refused when it is placed, whichever workflow places it.
+ */
+export declare const holdings: {
+    /**
+     * What all your workflows hold, by market and outcome, at cost, with their resting buys;
+     * in one market only when market, a condition ID, is given.
+     *
+     * @example
+     * // Skip markets another workflow holds already.
+     * const held = new Set((await holdings.list()).map((h) => h.marketId))
+     * return items.filter((item) => !held.has(item.marketId))
+     */
+    list(options?: {
+        market?: string;
+    }): Promise<Holding[]>;
+    /**
+     * Your cap on a market, by its condition ID, and what is left under it, so you can size a
+     * buy within it.
+     *
+     * @example
+     * const room = await holdings.cap(item.marketId)
+     * const spend = room.left === null ? dec('10') : dec(room.left).lt('10') ? dec(room.left) : dec('10')
+     */
+    cap(marketId: string): Promise<MarketCap>;
+};
 /** A moment by a time zone's clock. */
 export interface ZoneTime {
     /** The zone, as the IANA database names it, like America/Chicago. */

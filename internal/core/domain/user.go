@@ -2,7 +2,10 @@ package domain
 
 import (
 	"errors"
+	"fmt"
 	"time"
+
+	"github.com/shopspring/decimal"
 )
 
 type (
@@ -120,8 +123,62 @@ type User struct {
 	Shortcuts map[string]string
 	// Dashboard is how they set the workflows' dashboard (D429).
 	Dashboard Dashboard
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	// MarketCaps are the most they put in any one market across all their workflows.
+	MarketCaps MarketCaps
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+// MaxMarketCap is the highest cap on one market a user may set, in dollars.
+const MaxMarketCap = 10_000_000
+
+// MarketCaps are the most a user puts in any one market across all their workflows, in
+// dollars, on paper and live apart: nil for no cap. A market counts both its outcomes:
+// what the workflows hold, at cost, and what their buys resting on the book may still
+// spend. A buy that would take a market past the cap is refused; a sell never is. Only
+// the user, at a browser, sets them: an agent or a token reads them.
+type MarketCaps struct {
+	Paper *decimal.Decimal
+	Live  *decimal.Decimal
+}
+
+// Of is the cap in mode, and whether there is one: paper's or live's, none in another.
+func (c MarketCaps) Of(mode TradingMode) (decimal.Decimal, bool) {
+	var limit *decimal.Decimal
+
+	switch mode {
+	case ModePaper:
+		limit = c.Paper
+	case ModeLive:
+		limit = c.Live
+	}
+
+	if limit == nil || !limit.IsPositive() {
+		return decimal.Zero, false
+	}
+
+	return *limit, true
+}
+
+// Check says what is wrong with the caps as a user would set them: each one more than
+// nothing, in whole cents, at most MaxMarketCap.
+func (c MarketCaps) Check() error {
+	for _, m := range []struct {
+		name  string
+		limit *decimal.Decimal
+	}{{"paper", c.Paper}, {"live", c.Live}} {
+		switch {
+		case m.limit == nil:
+		case !m.limit.IsPositive():
+			return fmt.Errorf("%w: the %s cap is more than $0, or none", ErrInvalidInput, m.name)
+		case !m.limit.Equal(m.limit.Truncate(2)):
+			return fmt.Errorf("%w: the %s cap is in whole cents, like 40.00", ErrInvalidInput, m.name)
+		case m.limit.GreaterThan(decimal.NewFromInt(MaxMarketCap)):
+			return fmt.Errorf("%w: the %s cap is at most $%d", ErrInvalidInput, m.name, MaxMarketCap)
+		}
+	}
+
+	return nil
 }
 
 // Dashboard is how a user set the workflows' dashboard (D429): the parts they hid, by the

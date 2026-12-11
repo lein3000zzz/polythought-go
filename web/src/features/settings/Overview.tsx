@@ -42,6 +42,7 @@ export function Overview({ pages }: { pages: typeof settingsPages }) {
     connected:
       grants.data && count(grants.data.filter((g) => !g.revokedAt).length, 'agent', 'agents'),
     credentials: credentials.data && count(credentials.data.length, 'credential', 'credentials'),
+    trading: me.data ? marketCapsSaid(me.data.marketCaps) : undefined,
     shortcuts: me.data ? shortcutsSaid(Object.keys(me.data.shortcuts ?? {}).length) : undefined,
   }
 
@@ -56,6 +57,15 @@ export function Overview({ pages }: { pages: typeof settingsPages }) {
       ))}
     </ul>
   )
+}
+
+function marketCapsSaid(caps: { paper?: string; live?: string } | undefined): string {
+  if (!caps?.paper && !caps?.live) return 'No cap on one market'
+
+  const one = (cap: string | undefined, where: string) =>
+    cap ? `$${cap} ${where}` : `no cap ${where}`
+
+  return `In one market: ${one(caps.paper, 'on paper')}, ${one(caps.live, 'live')}`
 }
 
 function shortcutsSaid(changed: number): string {

@@ -162,6 +162,19 @@ export function useSetDashboard() {
   })
 }
 
+/**
+ * Keeps the most all your workflows together may put in one market, paper and live apart:
+ * dollars as text, like "40.00"; one left out is no cap. Only at a browser.
+ */
+export function useSetMarketCaps() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (caps: Schemas['MarketCaps']) => call(api.PUT('/me/market-caps', { body: caps })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.me }),
+  })
+}
+
 export function useSetShortcuts() {
   const queryClient = useQueryClient()
 

@@ -373,6 +373,49 @@ func TestRoutes(t *testing.T) {
 			wantStatus: http.StatusNoContent,
 		},
 		{
+			name: "me says your cap on one market, an agent's token too",
+			req:  request{method: "GET", path: "/api/v1/me", headers: bearer},
+			setup: func(svc *httpapimocks.MockAuthService) {
+				capped := alice
+				forty := decimal.RequireFromString("40")
+				capped.MarketCaps = domain.MarketCaps{Live: &forty}
+				withToken(svc, capped)
+			},
+			wantStatus: http.StatusOK,
+			wantBody:   []string{`"marketCaps":{"live":"40.00"}`},
+		},
+		{
+			name: "set your cap on one market",
+			req:  request{method: "PUT", path: "/api/v1/me/market-caps", headers: cookie, body: `{"paper":"25.50","live":" 40 "}`},
+			setup: func(svc *httpapimocks.MockAuthService) {
+				withSession(svc, alice)
+				paper, live := decimal.RequireFromString("25.50"), decimal.RequireFromString("40")
+				svc.EXPECT().SetMarketCaps(mock.Anything, mock.Anything, domain.MarketCaps{Paper: &paper, Live: &live}).Return(nil)
+			},
+			wantStatus: http.StatusNoContent,
+		},
+		{
+			name:       "a cap on one market that is no amount",
+			req:        request{method: "PUT", path: "/api/v1/me/market-caps", headers: cookie, body: `{"paper":"lots"}`},
+			setup:      func(svc *httpapimocks.MockAuthService) { withSession(svc, alice) },
+			wantStatus: http.StatusBadRequest,
+			wantBody:   []string{`paper: \"lots\" is not an amount`},
+		},
+		{
+			name:       "a cap on one market in part of a cent",
+			req:        request{method: "PUT", path: "/api/v1/me/market-caps", headers: cookie, body: `{"live":"0.001"}`},
+			setup:      func(svc *httpapimocks.MockAuthService) { withSession(svc, alice) },
+			wantStatus: http.StatusBadRequest,
+			wantBody:   []string{"the live cap is in whole cents"},
+		},
+		{
+			name:       "no token changes your cap on one market, to lower it either",
+			req:        request{method: "PUT", path: "/api/v1/me/market-caps", headers: bearer, body: `{"live":"1"}`},
+			setup:      func(svc *httpapimocks.MockAuthService) { withToken(svc, alice) },
+			wantStatus: http.StatusForbidden,
+			wantBody:   []string{"only at a browser"},
+		},
+		{
 			name:       "me says an admin may write code while it is for chosen users",
 			req:        request{method: "GET", path: "/api/v1/me", headers: cookie},
 			setup:      func(svc *httpapimocks.MockAuthService) { withSession(svc, root) },

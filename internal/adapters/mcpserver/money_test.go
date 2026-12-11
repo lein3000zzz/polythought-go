@@ -189,6 +189,15 @@ func TestMoneyTools(t *testing.T) {
 	assert.Equal(t, map[string]any{"question": btc.Question, "outcome": "Yes"}, h["untrusted"])
 	assert.Equal(t, false, tr["killSwitch"])
 	assert.Equal(t, "Alice", tr["traders"].([]any)[0].(map[string]any)["label"])
+	assert.NotContains(t, tr["marketCaps"], "paper", "no cap set")
+	assert.Contains(t, tr["marketCaps"].(map[string]any)["note"], "Only the user changes the caps, at a browser")
+
+	capped := alice
+	forty := d("40")
+	capped.MarketCaps.Live = &forty
+	tr, _ = call(t, builder(t, capped, domain.ScopeRead), "get_trading", map[string]any{"workflow": "wf-1"})
+	assert.Equal(t, "40.00", tr["marketCaps"].(map[string]any)["live"], "an agent reads the cap")
+	assert.NotContains(t, tr["marketCaps"], "paper")
 
 	_, err = call(t, agent, "get_trading", map[string]any{"workflow": "wf-1", "mode": "both"})
 	assert.Contains(t, err, "mode is paper or live")
