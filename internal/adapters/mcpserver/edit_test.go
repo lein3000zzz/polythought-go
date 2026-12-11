@@ -23,9 +23,11 @@ type editing struct {
 
 	created  workflowsvc.Definition
 	updated  workflowsvc.Definition
+	dryRan   workflowsvc.Definition
 	deleted  domain.WorkflowID
 	switched string
 	ran      domain.NodeID
+	ranWith  workflowsvc.Call
 	answered int
 }
 
@@ -61,6 +63,38 @@ func (e *editing) Update(_ context.Context, _ auth.Principal, id domain.Workflow
 	e.updated = def
 
 	return domain.Workflow{ID: id, Name: def.Name, Version: version + 1, Active: true, Nodes: def.Nodes, Connections: def.Connections, UpdatedAt: at}, nil
+}
+
+// DryRun answers as the service would, saving nothing: a node of an unknown type is a
+// problem; otherwise the change would save, and wait for the user, the workflow trading live.
+func (e *editing) DryRun(_ context.Context, _ auth.Principal, _ domain.WorkflowID, version int, def workflowsvc.Definition) (workflowsvc.DryRun, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if version != flow.Version {
+		return workflowsvc.DryRun{}, domain.ErrConflict
+	}
+
+	e.dryRan = def
+
+	for _, n := range def.Nodes {
+		if n.Type == "output.nope" {
+			return workflowsvc.DryRun{
+				Problems: []domain.Problem{{NodeID: n.ID, Param: "type", Message: fmt.Sprintf("unknown type %q", n.Type)}},
+				Changes:  workflowsvc.Changes{NodesAdded: []domain.NodeID{n.ID}},
+			}, nil
+		}
+	}
+
+	return workflowsvc.DryRun{
+		Problems: []domain.Problem{},
+		Changes: workflowsvc.Changes{
+			NodesAdded: []domain.NodeID{"after"}, NodesRemoved: []domain.NodeID{"hook"}, NodesChanged: []domain.NodeID{"log"},
+			ConnectionsAdded:   []domain.Connection{{From: "manual", FromPort: "main", To: "log", ToPort: "main"}},
+			ConnectionsRemoved: []domain.Connection{{From: "manual", FromPort: "main", To: "hook", ToPort: "main"}},
+		},
+		Confirm: true,
+	}, nil
 }
 
 func (e *editing) Delete(_ context.Context, p auth.Principal, id domain.WorkflowID) error {
@@ -101,11 +135,17 @@ func (e *editing) SwitchOff(_ context.Context, p auth.Principal, id domain.Workf
 	return w, nil
 }
 
-func (e *editing) Run(_ context.Context, _ auth.Principal, _ domain.WorkflowID, trigger domain.NodeID) (domain.Execution, error) {
+// Run refuses a body or a query for the manual trigger, as the service does for any
+// trigger but an inbound webhook.
+func (e *editing) Run(_ context.Context, _ auth.Principal, _ domain.WorkflowID, trigger domain.NodeID, call workflowsvc.Call) (domain.Execution, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	e.ran = trigger
+	if trigger == "manual" && (call.Body != nil || call.Query != nil) {
+		return domain.Execution{}, fmt.Errorf(`%w: "manual" is not an inbound webhook trigger, and only those take a body and a query`, domain.ErrInvalidInput)
+	}
+
+	e.ran, e.ranWith = trigger, call
 
 	return byHand, nil
 }
@@ -262,6 +302,9 @@ func TestEditTools(t *testing.T) {
 	t.Run("update on an old version", func(t *testing.T) {
 		_, err := call(t, agent, "update_workflow", map[string]any{"id": "wf-1", "version": 2, "code": "ok"})
 		assert.Contains(t, err, "the workflow changed since version 2; get_workflow again")
+
+		_, err = call(t, agent, "update_workflow", map[string]any{"id": "wf-1", "version": 2, "code": "ok", "dryRun": true})
+		assert.Contains(t, err, "the workflow changed since version 2; get_workflow again", "a dry run too")
 	})
 
 	t.Run("delete, where the user lets agents", func(t *testing.T) {
@@ -302,6 +345,28 @@ func TestEditTools(t *testing.T) {
 		defer e.mu.Unlock()
 
 		assert.Equal(t, domain.NodeID("manual"), e.ran)
+		assert.Equal(t, workflowsvc.Call{}, e.ranWith, "called with nothing")
+	})
+
+	t.Run("run an inbound webhook as if called with a body and a query", func(t *testing.T) {
+		got, _ := call(t, agent, "run_workflow", map[string]any{
+			"id": "wf-1", "trigger": "inbound",
+			"body":  map[string]any{"side": "yes", "price": 0.42, "tags": []any{"nyc"}},
+			"query": map[string]any{"city": []any{"nyc"}, "tag": []any{"a", "b"}},
+		})
+		assert.Equal(t, "ex-1", got["id"])
+
+		e.mu.Lock()
+		defer e.mu.Unlock()
+
+		assert.Equal(t, domain.NodeID("inbound"), e.ran)
+		assert.JSONEq(t, `{"side":"yes","price":0.42,"tags":["nyc"]}`, string(e.ranWith.Body))
+		assert.Equal(t, map[string][]string{"city": {"nyc"}, "tag": {"a", "b"}}, e.ranWith.Query)
+	})
+
+	t.Run("a body for a trigger that takes none is refused, saying why", func(t *testing.T) {
+		_, err := call(t, agent, "run_workflow", map[string]any{"id": "wf-1", "trigger": "manual", "body": "hi"})
+		assert.Equal(t, `invalid input: "manual" is not an inbound webhook trigger, and only those take a body and a query`, err)
 	})
 
 	t.Run("cancel an execution", func(t *testing.T) {
@@ -310,6 +375,62 @@ func TestEditTools(t *testing.T) {
 
 		_, err := call(t, agent, "cancel_execution", map[string]any{"workflow": "wf-1", "execution": "ex-1"})
 		assert.Equal(t, "the execution is not waiting: it is succeeded", err)
+	})
+}
+
+// A dry run checks a change as saving would and says what it would do, saving nothing.
+func TestUpdateDryRun(t *testing.T) {
+	e := &editing{}
+	agent := editor(t, alice, e, domain.ScopeBuild)
+
+	t.Run("one that would save says what it would change, and saves nothing", func(t *testing.T) {
+		got, _ := call(t, agent, "update_workflow", map[string]any{"id": "wf-1", "version": 3, "workflow": made, "dryRun": true})
+
+		assert.Equal(t, map[string]any{
+			"wouldSave": true, "problems": []any{}, "needsConfirmation": true,
+			"changes": map[string]any{
+				"nodesAdded": []any{"after"}, "nodesRemoved": []any{"hook"}, "nodesChanged": []any{"log"},
+				"connectionsAdded":   []any{map[string]any{"from": "manual", "fromPort": "main", "to": "log", "toPort": "main"}},
+				"connectionsRemoved": []any{map[string]any{"from": "manual", "fromPort": "main", "to": "hook", "toPort": "main"}},
+			},
+		}, got["dryRun"])
+		assert.Equal(t, 3.0, got["version"], "the workflow as it is")
+		assert.Equal(t, "Spread watch", got["name"])
+
+		e.mu.Lock()
+		assert.Empty(t, e.updated.Nodes, "nothing saved")
+		e.mu.Unlock()
+
+		saved, _ := call(t, agent, "update_workflow", map[string]any{"id": "wf-1", "version": 3, "workflow": made})
+		assert.NotContains(t, saved, "dryRun")
+		assert.Equal(t, 4.0, saved["version"])
+
+		e.mu.Lock()
+		defer e.mu.Unlock()
+
+		assert.Equal(t, e.updated, e.dryRan, "checked as saving it would, laid out the same")
+	})
+
+	t.Run("one that would not says its problems", func(t *testing.T) {
+		e.mu.Lock()
+		e.updated = workflowsvc.Definition{}
+		e.mu.Unlock()
+
+		broken := map[string]any{"nodes": []any{map[string]any{"id": "x", "type": "output.nope"}}}
+
+		got, err := call(t, agent, "update_workflow", map[string]any{"id": "wf-1", "version": 3, "workflow": broken, "dryRun": true})
+		require.Empty(t, err)
+
+		assert.Equal(t, map[string]any{
+			"wouldSave": false, "needsConfirmation": false,
+			"problems": []any{map[string]any{"node": "x", "setting": "type", "message": `unknown type "output.nope"`}},
+			"changes":  map[string]any{"nodesAdded": []any{"x"}},
+		}, got["dryRun"])
+
+		e.mu.Lock()
+		defer e.mu.Unlock()
+
+		assert.Empty(t, e.updated.Nodes, "nothing saved")
 	})
 }
 

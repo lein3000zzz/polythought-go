@@ -262,7 +262,7 @@ func TestWorkflowRoutes(t *testing.T) {
 			name: "run without a body uses the manual trigger",
 			req:  request{method: "POST", path: "/api/v1/workflows/wf-1/run", headers: cookie},
 			setup: func(w *httpapimocks.MockWorkflowService, _ *httpapimocks.MockNodeTypes) {
-				w.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID("")).Return(exec, nil)
+				w.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID(""), workflows.Call{}).Return(exec, nil)
 			},
 			wantStatus: http.StatusOK,
 			wantBody: []string{
@@ -274,9 +274,33 @@ func TestWorkflowRoutes(t *testing.T) {
 			name: "run a named trigger",
 			req:  request{method: "POST", path: "/api/v1/workflows/wf-1/run", body: `{"trigger":"m2"}`, headers: cookie},
 			setup: func(w *httpapimocks.MockWorkflowService, _ *httpapimocks.MockNodeTypes) {
-				w.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID("m2")).Return(exec, nil)
+				w.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID("m2"), workflows.Call{}).Return(exec, nil)
 			},
 			wantStatus: http.StatusOK,
+		},
+		{
+			name: "run an inbound webhook as if called with a body and a query",
+			req: request{
+				method: "POST", path: "/api/v1/workflows/wf-1/run", headers: cookie,
+				body: `{"trigger":"hook","body":{"side":"yes","price":0.420},"query":{"city":["nyc"],"tag":["a","b"]}}`,
+			},
+			setup: func(w *httpapimocks.MockWorkflowService, _ *httpapimocks.MockNodeTypes) {
+				w.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID("hook"), workflows.Call{
+					Body:  json.RawMessage(`{"price":0.420,"side":"yes"}`), // its numbers as sent
+					Query: map[string][]string{"city": {"nyc"}, "tag": {"a", "b"}},
+				}).Return(exec, nil)
+			},
+			wantStatus: http.StatusOK,
+		},
+		{
+			name: "a body for a trigger that takes none is refused, saying why",
+			req:  request{method: "POST", path: "/api/v1/workflows/wf-1/run", body: `{"trigger":"manual","body":"hi"}`, headers: cookie},
+			setup: func(w *httpapimocks.MockWorkflowService, _ *httpapimocks.MockNodeTypes) {
+				w.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID("manual"), workflows.Call{Body: json.RawMessage(`"hi"`)}).
+					Return(domain.Execution{}, fmt.Errorf("%w: \"manual\" is not an inbound webhook trigger, and only those take a body and a query", domain.ErrInvalidInput))
+			},
+			wantStatus: http.StatusBadRequest,
+			wantBody:   []string{`"code":"invalid_input"`, `only those take a body and a query`},
 		},
 		{
 			name: "executions",

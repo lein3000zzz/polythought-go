@@ -4843,7 +4843,20 @@ export interface components {
             runs: number;
         };
         RunRequest: {
-            /** @description Trigger is the trigger node to start from; left out means the manual trigger. */
+            /**
+             * @description Body is the body of the call an inbound webhook trigger runs as if it had: any JSON,
+             *     read as a real call's would be. For inbound webhook triggers only.
+             */
+            body?: unknown;
+            /** @description Query is that call's query, each name's values. For inbound webhook triggers only. */
+            query?: {
+                [key: string]: string[];
+            };
+            /**
+             * @description Trigger is the trigger node to start from; left out means the only manual trigger,
+             *     or else the only schedule, or else the only inbound webhook, and with a body or a
+             *     query, the only inbound webhook.
+             */
             trigger?: string;
         };
         RunStats: {
@@ -14773,7 +14786,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Trigger to start from */
+        /** @description Trigger to start from, and the call an inbound webhook runs as if it had */
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["RunRequest"];

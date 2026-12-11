@@ -19,7 +19,9 @@ such as NYC, London or Seoul (Incheon). A city brings:
 
 The list comes from the markets' own rules. A few cities resolve by something other than
 their airport's reports, and their items say so under `note`: Hong Kong by the Hong Kong
-Observatory, Jinan and Zhengzhou by Weather Underground in whole degrees.
+Observatory, in tenths of a degree with the tenths dropped. Jinan's and Zhengzhou's
+markets, none listed since October 2026, resolved in whole °C by Weather Underground and
+NOAA.
 
 Without a city, the forecast takes a **Latitude** and **Longitude**, and the reading a
 **Station**, an airport's ICAO code. **Unit** is `city` to begin with: the city's, or °C
@@ -64,10 +66,29 @@ gives them, through the city's day, or the **Time zone** you give a station by h
 
 | Field | What it holds |
 |---|---|
-| `airport.today.high`, `low` | The highest and lowest so far, in the unit. |
+| `airport.today.high`, `low` | The highest and lowest so far, in the unit, to the tenth. |
 | `airport.today.highC`, `lowC` | The same in °C. |
+| `airport.today.highWhole`, `lowWhole` | The same in the whole degrees the markets resolve on. |
 | `airport.today.reports` | How many routine reports it counted. |
 | `airport.today.date` | The local day, like `2026-11-24`. |
+
+A market's buckets are whole degrees, so `highWhole` is the one to hold against them. The
+markets' rules make a reading whole like this:
+
+- in °C, the nearest whole degree, a value ending in exactly half going up: 16.5 counts as
+  17, and -8.5 as -8;
+- in °F, the tenths of °C converted exactly first, then the same: 18.3 °C is 64.94 °F, so
+  65, and -22.5 °C is -8.5 °F, so -8.
+
+The tenths matter. Denver's high on 8 December 2026 came in a report reading `03/M11` in
+its body and `T00331111` in its remarks: 3.3 °C, 37.94 °F, 38, and the market resolved in
+38-39 °F. The body's whole 3 °C would have been 37.4 °F, 37.
+
+A US station measures in whole °F, and its tenths of °C are that reading converted, so
+`highWhole` there is the station's own reading. Stations elsewhere report whole °C, which
+stay as they are. Hong Kong's markets go by the Observatory and drop its tenths, so its
+`highWhole` takes the whole degree at or below: 29.9 °C counts as 29. A station by hand
+takes the nearest, a half up.
 
 ## When they fail
 

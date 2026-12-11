@@ -1,13 +1,56 @@
 // Package cities is the preset of the cities Polymarket lists temperature markets for
 // (D441): each with the station its markets resolve by, that station's coordinates, the
-// city's time zone and the unit its markets' buckets are in. Built from the markets' rules
-// and aviationweather.gov's station list, as of November 2026.
+// city's time zone, the unit its markets' buckets are in and how they make a reading a
+// whole degree. Built from the markets' rules and aviationweather.gov's station list, as
+// of November 2026; the rounding from the rules and resolved markets, as of December 2026.
 package cities
 
 import (
+	"math"
 	"slices"
 	"strings"
 )
+
+// Rounding is how a city's markets make a reading the whole degree their buckets are
+// judged by.
+type Rounding int
+
+const (
+	// HalfUp is the nearest whole degree, one ending in exactly half going up: 16.5
+	// counts as 17, -8.5 as -8. The rule of every city whose markets resolve by METARs.
+	HalfUp Rounding = iota
+	// Down is the whole degree at or below: 29.9 counts as 29. Hong Kong's.
+	Down
+)
+
+// Whole is the whole degree a reading of c °C counts as, in °F when f. A reading is in
+// tenths of °C, as reports give it. In °F it is converted exactly, °F = °C × 9/5 + 32,
+// before it is made whole, as the markets' rules say: 18.3 °C is 64.94 °F, so 65.
+func (r Rounding) Whole(c float64, f bool) int {
+	tenths := int(math.Round(c * 10))
+
+	// In hundredths of the unit, exactly: a tenth of °C is 18 hundredths of °F.
+	v := tenths * 10
+	if f {
+		v = tenths*18 + 3200
+	}
+
+	if r == HalfUp {
+		v += 50
+	}
+
+	return floorDiv(v, 100)
+}
+
+// floorDiv is a/b rounded down, for b > 0; Go's division rounds toward zero.
+func floorDiv(a, b int) int {
+	q := a / b
+	if a%b < 0 {
+		q--
+	}
+
+	return q
+}
 
 // City is one city Polymarket lists temperature markets for.
 type City struct {
@@ -21,6 +64,8 @@ type City struct {
 	Zone string
 	// Fahrenheit says its markets' buckets are in °F; else °C.
 	Fahrenheit bool
+	// Rounding is how its markets make a reading a whole degree.
+	Rounding Rounding
 	// Note says what the markets resolve by when it is not the station's METARs.
 	Note string
 }
@@ -43,15 +88,17 @@ var All = []City{
 	{Name: "Guangzhou", Station: "ZGGG", Latitude: 23.392, Longitude: 113.307, Zone: "Asia/Shanghai"},
 	{Name: "Helsinki", Station: "EFHK", Latitude: 60.327, Longitude: 24.957, Zone: "Europe/Helsinki"},
 	{
-		Name: "Hong Kong", Station: "VHHH", Latitude: 22.302, Longitude: 114.174, Zone: "Asia/Hong_Kong",
-		Note: "Its markets resolve by the Hong Kong Observatory's daily extract, not by the airport's METARs; its coordinates are the Observatory's.",
+		Name: "Hong Kong", Station: "VHHH", Latitude: 22.302, Longitude: 114.174, Zone: "Asia/Hong_Kong", Rounding: Down,
+		Note: "Its markets resolve by the Hong Kong Observatory's daily extract, in tenths of a degree with the tenths dropped " +
+			"(29.9 °C counts as 29), not by the airport's METARs; its coordinates are the Observatory's.",
 	},
 	{Name: "Houston", Station: "KHOU", Latitude: 29.64582, Longitude: -95.28214, Zone: "America/Chicago", Fahrenheit: true},
 	{Name: "Istanbul", Station: "LTFM", Latitude: 41.262, Longitude: 28.74, Zone: "Europe/Istanbul"},
 	{Name: "Jeddah", Station: "OEJN", Latitude: 21.685, Longitude: 39.166, Zone: "Asia/Riyadh"},
 	{
 		Name: "Jinan", Station: "ZSJN", Latitude: 36.856, Longitude: 117.206, Zone: "Asia/Shanghai",
-		Note: "Its markets resolve by Weather Underground's daily history for the station, in whole degrees.",
+		Note: "Its markets, the last in September 2026, resolved by Weather Underground's daily history for the station, " +
+			"in whole °C, special reports counted too.",
 	},
 	{Name: "Karachi", Station: "OPKC", Latitude: 24.902, Longitude: 67.139, Zone: "Asia/Karachi"},
 	{Name: "Kuala Lumpur", Station: "WMKK", Latitude: 2.747, Longitude: 101.714, Zone: "Asia/Kuala_Lumpur"},
@@ -85,7 +132,8 @@ var All = []City{
 	{Name: "Wuhan", Station: "ZHHH", Latitude: 30.783, Longitude: 114.205, Zone: "Asia/Shanghai"},
 	{
 		Name: "Zhengzhou", Station: "ZHCC", Latitude: 34.52, Longitude: 113.834, Zone: "Asia/Shanghai",
-		Note: "Its markets resolve by Weather Underground's daily history for the station, in whole degrees.",
+		Note: "Its markets, the last in October 2026, resolved by NOAA's time series for the station, Weather Underground's " +
+			"daily history at first, in whole °C, special reports counted too.",
 	},
 }
 

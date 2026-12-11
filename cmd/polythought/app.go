@@ -754,7 +754,7 @@ func (a *app) handleConfirmed() {
 			return "", err
 		}
 
-		e, err := a.workflows.Run(ctx, p, c.WorkflowID, in.Trigger)
+		e, err := a.workflows.Run(ctx, p, c.WorkflowID, in.Trigger, in.Call)
 		if err != nil {
 			return "", err
 		}

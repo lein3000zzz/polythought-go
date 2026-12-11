@@ -96,6 +96,24 @@ func TestRESTRequests(t *testing.T) {
 			},
 		},
 		{
+			name:     "gamma list markets by dates, liquidity and volume",
+			response: []byte(`{"markets":[]}`),
+			call: func(ctx context.Context, c restClients) (any, error) {
+				return c.gamma.ListMarkets(ctx, MarketsQuery{
+					EndDateMin:   time.Date(2027, 6, 1, 0, 0, 0, 0, time.UTC),
+					EndDateMax:   time.Date(2027, 7, 1, 14, 30, 0, 0, time.FixedZone("CEST", 2*60*60)),
+					StartDateMin: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+					StartDateMax: time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC),
+					LiquidityMin: dec("5000"), LiquidityMax: dec("90000.5"),
+					VolumeMin: dec("25000"), VolumeMax: dec("1000000"),
+				})
+			},
+			wantURI: "/markets/keyset?end_date_max=2027-07-01T12%3A30%3A00Z&end_date_min=2027-06-01T00%3A00%3A00Z" +
+				"&liquidity_num_max=90000.5&liquidity_num_min=5000" +
+				"&start_date_max=2026-02-03T04%3A05%3A06Z&start_date_min=2026-01-02T03%3A04%3A05Z" +
+				"&volume_num_max=1000000&volume_num_min=25000",
+		},
+		{
 			name:     "gamma zero query sends no params",
 			response: []byte(`{"markets":[]}`),
 			call: func(ctx context.Context, c restClients) (any, error) {

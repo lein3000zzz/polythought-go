@@ -1253,8 +1253,8 @@ func (_c *MockWorkflowService_Pin_Call) RunAndReturn(run func(ctx context.Contex
 }
 
 // Run provides a mock function for the type MockWorkflowService
-func (_mock *MockWorkflowService) Run(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID) (domain.Execution, error) {
-	ret := _mock.Called(ctx, p, id, trigger)
+func (_mock *MockWorkflowService) Run(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID, call workflows.Call) (domain.Execution, error) {
+	ret := _mock.Called(ctx, p, id, trigger, call)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Run")
@@ -1262,16 +1262,16 @@ func (_mock *MockWorkflowService) Run(ctx context.Context, p auth.Principal, id 
 
 	var r0 domain.Execution
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID) (domain.Execution, error)); ok {
-		return returnFunc(ctx, p, id, trigger)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID, workflows.Call) (domain.Execution, error)); ok {
+		return returnFunc(ctx, p, id, trigger, call)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID) domain.Execution); ok {
-		r0 = returnFunc(ctx, p, id, trigger)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID, workflows.Call) domain.Execution); ok {
+		r0 = returnFunc(ctx, p, id, trigger, call)
 	} else {
 		r0 = ret.Get(0).(domain.Execution)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID) error); ok {
-		r1 = returnFunc(ctx, p, id, trigger)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID, workflows.Call) error); ok {
+		r1 = returnFunc(ctx, p, id, trigger, call)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1288,11 +1288,12 @@ type MockWorkflowService_Run_Call struct {
 //   - p auth.Principal
 //   - id domain.WorkflowID
 //   - trigger domain.NodeID
-func (_e *MockWorkflowService_Expecter) Run(ctx any, p any, id any, trigger any) *MockWorkflowService_Run_Call {
-	return &MockWorkflowService_Run_Call{Call: _e.mock.On("Run", ctx, p, id, trigger)}
+//   - call workflows.Call
+func (_e *MockWorkflowService_Expecter) Run(ctx any, p any, id any, trigger any, call any) *MockWorkflowService_Run_Call {
+	return &MockWorkflowService_Run_Call{Call: _e.mock.On("Run", ctx, p, id, trigger, call)}
 }
 
-func (_c *MockWorkflowService_Run_Call) Run(run func(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID)) *MockWorkflowService_Run_Call {
+func (_c *MockWorkflowService_Run_Call) Run(run func(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID, call workflows.Call)) *MockWorkflowService_Run_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1310,11 +1311,16 @@ func (_c *MockWorkflowService_Run_Call) Run(run func(ctx context.Context, p auth
 		if args[3] != nil {
 			arg3 = args[3].(domain.NodeID)
 		}
+		var arg4 workflows.Call
+		if args[4] != nil {
+			arg4 = args[4].(workflows.Call)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -1325,7 +1331,7 @@ func (_c *MockWorkflowService_Run_Call) Return(execution domain.Execution, err e
 	return _c
 }
 
-func (_c *MockWorkflowService_Run_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID) (domain.Execution, error)) *MockWorkflowService_Run_Call {
+func (_c *MockWorkflowService_Run_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID, call workflows.Call) (domain.Execution, error)) *MockWorkflowService_Run_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -44,6 +44,15 @@ starts. The item the trigger sends on holds:
 So `{{ body.temperature }}` is `71.5`, and `{{ query.city }}` is `nyc`. A body is at most
 1 MiB.
 
+## Trying it
+
+Running the workflow by hand, as the editor's **Run** does, starts it as if its address were
+called with nothing: `body` is `null`, `query` empty. An agent's `run_workflow`, or
+`POST /api/v1/workflows/{id}/run` with an API token, may give a `body`, any JSON, and a
+`query`, each name's values in a list, such as
+`{"body": {"temperature": 71.5}, "query": {"city": ["nyc"]}}`; the run gets the item a call
+with them would. Neither needs the address, nor the workflow switched on.
+
 ## Limits
 
 - Calls take their turn: a run starts once the one before it ends. While 50 wait, the next
