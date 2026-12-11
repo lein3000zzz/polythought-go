@@ -96,7 +96,7 @@ type nodeOut struct {
 	Name           string         `json:"name,omitempty"`
 	Notes          string         `json:"notes,omitempty"`
 	ContinueOnFail bool           `json:"continueOnFail,omitempty"`
-	Retry          *int           `json:"retry,omitempty"`
+	Retry          *int           `json:"retry,omitempty" jsonschema:"how many more times the node tries what failed, 0 to 5, waiting 1, 2, 4... seconds between: a field of the node, beside params, not one of them. Left out, a node that only reads tries 3 more times and others none, as get_node_type's retries says. A trigger is never retried, and a node that places orders refuses a retry, as it could order twice"`
 	Params         map[string]any `json:"params,omitempty"`
 }
 

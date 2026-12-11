@@ -126,6 +126,7 @@ type nodeRunOut struct {
 	Input      map[string]int `json:"input,omitempty" jsonschema:"items it received, by input port"`
 	Output     map[string]int `json:"output,omitempty" jsonschema:"items it sent, by output port"`
 	Error      string         `json:"error,omitempty"`
+	Tries      int            `json:"tries,omitempty" jsonschema:"how many times it ran, when it tried again what failed: its retries and the first"`
 	Kept       []string       `json:"kept,omitempty" jsonschema:"ports whose first items were kept, for get_execution_items"`
 }
 
@@ -406,6 +407,10 @@ func executionOf(e domain.Execution) executionOut {
 		out.Nodes[i] = nodeRunOut{
 			Node: string(r.NodeID), Status: string(r.Status), StartedAt: r.StartedAt, FinishedAt: optionalTime(r.FinishedAt),
 			Input: r.Input, Output: r.Output, Error: r.Error, Kept: keptPorts(r),
+		}
+
+		if r.Tries > 1 { // once, it says nothing
+			out.Nodes[i].Tries = r.Tries
 		}
 	}
 

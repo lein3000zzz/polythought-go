@@ -421,7 +421,7 @@ func (c *DefaultClobClient) send(ctx context.Context, creds L2Credentials, ps []
 		}
 
 		if (resp.status == http.StatusTooEarly || resp.status == http.StatusTooManyRequests) && attempt < c.trade.maxRetries {
-			if err := c.trade.backOff(ctx, path, resp, attempt); err != nil {
+			if err := c.trade.backOff(ctx, path, resp.header, attempt, "status", resp.status); err != nil {
 				return nil, err
 			}
 

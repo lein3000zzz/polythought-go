@@ -197,6 +197,18 @@ func TestRegistryValidate(t *testing.T) {
 			wantProblems: []string{`node "a": unknown param "tga"`},
 		},
 		{
+			name:         "retry among the params",
+			workflow:     domain.Workflow{Nodes: []domain.NodeSpec{trigger(), spec("a", "test.pass", map[string]any{"retry": 3})}},
+			wantProblems: []string{`node "a": unknown param "retry": retry is the node's own setting, beside its params, not one of them`},
+		},
+		{
+			name: "retry among a trigger's params",
+			workflow: domain.Workflow{Nodes: []domain.NodeSpec{
+				{ID: "trigger", Type: "test.trigger", Params: map[string]any{"retry": 3}},
+			}},
+			wantProblems: []string{`node "trigger": unknown param "retry": triggers are not retried`},
+		},
+		{
 			name:         "param of the wrong type",
 			workflow:     domain.Workflow{Nodes: []domain.NodeSpec{trigger(), spec("if", "test.if", map[string]any{"threshold": "lots"})}},
 			wantProblems: []string{`node "if": param "threshold" must be a number`},

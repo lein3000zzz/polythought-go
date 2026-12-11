@@ -244,6 +244,11 @@ type NodeType struct {
 	// placing an order, which resends by itself where it is safe to (D194).
 	NoRetry bool
 
+	// RetryAll says it weighs its items together, each against what those before it took,
+	// as caps do: a retry runs all of them again, not only those that failed, so that none
+	// is weighed without the others.
+	RetryAll bool
+
 	// SeesItems lets its settings' expressions see items, every item it receives on main,
 	// beside each one's fields by name: for a node that takes them together (D257). A
 	// field named items is then item.items.

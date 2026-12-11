@@ -98,7 +98,8 @@ func (s *Server) addEditTools(srv *mcp.Server) {
 	add(s, srv, Tool[createIn, savedOut]{
 		Name: "create_workflow", Title: "Create a workflow", Scope: domain.ScopeBuild,
 		Description: "Make a workflow from workflow code in TypeScript, the Code view's, or from its graph as JSON. It is made " +
-			"off, its nodes laid out as the editor would. check_workflow says what it lacks; one that places orders needs paper or live too.",
+			"off, its nodes laid out as the editor would. check_workflow says what it lacks; one that places orders needs paper or live too. " +
+			"A node's retry, beside its params, says how many more times it tries what failed, 0 to 5.",
 		Handle: s.createWorkflow,
 	})
 
@@ -107,7 +108,8 @@ func (s *Server) addEditTools(srv *mcp.Server) {
 		Description: "Replace a workflow's graph with workflow code or JSON, as get_workflow gave it and changed: the version " +
 			"you read must still be current. Nodes it had keep their places on the canvas; new ones go beside theirs. Personal " +
 			`settings left {"$personal": "hidden"} keep their values. One that runs carries on with the new graph; one that ` +
-			"trades live and is on may wait for the user to confirm the change, as get_confirmation then says.",
+			"trades live and is on may wait for the user to confirm the change, as get_confirmation then says. A node's retry, " +
+			"beside its params, says how many more times it tries what failed, 0 to 5.",
 		Handle: s.updateWorkflow,
 	})
 

@@ -2,6 +2,7 @@ package mcpserver_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sync"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/lein3000zzz/polythought-go/internal/adapters/mcpserver"
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/engine"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
 	workflowsvc "github.com/lein3000zzz/polythought-go/internal/core/services/workflows"
 )
@@ -196,6 +198,41 @@ func TestEditTools(t *testing.T) {
 		assert.Equal(t, domain.CanvasPosition{X: 300, Y: 0}, e.created.Nodes[1].Position)
 		assert.Equal(t, "hi", e.created.Nodes[1].Params["message"])
 		assert.Equal(t, []domain.Connection{{From: "manual", FromPort: "main", To: "log", ToPort: "main"}}, e.created.Connections)
+	})
+
+	t.Run("a node's retry, described, beside its params", func(t *testing.T) {
+		var create *mcp.Tool
+		for _, tool := range tools.Tools {
+			if tool.Name == "create_workflow" {
+				create = tool
+			}
+		}
+
+		require.NotNil(t, create)
+		assert.Contains(t, create.Description, "A node's retry, beside its params")
+
+		schema, err := json.Marshal(create.InputSchema)
+		require.NoError(t, err)
+		assert.Contains(t, string(schema), fmt.Sprintf("how many more times the node tries what failed, 0 to %d", domain.MaxRetry))
+		assert.Contains(t, string(schema), fmt.Sprintf("a node that only reads tries %d more times", engine.DefaultRetries))
+		assert.Contains(t, string(schema), "a node that places orders refuses a retry")
+
+		two := map[string]any{
+			"nodes": []any{
+				map[string]any{"id": "manual", "type": "trigger.manual"},
+				map[string]any{"id": "log", "type": "output.log", "retry": 2},
+			},
+			"connections": made["connections"],
+		}
+
+		_, fail := call(t, agent, "create_workflow", map[string]any{"name": "Tries", "workflow": two})
+		require.Empty(t, fail)
+
+		e.mu.Lock()
+		defer e.mu.Unlock()
+
+		require.NotNil(t, e.created.Nodes[1].Retry)
+		assert.Equal(t, 2, *e.created.Nodes[1].Retry)
 	})
 
 	t.Run("create, from code, named by it", func(t *testing.T) {

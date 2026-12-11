@@ -577,7 +577,7 @@ func (x *execution) step(
 		out, err := try(ctx, rc, given)
 
 		if retries := Retries(typ, spec); retry && retries > 0 {
-			out, run.Tries, err = x.retried(ctx, id, retries, rc, given, out, err, try)
+			out, run.Tries, err = x.retried(ctx, id, retries, typ.RetryAll, rc, given, out, err, try)
 			span.SetAttributes(attribute.Int("node.tries", run.Tries))
 		}
 
