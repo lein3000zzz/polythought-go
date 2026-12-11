@@ -1,4 +1,6 @@
+import { cn } from 'cn'
 import { CircleAlert } from 'lucide-react'
+import { useId } from 'react'
 
 import type { Schemas } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -15,7 +17,7 @@ type Props = {
   task?: { workflowId: string; executionId: string }
 }
 
-/** What one node did in the inspected execution: its status, counts and sample items. */
+/** What one node did in the inspected execution: its status, logs, counts and sample items. */
 export function RunOutput({ run, kept, task }: Props) {
   if (!run) {
     return (
@@ -43,6 +45,8 @@ export function RunOutput({ run, kept, task }: Props) {
           <AlertDescription className="break-words">{run.error}</AlertDescription>
         </Alert>
       )}
+
+      {run.logs && run.logs.length > 0 && <Logs lines={run.logs} />}
 
       {ports.length > 0 && !kept && (
         <p className="text-muted-foreground">
@@ -94,6 +98,36 @@ function Port({ port, count, samples, kept }: PortProps) {
           )}
         </div>
       ))}
+    </section>
+  )
+}
+
+// Logs are the lines the node wrote as it ran, such as its code's ctx.log calls, as text.
+function Logs({ lines }: { lines: Schemas['LogLine'][] }) {
+  const id = useId()
+
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby={id}>
+      <h3 id={id} className="font-medium">
+        Logs
+      </h3>
+      <ol className="max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-xs">
+        {lines.map((line, i) => (
+          <li
+            key={i}
+            className={cn(
+              'break-words whitespace-pre-wrap',
+              line.level === 'error' && 'text-destructive',
+              line.level === 'warn' && 'text-amber-600 dark:text-amber-500',
+            )}
+          >
+            {(line.level === 'warn' || line.level === 'error') && (
+              <span className="font-semibold">{line.level} </span>
+            )}
+            {line.text}
+          </li>
+        ))}
+      </ol>
     </section>
   )
 }

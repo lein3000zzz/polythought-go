@@ -637,11 +637,17 @@ type runDoc struct {
 	Tries      int            `json:"tries,omitempty"`
 
 	Samples map[string][]sampleDoc `json:"samples,omitempty"`
+	Logs    []logDoc               `json:"logs,omitempty"`
 }
 
 type sampleDoc struct {
 	JSON  json.RawMessage `json:"json,omitempty"`
 	Error string          `json:"error,omitempty"`
+}
+
+type logDoc struct {
+	Level string `json:"level"`
+	Text  string `json:"text"`
 }
 
 type Executions struct {
@@ -668,6 +674,7 @@ func (r *Executions) Save(ctx context.Context, e domain.Execution) error {
 		runs[i] = runDoc{
 			NodeID: string(run.NodeID), Status: string(run.Status), StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
 			Input: run.Input, Output: run.Output, Error: run.Error, Tries: run.Tries, Samples: toSampleDocs(run.Samples),
+			Logs: toLogDocs(run.Logs),
 		}
 	}
 
@@ -915,10 +922,37 @@ func toExecution(m model.Executions) (domain.Execution, error) {
 			NodeID: domain.NodeID(r.NodeID), Status: domain.NodeRunStatus(r.Status),
 			StartedAt: r.StartedAt.UTC(), FinishedAt: r.FinishedAt.UTC(),
 			Input: r.Input, Output: r.Output, Error: r.Error, Tries: r.Tries, Samples: fromSampleDocs(r.Samples),
+			Logs: fromLogDocs(r.Logs),
 		}
 	}
 
 	return e, nil
+}
+
+func toLogDocs(lines []domain.LogLine) []logDoc {
+	if len(lines) == 0 {
+		return nil
+	}
+
+	out := make([]logDoc, len(lines))
+	for i, l := range lines {
+		out[i] = logDoc{Level: l.Level, Text: l.Text}
+	}
+
+	return out
+}
+
+func fromLogDocs(docs []logDoc) []domain.LogLine {
+	if len(docs) == 0 {
+		return nil
+	}
+
+	out := make([]domain.LogLine, len(docs))
+	for i, d := range docs {
+		out[i] = domain.LogLine{Level: d.Level, Text: d.Text}
+	}
+
+	return out
 }
 
 func toSampleDocs(samples map[string][]domain.ItemSample) map[string][]sampleDoc {

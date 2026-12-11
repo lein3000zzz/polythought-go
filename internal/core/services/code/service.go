@@ -32,16 +32,24 @@ type Data struct {
 	OrderBooks ports.OrderBookReader
 	Wallets    ports.WalletDirectory
 	Positions  ports.PositionReader
+	History    ports.PriceHistoryReader
 }
 
 type Service struct {
 	compiler ports.CodeCompiler
 	runner   ports.CodeRunner
 	data     Data
+	now      func() time.Time
 }
 
 func New(compiler ports.CodeCompiler, runner ports.CodeRunner, data Data) *Service {
-	return &Service{compiler: compiler, runner: runner, data: data}
+	return &Service{compiler: compiler, runner: runner, data: data, now: time.Now}
+}
+
+// WithClock replaces time.Now, for tests.
+func (s *Service) WithClock(now func() time.Time) *Service {
+	s.now = now
+	return s
 }
 
 var _ ports.CodeCaller = (*Service)(nil)
@@ -95,8 +103,10 @@ func (s *Service) host(owner domain.UserID) ports.CodeHost {
 			answer, err = s.orderBooks(ctx, args)
 		case "positions.list":
 			answer, err = s.positions(ctx, owner, args)
+		case "priceHistory.get":
+			answer, err = s.priceHistory(ctx, args, s.now())
 		case "zone":
-			answer, err = zoneOf(args, time.Now())
+			answer, err = zoneOf(args, s.now())
 		default:
 			return nil, fmt.Errorf("there is no data request %q", name)
 		}

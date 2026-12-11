@@ -53,6 +53,7 @@ func TestWorkflowRoutes(t *testing.T) {
 				"main":  {{JSON: json.RawMessage(`{"price":0.020}`)}},
 				"error": {{JSON: json.RawMessage(`{"v":1}`), Error: "boom"}},
 			},
+			Logs: []domain.LogLine{{Level: "warn", Text: "thin book <0.02>"}},
 		}},
 	}
 
@@ -312,6 +313,7 @@ func TestWorkflowRoutes(t *testing.T) {
 			wantBody:   []string{`"executions":[{"id":"ex-1"`, `"nextCursor":"ex-1"`},
 			check: func(t *testing.T, w *ut.ResponseRecorder) {
 				assert.NotContains(t, w.Body.String(), "samples", "lists stay small")
+				assert.NotContains(t, w.Body.String(), "logs", "lists stay small")
 			},
 		},
 		{
@@ -322,6 +324,17 @@ func TestWorkflowRoutes(t *testing.T) {
 			},
 			wantStatus: http.StatusOK,
 			wantBody:   []string{`"workflowVersion":2`, `"triggeredBy":"manual"`, `"samples":{`},
+			check: func(t *testing.T, w *ut.ResponseRecorder) {
+				var got struct {
+					Runs []struct {
+						Logs []map[string]string `json:"logs"`
+					} `json:"runs"`
+				}
+
+				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+				require.Len(t, got.Runs, 1)
+				assert.Equal(t, []map[string]string{{"level": "warn", "text": "thin book <0.02>"}}, got.Runs[0].Logs, "the lines its node logged")
+			},
 		},
 		{
 			name: "a waiting execution says where and until when",
