@@ -2969,6 +2969,27 @@
                 },
                 "type": "object"
             },
+            "LogLine": {
+                "properties": {
+                    "level": {
+                        "enum": [
+                            "log",
+                            "info",
+                            "warn",
+                            "error"
+                        ],
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "level",
+                    "text"
+                ],
+                "type": "object"
+            },
             "LoggedOrder": {
                 "properties": {
                     "at": {
@@ -3678,6 +3699,14 @@
                         },
                         "description": "items per input port",
                         "type": "object"
+                    },
+                    "logs": {
+                        "description": "Logs are the lines the node wrote as it ran, such as a code node's ctx.log calls:\nthe first 100, each cut short. The text is the code's, and may repeat what it read.\nExecution lists leave them out.",
+                        "items": {
+                            "$ref": "#/components/schemas/LogLine"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     },
                     "nodeId": {
                         "type": "string"
@@ -19783,6 +19812,7 @@
         },
         "/workflows/{id}/hooks/{node}": {
             "get": {
+                "description": "The secret address a service calls to start the workflow, made the first time it is asked for. An API token reads it only where the user lets agents and tokens see personal settings; else 403.",
                 "operationId": "getHook",
                 "parameters": [
                     {
@@ -19825,6 +19855,16 @@
                         },
                         "description": "unauthenticated"
                     },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: a token whose user does not let it see personal settings"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -19839,6 +19879,9 @@
                 "security": [
                     {
                         "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
                     }
                 ],
                 "summary": "Inbound webhook address",

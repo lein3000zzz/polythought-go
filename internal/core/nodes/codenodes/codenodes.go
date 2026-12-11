@@ -291,9 +291,15 @@ func (n *Node) each(raw json.RawMessage, routes []string, items []engine.Item, r
 	return nil
 }
 
+// logLines keeps what the code logged on the node's run, and writes it to the server's
+// log too.
 func (n *Node) logLines(ctx context.Context, rc engine.RunContext, logs []ports.CodeLog) {
 	for _, l := range logs {
 		n.log.Info(ctx, l.Text, "workflow_id", rc.WorkflowID, "execution_id", rc.ExecutionID, "node_id", rc.NodeID, "level", l.Level)
+
+		if rc.Log != nil {
+			rc.Log(l.Level, l.Text)
+		}
 	}
 }
 

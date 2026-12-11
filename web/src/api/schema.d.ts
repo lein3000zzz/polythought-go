@@ -2711,7 +2711,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Inbound webhook address */
+        /**
+         * Inbound webhook address
+         * @description The secret address a service calls to start the workflow, made the first time it is asked for. An API token reads it only where the user lets agents and tokens see personal settings; else 403.
+         */
         get: operations["getHook"];
         put?: never;
         post?: never;
@@ -4066,6 +4069,11 @@ export interface components {
             role?: boolean;
             run?: boolean;
         };
+        LogLine: {
+            /** @enum {string} */
+            level: "log" | "info" | "warn" | "error";
+            text: string;
+        };
         LoggedOrder: {
             /** Format: date-time */
             at: string;
@@ -4323,6 +4331,12 @@ export interface components {
             input?: {
                 [key: string]: number;
             };
+            /**
+             * @description Logs are the lines the node wrote as it ran, such as a code node's ctx.log calls:
+             *     the first 100, each cut short. The text is the code's, and may repeat what it read.
+             *     Execution lists leave them out.
+             */
+            logs?: components["schemas"]["LogLine"][];
             nodeId: string;
             /** @description items per output port */
             output?: {
@@ -14498,6 +14512,15 @@ export interface operations {
             };
             /** @description unauthenticated */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: a token whose user does not let it see personal settings */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

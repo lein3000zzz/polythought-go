@@ -215,6 +215,56 @@ export const orderBooks = {
   },
 }
 
+/** An outcome's price at one moment. */
+export interface PricePoint {
+  /** RFC 3339 text. */
+  at: string
+  /** Text, like "0.0200": exact, for {@link dec}. */
+  price: string
+}
+
+/** How far back a price history goes from now: an hour, 6 hours, a day, a week, 30 days, or all of it. */
+export type PriceWindow = '1h' | '6h' | '1d' | '1w' | '1m' | 'max'
+
+/** A time: a Date, RFC 3339 text, or milliseconds since 1970. */
+export type TimeLike = Date | string | number
+
+/** Which prices {@link priceHistory.get} gives: a window back from now, or a start and an end. */
+export type PriceHistoryOptions =
+  | { window?: PriceWindow; start?: never; end?: never }
+  | { start: TimeLike; end?: TimeLike; window?: never }
+
+/** Prices over time on Polymarket. */
+export const priceHistory = {
+  /**
+   * An outcome's prices, by its token ID, oldest first: over a window back from now, 1d
+   * unless given, or from start until end, now unless given, at most 30 days apart. About
+   * 500 points over the time asked, a minute apart at the finest; max gives the whole
+   * history at Polymarket's own resolution. A resolved market's last point is where it
+   * settled: 1 for the outcome that won, 0 for one that lost.
+   *
+   * @example
+   * const points = await priceHistory.get(tokenId, { window: '6h' })
+   * const change = dec(points[points.length - 1].price).minus(points[0].price)
+   */
+  get(tokenId: string, options: PriceHistoryOptions = {}): Promise<PricePoint[]> {
+    const { window, start, end } = options
+    return request('priceHistory.get', {
+      tokenId,
+      window,
+      start: start === undefined ? undefined : timeOf('start', start),
+      end: end === undefined ? undefined : timeOf('end', end),
+    })
+  },
+}
+
+function timeOf(name: string, at: TimeLike): string {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime()))
+    throw new Error(`priceHistory.get: ${name}, ${String(at)}, is not a time`)
+  return d.toISOString()
+}
+
 /** Your positions. */
 export const positions = {
   /** The open positions of one of your wallets, by its ID: at most 500; 50 unless limit says otherwise. */

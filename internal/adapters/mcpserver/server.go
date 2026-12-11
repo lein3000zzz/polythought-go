@@ -69,6 +69,9 @@ type Deps struct {
 
 	// What the tools read (D401); a tool whose source is missing is not offered.
 	Workflows Workflows
+	// Hooks give get_workflow its Inbound webhook triggers' addresses; without them, it
+	// gives none.
+	Hooks     Hooks
 	NodeTypes NodeTypes
 	CodeTypes CodeTypes
 	Library   Library
@@ -139,6 +142,7 @@ type Server struct {
 	log         logging.Logger
 
 	workflows Workflows
+	hooks     Hooks
 	nodeTypes NodeTypes
 	codeTypes CodeTypes
 	library   Library
@@ -199,7 +203,7 @@ func New(cfg Config, d Deps) (*Server, error) {
 
 	s := &Server{
 		agents: d.Agents, tokens: d.Tokens, limiter: d.Limiter, userLimiter: d.UserLimiter, log: log, kit: kit,
-		workflows: d.Workflows, nodeTypes: d.NodeTypes, codeTypes: d.CodeTypes, library: d.Library, trading: d.Trading,
+		workflows: d.Workflows, hooks: d.Hooks, nodeTypes: d.NodeTypes, codeTypes: d.CodeTypes, library: d.Library, trading: d.Trading,
 		edit: d.Edit, tests: d.Tests, code: d.Code, customNodes: d.CustomNodes, credentials: d.Credentials,
 		sharing: d.Sharing, confirms: d.Confirmations, trader: d.Trader,
 		window: d.Window, windowWait: d.WindowWait, publicURL: strings.TrimRight(cfg.PublicURL, "/"),

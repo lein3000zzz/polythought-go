@@ -77,6 +77,20 @@ type NodeRun struct {
 	// Samples are the first items of each output port, for executions that keep them;
 	// Output has the full counts.
 	Samples map[string][]ItemSample
+
+	// Logs are the lines the node wrote as it ran, such as a code node's ctx.log calls:
+	// the first 100, each cut short past MaxLogText characters. Their text is the code's,
+	// and may repeat whatever the code read.
+	Logs []LogLine
+}
+
+// MaxLogText is how many characters of a log line a node run keeps.
+const MaxLogText = 500
+
+// LogLine is a line a node wrote as it ran.
+type LogLine struct {
+	Level string // log, info, warn or error
+	Text  string
 }
 
 // ItemSample is an item a node emitted, as JSON.

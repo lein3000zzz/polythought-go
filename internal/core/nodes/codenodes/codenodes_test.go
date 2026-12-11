@@ -9,6 +9,7 @@ import (
 
 	"github.com/lein3000zzz/the-watchers/pkg/observability/logging"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
@@ -16,6 +17,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/codenodes"
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/shape"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
+	loggingmocks "github.com/lein3000zzz/polythought-go/internal/mocks/logging"
 )
 
 // caller answers with what it is given to, and keeps the call.
@@ -144,6 +146,34 @@ func TestCodeFailing(t *testing.T) {
 	_, err := node.Run(context.Background(), engine.RunContext{Params: engine.LiteralParams(node.Type(), nil)},
 		engine.Ports{engine.DefaultPort: {{JSON: map[string]any{}}}})
 	require.EqualError(t, err, "runtime down", "not the code's failure: the node's")
+}
+
+// What the code logged is kept on the node's run, and goes to the server's log too, when
+// the code fails as when it does not.
+func TestLogs(t *testing.T) {
+	t.Parallel()
+
+	for name, err := range map[string]error{"ran": nil, "threw": &domain.CodeError{Kind: domain.CodeThrew, Message: "Error: boom"}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			log := loggingmocks.NewMockLogger(t)
+			log.EXPECT().Info(mock.Anything, "hi", []any{
+				"workflow_id", domain.WorkflowID("wf-1"), "execution_id", domain.ExecutionID("ex-1"), "node_id", domain.NodeID("n"), "level", "log",
+			}).Once()
+
+			var kept []domain.LogLine
+
+			node := codenodes.NewTransform(&caller{output: `[]`, err: err}, log)
+			_, runErr := node.Run(context.Background(), engine.RunContext{
+				ExecutionID: "ex-1", WorkflowID: "wf-1", NodeID: "n", Params: engine.LiteralParams(node.Type(), nil),
+				Log: func(level, text string) { kept = append(kept, domain.LogLine{Level: level, Text: text}) },
+			}, engine.Ports{engine.DefaultPort: {{JSON: map[string]any{}}}})
+			require.NoError(t, runErr)
+
+			assert.Equal(t, []domain.LogLine{{Level: "log", Text: "hi"}}, kept)
+		})
+	}
 }
 
 func TestTypes(t *testing.T) {

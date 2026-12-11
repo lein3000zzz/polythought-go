@@ -77,6 +77,12 @@ const (
 	KeyMaxLiveOrder        = "trading.max_live_order"
 	KeyMaxLiveDay          = "trading.max_live_day"
 
+	// Quotes recorded from the live market for backtests: the best bid and ask of the
+	// tokens workflows use.
+	KeyQuotesRecord    = "quotes.record"
+	KeyQuotesKeep      = "quotes.keep"
+	KeyQuotesMaxTokens = "quotes.max_tokens"
+
 	// Agent spend caps a month, for every user unless an admin gives them their own
 	// (D271): dollars to the cent, as providers report them, and tokens; 0 is no cap.
 	KeyAgentDollars = "agents.max_dollars_month"
@@ -181,6 +187,7 @@ const (
 	groupCode       = "Code"
 	groupPlugins    = "Plugins"
 	groupTrading    = "Trading"
+	groupQuotes     = "Recorded quotes"
 	groupAgents     = "AI agents"
 	groupMCP        = "Agents over MCP"
 	groupNetwork    = "Network"
@@ -490,6 +497,27 @@ func Settings() (*settings.Registry, error) {
 			Key: KeyPolygonRPC, Group: groupTrading, Label: "Polygon RPC",
 			Description: "The Polygon JSON-RPC endpoint the server reads approvals from before it grants any, and estimates proxy wallets' gas with: https://polygon.drpc.org, the one Polymarket's client uses, unless you set another, such as your own node or a provider's URL. Kept secret, as such URLs often hold a key.",
 			Kind:        settings.KindString, Secret: true, Default: DefaultPolygonRPC, Check: rpcURL,
+		},
+		settings.Spec{
+			Key: KeyQuotesRecord, Group: groupQuotes, Label: "Record quotes",
+			Description: "Record the best bid and ask, and the shares at them, of the outcome tokens workflows use, from " +
+				"the live market: Polymarket keeps no history of its order books, and backtests need to know whether " +
+				"a fill was there to be had. A token is in use while a market trigger watches it, for 2 days after a " +
+				"node last read its book or one watched it, and for 7 days after a workflow last placed an order on " +
+				"it. A row a token a minute at most, only for a minute its quote changed in. Applies at once.",
+			Kind: settings.KindBool, Default: true,
+		},
+		settings.Spec{
+			Key: KeyQuotesKeep, Group: groupQuotes, Label: "Keep quotes for",
+			Description: "Recorded quotes older than this are deleted, hourly. A token whose quote changes every " +
+				"minute takes about 180 KB a day; most change far less often.",
+			Kind: settings.KindDuration, Default: 90 * 24 * time.Hour, Check: within(24*time.Hour, 3650*24*time.Hour),
+		},
+		settings.Spec{
+			Key: KeyQuotesMaxTokens, Group: groupQuotes, Label: "Tokens recorded at once",
+			Description: "The most tokens whose quotes are recorded at once. Past it, those watched by a market trigger " +
+				"come first, then those used last. Applies at once.",
+			Kind: settings.KindInt, Default: 2000, Check: between(1, 20_000),
 		},
 		settings.Spec{
 			Key: KeyAgentDollars, Group: groupAgents, Label: "Max $ a month of agent spend",

@@ -166,6 +166,37 @@ func TestSDKRequests(t *testing.T) {
 	assert.Equal(t, domain.CodeTooManyCalls, ce.Kind, "each request counts")
 }
 
+func TestSDKPriceHistory(t *testing.T) {
+	t.Parallel()
+
+	history := portsmocks.NewMockPriceHistoryReader(t)
+	at := time.Date(2026, 10, 15, 11, 0, 0, 0, time.UTC)
+
+	history.EXPECT().PriceHistory(mock.Anything, mock.MatchedBy(func(f ports.PriceHistoryFilter) bool {
+		return f.TokenID == "t1" && f.Since.Equal(time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)) &&
+			f.Until.Equal(time.Date(2026, 10, 8, 0, 0, 0, 0, time.UTC))
+	})).Return(ports.Page[domain.PricePoint]{Items: []domain.PricePoint{
+		{At: at.Add(time.Hour), Price: decimal.RequireFromString("0.45")},
+		{At: at, Price: decimal.RequireFromString("0.4")},
+	}}, nil).Once()
+
+	res, err := withSDK(t, `
+		import { dec, priceHistory } from "@polythought/sdk"
+		export async function run() {
+			const points = await priceHistory.get("t1", { start: new Date(Date.UTC(2026, 9, 1)), end: "2026-10-08T00:00:00Z" })
+			let refused = ""
+			try { await priceHistory.get("t1", { start: "the other day" }) } catch (e) { refused = (e as Error).message }
+			return { points, change: dec(points[1].price).minus(points[0].price), refused }
+		}`, nil, code.Data{History: history}, ports.CodeLimits{})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"points": [{"at": "2026-10-15T11:00:00Z", "price": "0.4"}, {"at": "2026-10-15T12:00:00Z", "price": "0.45"}],
+		"change": "0.05",
+		"refused": "priceHistory.get: start, the other day, is not a time"
+	}`, string(res.Output), "oldest first, prices exact, times sent as RFC 3339")
+	assert.Equal(t, 1, res.HostCalls, "a time that is not one is refused before it asks")
+}
+
 // TestSDKContract checks that every data request answers with the fields sdk.d.ts
 // declares, no more and no fewer.
 func TestSDKContract(t *testing.T) {
@@ -176,6 +207,7 @@ func TestSDKContract(t *testing.T) {
 	books := portsmocks.NewMockOrderBookReader(t)
 	wallets := portsmocks.NewMockWalletDirectory(t)
 	positions := portsmocks.NewMockPositionReader(t)
+	history := portsmocks.NewMockPriceHistoryReader(t)
 
 	market := domain.Market{ID: "0xabc", Status: domain.MarketOpen, Outcomes: []domain.Outcome{{TokenID: "t1"}}}
 	one := decimal.NewFromInt(1)
@@ -187,9 +219,10 @@ func TestSDKContract(t *testing.T) {
 	}}, nil)
 	wallets.EXPECT().Wallet(mock.Anything, mock.Anything, mock.Anything).Return(domain.Wallet{ID: "w-1"}, nil)
 	positions.EXPECT().Positions(mock.Anything, mock.Anything).Return(ports.Page[domain.Position]{Items: []domain.Position{{}}}, nil)
+	history.EXPECT().PriceHistory(mock.Anything, mock.Anything).Return(ports.Page[domain.PricePoint]{Items: []domain.PricePoint{{Price: one}}}, nil)
 
 	res, err := withSDK(t, `
-		import { markets, orderBooks, positions } from "@polythought/sdk"
+		import { markets, orderBooks, positions, priceHistory } from "@polythought/sdk"
 		export async function run() {
 			const market = (await markets.get("0xabc"))!
 			const book = (await orderBooks.get(["t1"]))[0]!
@@ -200,8 +233,10 @@ func TestSDKContract(t *testing.T) {
 				OrderBook: Object.keys(book),
 				Level: Object.keys(book.bids[0]),
 				Position: Object.keys((await positions.list("w-1"))[0]),
+				PricePoint: Object.keys((await priceHistory.get("t1"))[0]),
 			}
-		}`, nil, code.Data{Markets: ms, Events: events, OrderBooks: books, Wallets: wallets, Positions: positions}, ports.CodeLimits{})
+		}`, nil, code.Data{Markets: ms, Events: events, OrderBooks: books, Wallets: wallets, Positions: positions, History: history},
+		ports.CodeLimits{})
 	require.NoError(t, err)
 
 	var answered map[string][]string

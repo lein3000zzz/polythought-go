@@ -38,9 +38,18 @@ type Settings<T extends TypeName> = NodeTypes[T]['settings']
  * many more times it tries what failed, 0 to 5, left out for its type's default.
  */
 export interface NodeOptions {
+  /** Its name on the canvas. */
   name?: string
+  /** Notes about it, for whoever reads the workflow. */
   notes?: string
+  /** Failed items go out of its error port, rather than failing the run. */
   continueOnFail?: boolean
+  /**
+   * How many more times it tries what failed, 0 to 5, waiting 1, 2, 4... seconds between.
+   * Left out, a node that only reads tries 3 more times and others none. A trigger is
+   * never retried, and a node that places orders refuses a retry, as it could order
+   * twice. It is an option of the node, here, not one of its settings.
+   */
   retry?: number
 }
 
@@ -96,6 +105,7 @@ export interface Workflow {
     notes?: string
     params?: Record<string, unknown>
     continueOnFail?: boolean
+    /** How many more times it tries what failed, 0 to 5, as NodeOptions' retry. */
     retry?: number
   }[]
   connections: { from: string; fromPort: string; to: string; toPort: string }[]

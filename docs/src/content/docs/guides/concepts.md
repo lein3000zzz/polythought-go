@@ -206,12 +206,18 @@ others going on as they were, and those that pass on a later try come after them
 wait mends is not tried again: a setting that is wrong, a market that is not there, an
 answer such as `404`; a `429` or a `503` is.
 
-Nodes that only read, such as Markets, Order books and an HTTP request's `GET`, try 3
-more times unless you say otherwise. Nodes that act, such as Webhook, Telegram, AI agent
-or an HTTP request's `POST`, try again only when you set Retry, since a retry may do what
-they do twice. Place order and Place orders are never retried: an order sent half-way is
-looked up and sent once more by itself, where that is safe. A run says how many tries a
-node took, such as `Succeeded in 3.2s, after 2 tries`.
+Nodes that only read, such as Markets, Order books, Copy sizing, Risk guard and an HTTP
+request's `GET`, try 3 more times unless you say otherwise. Risk guard tries all its copies
+again, not only those that failed, so that each still counts against the caps what the
+copies before it took. Nodes that act, such as Webhook, Telegram, AI agent or an HTTP
+request's `POST`, try again only when you set Retry, since a retry may do what they do
+twice. Place order and Place orders are never retried: an order sent half-way is looked up
+and sent once more by itself, where that is safe. A run says how many tries a node took,
+such as `Succeeded in 3.2s, after 2 tries`.
+
+Before a node counts a read from Polymarket as failed, the read is itself sent up to 3
+more times when it times out, its connection breaks or Polymarket answers `500`. Orders and
+cancels are not sent again this way, as they may have gone through.
 
 ## Wallets
 

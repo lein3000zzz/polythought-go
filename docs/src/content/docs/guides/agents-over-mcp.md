@@ -54,6 +54,11 @@ agents and tokens may see personal settings such as webhook URLs, delete workflo
 nodes and credentials, share to the library, use your credentials in workflows, and answer
 the questions your workflows ask, such as a Telegram question approving a trade.
 
+Personal settings include an [inbound webhook](/docs/guides/inbound-webhooks/)'s secret
+address. With that switch on, `get_workflow` gives each Inbound webhook trigger's address
+under `hooks`, so an agent that built the workflow can tell you where to send calls. Off, the
+address shows as hidden. Renewing it stays yours, at a browser.
+
 ## What waits for you
 
 What reaches real money waits for you to confirm it, a switch each under **Confirm my
@@ -75,8 +80,8 @@ An agent can check a change before it makes it: `update_workflow` with `dryRun` 
 check saving would and saves nothing, saying the problems, the nodes and connections it would
 add, remove and change, and whether you would have to confirm it. It can try a workflow
 started by an [inbound webhook](/docs/guides/inbound-webhooks/) too: `run_workflow` with a
-`body` and a `query` runs it as if its address were called with them, the address staying
-yours.
+`body` and a `query` runs it as if its address were called with them, so it never needs the
+address.
 
 `test_workflow` goes further and changes nothing real: it runs the workflow, or a graph not
 saved yet, from any trigger with an item the agent gives, its orders on a paper account of

@@ -131,9 +131,10 @@ var routeScopes = map[string]access{
 	"POST /api/v1/worker/next":                anyToken,
 	"POST /api/v1/worker/requests/:id/answer": anyToken,
 	"POST /api/v1/worker/requests/:id/fail":   anyToken,
-	// An inbound webhook's secret address starts the workflow for whoever has it:
-	// its owner's, at a browser, read and renewed.
-	"GET /api/v1/workflows/:id/hooks/:node":        browserOnly,
+	// An inbound webhook's secret address starts the workflow for whoever has it. A token
+	// reads it where the user lets tokens see personal settings, which the hooks service
+	// asks; renewing it is the user's, at a browser.
+	"GET /api/v1/workflows/:id/hooks/:node":        need(domain.ScopeRead),
 	"POST /api/v1/workflows/:id/hooks/:node/renew": browserOnly,
 	"PUT /api/v1/workflows/:id/share":              need(domain.ScopeBuild),
 	"POST /api/v1/library/:id/use":                 need(domain.ScopeBuild),

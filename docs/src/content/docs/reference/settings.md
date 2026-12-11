@@ -667,6 +667,44 @@ The Polygon JSON-RPC endpoint the server reads approvals from before it grants a
 | Default | `https://polygon.drpc.org` |
 | Applies | at once |
 
+## Recorded quotes
+
+### Record quotes
+
+Record the best bid and ask, and the shares at them, of the outcome tokens workflows use, from the live market: Polymarket keeps no history of its order books, and backtests need to know whether a fill was there to be had. A token is in use while a market trigger watches it, for 2 days after a node last read its book or one watched it, and for 7 days after a workflow last placed an order on it. A row a token a minute at most, only for a minute its quote changed in. Applies at once.
+
+| | |
+|---|---|
+| Key | `quotes.record` |
+| Environment variable | `POLYTHOUGHT_QUOTES_RECORD` |
+| Kind | `true` or `false` |
+| Default | `true` |
+| Applies | at once |
+
+### Keep quotes for
+
+Recorded quotes older than this are deleted, hourly. A token whose quote changes every minute takes about 180 KB a day; most change far less often.
+
+| | |
+|---|---|
+| Key | `quotes.keep` |
+| Environment variable | `POLYTHOUGHT_QUOTES_KEEP` |
+| Kind | duration, e.g. `30s`, `5m`, `168h` |
+| Default | `2160h` |
+| Applies | at once |
+
+### Tokens recorded at once
+
+The most tokens whose quotes are recorded at once. Past it, those watched by a market trigger come first, then those used last. Applies at once.
+
+| | |
+|---|---|
+| Key | `quotes.max_tokens` |
+| Environment variable | `POLYTHOUGHT_QUOTES_MAX_TOKENS` |
+| Kind | whole number |
+| Default | `2000` |
+| Applies | at once |
+
 ## AI agents
 
 ### Max $ a month of agent spend

@@ -277,6 +277,7 @@ func TestExecutions(t *testing.T) {
 				{
 					NodeID: "if", Status: domain.NodeRunFailed, StartedAt: started, FinishedAt: started.Add(time.Second), Input: map[string]int{"main": 1}, Error: "boom",
 					Samples: map[string][]domain.ItemSample{"error": {{JSON: json.RawMessage(`{"v":1}`), Error: "boom"}}},
+					Logs:    []domain.LogLine{{Level: "log", Text: "got 1 item"}, {Level: "error", Text: `"quoted" <and> é`}},
 				},
 			},
 		}
