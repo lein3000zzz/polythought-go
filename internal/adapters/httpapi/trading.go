@@ -93,6 +93,10 @@ type orderDTO struct {
 	At     time.Time      `json:"at" format:"date-time"`
 	// ExpiresAt is when a GTD's rest is cancelled.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty" validate:"optional" format:"date-time"`
+	// QueueAhead is, for a paper order that rested on the book, the shares ahead of it in
+	// the queue at its price: trades at its price use them up before it fills. Kept as it
+	// last stood once the order ended; absent for other orders.
+	QueueAhead string `json:"queueAhead,omitempty" validate:"optional"`
 	// By is the agent or token behind its run when it was placed (D408); absent for you.
 	By *actorDTO `json:"by,omitempty" validate:"optional"`
 } // @name Order
@@ -253,6 +257,10 @@ func toOrderDTO(o domain.PlacedOrder) orderDTO {
 
 	if !o.Expires.IsZero() {
 		out.ExpiresAt = &o.Expires
+	}
+
+	if o.QueueAhead.Valid {
+		out.QueueAhead = o.QueueAhead.Decimal.String()
 	}
 
 	for i, f := range o.Fills {

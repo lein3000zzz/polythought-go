@@ -102,8 +102,17 @@ var order = domain.PlacedOrder{
 	Fills: []domain.OrderFill{{Price: d("0.6"), Shares: d("10"), Dollars: d("6"), Fee: d("0.06")}},
 }
 
+// resting is a paper order resting on the book, 30 shares ahead of it.
+var resting = domain.PlacedOrder{
+	ID: "o-2", Status: domain.OrderOpen, CreatedAt: at, QueueAhead: decimal.NewNullDecimal(d("30")),
+	OrderRequest: domain.OrderRequest{
+		WorkflowID: "wf-1", Mode: domain.ModePaper, TokenID: "t-yes", MarketID: "0xabc", Side: domain.SideBuy, Type: domain.OrderGTC,
+		Price: d("0.4"), Shares: d("10"),
+	},
+}
+
 func (*trades) Orders(context.Context, auth.Principal, domain.WorkflowID, ports.PageFilter) (ports.Page[domain.PlacedOrder], error) {
-	return ports.Page[domain.PlacedOrder]{Items: []domain.PlacedOrder{order}, NextCursor: "n-2"}, nil
+	return ports.Page[domain.PlacedOrder]{Items: []domain.PlacedOrder{order, resting}, NextCursor: "n-2"}, nil
 }
 
 func (t *trades) OrderLog(_ context.Context, _ auth.Principal, f ports.OrderLogFilter) (ports.Page[trading.LogEntry], error) {
@@ -200,7 +209,12 @@ func TestMoneyTools(t *testing.T) {
 	assert.Equal(t, "0.06", o["fees"])
 	assert.Equal(t, "6", o["dollars"])
 	assert.NotContains(t, o, "shares", "a buy for dollars")
+	assert.NotContains(t, o, "queueAhead", "a live order has no paper queue")
 	assert.Equal(t, "n-2", orders["next"])
+
+	resting := orders["orders"].([]any)[1].(map[string]any)
+	assert.Equal(t, "open", resting["status"])
+	assert.Equal(t, "30", resting["queueAhead"], "a resting paper order says what is ahead of it")
 }
 
 func TestLiveOrderLog(t *testing.T) {

@@ -211,13 +211,14 @@ func TestTrading(t *testing.T) {
 				Price: num("0.4"), Shares: num("10"), Expires: expires,
 			},
 			ID: "o-7", Status: domain.OrderCanceled, Reason: "cancelled by its owner, 0 of 10 shares filled", CreatedAt: at,
+			QueueAhead: decimal.NewNullDecimal(num("12.5")),
 		}, nil).Once()
 
 		w := request{method: "POST", path: "/api/v1/workflows/wf-1/orders/o-7/cancel", headers: cookie}.do(t, srv)
 		assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		assert.JSONEq(t, `{"id":"o-7","nodeId":"buy","mode":"paper","tokenId":"t-yes","side":"buy","type":"GTD","postOnly":false,
 			"price":"0.4","shares":"10","status":"canceled","reason":"cancelled by its owner, 0 of 10 shares filled","fills":[],
-			"at":"2026-10-17T12:00:00Z","expiresAt":"2026-10-17T13:00:00Z"}`, w.Body.String())
+			"at":"2026-10-17T12:00:00Z","expiresAt":"2026-10-17T13:00:00Z","queueAhead":"12.5"}`, w.Body.String())
 
 		trading.EXPECT().Cancel(mock.Anything, byAlice, domain.WorkflowID("wf-1"), domain.OrderID("o-7")).
 			Return(domain.PlacedOrder{}, domain.ErrNotOpen).Once()

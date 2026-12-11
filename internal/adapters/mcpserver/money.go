@@ -145,6 +145,7 @@ type orderOut struct {
 	Workflow     string     `json:"workflow,omitempty"`
 	CreatedAt    time.Time  `json:"createdAt"`
 	ExpiresAt    *time.Time `json:"expiresAt,omitempty"`
+	QueueAhead   string     `json:"queueAhead,omitempty" jsonschema:"for a paper order that rested on the book: the shares ahead of it in the queue at its price, which trades there use up before it fills; as it last stood once the order ended"`
 	Untrusted    Untrusted  `json:"untrusted,omitempty" jsonschema:"the market's question and the outcome's label"`
 	WorkflowName string     `json:"workflowName,omitempty" jsonschema:"its workflow, as it was named when deleted"`
 	By           *actorOut  `json:"by,omitempty" jsonschema:"the agent or API token behind its run when it was placed; absent for the user"`
@@ -394,6 +395,10 @@ func orderOf(o domain.PlacedOrder) orderOut {
 
 	if !o.Dollars.IsZero() {
 		out.Dollars = o.Dollars.String()
+	}
+
+	if o.QueueAhead.Valid {
+		out.QueueAhead = o.QueueAhead.Decimal.String()
 	}
 
 	return out
