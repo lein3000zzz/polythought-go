@@ -552,6 +552,79 @@ func (r *Ledger) OwnerUnsettled(ctx context.Context, owner domain.UserID, mode d
 		AND(o.Status.IN(jet.String(string(domain.OrderOpen)), jet.String(string(domain.OrderPending)))), o.ID.ASC())
 }
 
+// OwnerExposure reads owner's buys resting or pending in mode, then their holdings with
+// shares in it, each with its workflow's name: in one market when market is set.
+func (r *Ledger) OwnerExposure(ctx context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) (ports.Exposure, error) {
+	uid, err := parseID(owner)
+	if err != nil {
+		return ports.Exposure{}, err
+	}
+
+	o, fl, h, w := table.Orders, table.OrderFills, table.Holdings, table.Workflows
+
+	buys := o.OwnerID.EQ(jet.UUID(uid)).
+		AND(o.Mode.EQ(jet.String(string(mode)))).
+		AND(o.Side.EQ(jet.String(string(domain.SideBuy)))).
+		AND(o.Status.IN(jet.String(string(domain.OrderOpen)), jet.String(string(domain.OrderPending))))
+	held := h.OwnerID.EQ(jet.UUID(uid)).
+		AND(h.Mode.EQ(jet.String(string(mode)))).
+		AND(h.Shares.GT(jet.Float(0)))
+
+	if market != "" {
+		buys = buys.AND(o.MarketID.EQ(jet.String(string(market))))
+		held = held.AND(h.MarketID.EQ(jet.String(string(market))))
+	}
+
+	var orders []struct {
+		model.Orders
+
+		Fills []model.OrderFills
+		Now   *string `alias:"workflow_now"` // its workflow's name; NULL once deleted
+	}
+
+	err = jet.SELECT(o.AllColumns, fl.AllColumns, w.Name.AS("workflow_now")).
+		FROM(o.LEFT_JOIN(fl, fl.OrderID.EQ(o.ID)).LEFT_JOIN(w, w.ID.EQ(o.WorkflowID))).
+		WHERE(buys).
+		ORDER_BY(o.ID.ASC(), fl.Seq).
+		QueryContext(ctx, r.db.conn(ctx), &orders)
+	if err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return ports.Exposure{}, err
+	}
+
+	var holdings []struct {
+		model.Holdings
+
+		Now *string `alias:"workflow_now"`
+	}
+
+	err = jet.SELECT(h.AllColumns, w.Name.AS("workflow_now")).
+		FROM(h.LEFT_JOIN(w, w.ID.EQ(h.WorkflowID))).
+		WHERE(held).
+		ORDER_BY(h.MarketID, h.TokenID, h.WorkflowID, h.Trader).
+		QueryContext(ctx, r.db.conn(ctx), &holdings)
+	if err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return ports.Exposure{}, err
+	}
+
+	out := ports.Exposure{Buys: make([]ports.LoggedOrder, len(orders)), Holdings: make([]ports.NamedHolding, len(holdings))}
+
+	for i, row := range orders {
+		out.Buys[i] = ports.LoggedOrder{PlacedOrder: toPlacedOrder(row.Orders, row.Fills), Workflow: row.WorkflowName, Deleted: row.Now == nil}
+		if row.Now != nil {
+			out.Buys[i].Workflow = *row.Now
+		}
+	}
+
+	for i, row := range holdings {
+		out.Holdings[i] = ports.NamedHolding{Holding: toHolding(row.Holdings), Workflow: row.WorkflowName, Deleted: row.Now == nil}
+		if row.Now != nil {
+			out.Holdings[i].Workflow = *row.Now
+		}
+	}
+
+	return out, nil
+}
+
 func (r *Ledger) OwnerOrders(ctx context.Context, owner domain.UserID, f ports.OrderLogFilter) (ports.Page[ports.LoggedOrder], error) {
 	uid, err := parseID(owner)
 	if err != nil {

@@ -115,6 +115,7 @@ type Service struct {
 	listeners map[domain.WorkflowID]map[chan domain.OrderEvent]struct{} // Order activity (D211)
 	sending   map[domain.UserID]*sending                                // live buys let through (D223)
 	inFlight  map[domain.OrderID]struct{}                               // live orders on their way (D233)
+	gates     map[gateKey]*marketGate                                   // buys checked against a cap on one market
 
 	nudges  chan struct{} // a live order now rests: WatchLive looks at once
 	resting chan struct{} // a paper order now rests: RestEvery looks at once
@@ -178,6 +179,18 @@ func (s *Service) placeIn(ctx context.Context, req domain.OrderRequest, t domain
 
 	if o.Mode == domain.ModeLive {
 		return s.placeLive(ctx, o, rules, t)
+	}
+
+	// The market's gate stays held until the order is in the books.
+	hold, why, err := s.admitMarket(ctx, o)
+	if err != nil {
+		return domain.PlacedOrder{}, err
+	}
+
+	defer hold.release()
+
+	if why != "" {
+		return s.refuse(ctx, o, why)
 	}
 
 	key := domain.HoldingKey{WorkflowID: o.WorkflowID, Mode: o.Mode, Trader: o.Trader, TokenID: o.TokenID}

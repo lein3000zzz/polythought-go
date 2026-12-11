@@ -80,6 +80,8 @@ func (r *Users) Create(ctx context.Context, u domain.User, passwordHash string) 
 		UnconfirmedPluginChange:  u.Unconfirmed.PluginChange,
 		Shortcuts:                shortcutsJSON(u.Shortcuts),
 		Dashboard:                dashboardJSON(u.Dashboard),
+		MaxMarketPaper:           u.MarketCaps.Paper,
+		MaxMarketLive:            u.MarketCaps.Live,
 	}
 
 	_, err = table.Users.INSERT(table.Users.AllColumns).MODEL(m).ExecContext(ctx, r.db.conn(ctx))
@@ -249,6 +251,22 @@ func (r *Users) SetDashboard(ctx context.Context, id domain.UserID, d domain.Das
 
 	return affectedOne(t.UPDATE(t.Dashboard).
 		MODEL(model.Users{Dashboard: dashboardJSON(d)}).
+		WHERE(t.ID.EQ(jet.UUID(uid))).
+		ExecContext(ctx, r.db.conn(ctx)))
+}
+
+// SetMarketCaps records the most the user puts in any one market across all their
+// workflows, paper and live.
+func (r *Users) SetMarketCaps(ctx context.Context, id domain.UserID, c domain.MarketCaps) error {
+	uid, err := parseID(id)
+	if err != nil {
+		return err
+	}
+
+	t := table.Users
+
+	return affectedOne(t.UPDATE(t.MaxMarketPaper, t.MaxMarketLive).
+		MODEL(model.Users{MaxMarketPaper: c.Paper, MaxMarketLive: c.Live}).
 		WHERE(t.ID.EQ(jet.UUID(uid))).
 		ExecContext(ctx, r.db.conn(ctx)))
 }
@@ -476,6 +494,7 @@ func toUser(m model.Users) domain.User {
 		AskInAgent: m.AskInAgent,
 		Shortcuts:  shortcutsOf(m.Shortcuts),
 		Dashboard:  dashboardOf(m.Dashboard),
+		MarketCaps: domain.MarketCaps{Paper: m.MaxMarketPaper, Live: m.MaxMarketLive},
 		CreatedAt:  m.CreatedAt.UTC(),
 		UpdatedAt:  m.UpdatedAt.UTC(),
 	}

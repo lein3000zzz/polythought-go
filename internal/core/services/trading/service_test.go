@@ -134,6 +134,33 @@ func (l *ledger) OwnerUnsettled(_ context.Context, owner domain.UserID, mode dom
 	return out, nil
 }
 
+// OwnerExposure names each workflow "Copy <id>", as OwnerOrders does.
+func (l *ledger) OwnerExposure(_ context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) (ports.Exposure, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	var out ports.Exposure
+
+	for _, o := range l.orders {
+		if o.OwnerID == owner && o.Mode == mode && o.Side == domain.SideBuy && (market == "" || o.MarketID == market) &&
+			(o.Status == domain.OrderOpen || o.Status == domain.OrderPending) {
+			out.Buys = append(out.Buys, ports.LoggedOrder{PlacedOrder: o, Workflow: "Copy " + string(o.WorkflowID)})
+		}
+	}
+
+	for _, h := range l.holdings {
+		if h.OwnerID == owner && h.Mode == mode && h.Shares.IsPositive() && (market == "" || h.MarketID == market) {
+			out.Holdings = append(out.Holdings, ports.NamedHolding{Holding: h, Workflow: "Copy " + string(h.WorkflowID)})
+		}
+	}
+
+	slices.SortFunc(out.Holdings, func(a, b ports.NamedHolding) int {
+		return cmp.Or(cmp.Compare(a.MarketID, b.MarketID), cmp.Compare(a.TokenID, b.TokenID), cmp.Compare(a.WorkflowID, b.WorkflowID))
+	})
+
+	return out, nil
+}
+
 func (l *ledger) OwnerOrders(_ context.Context, owner domain.UserID, f ports.OrderLogFilter) (ports.Page[ports.LoggedOrder], error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

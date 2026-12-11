@@ -116,7 +116,33 @@ type tradingOut struct {
 	Traders    []traderOut  `json:"traders"`
 	Holdings   []holdingOut `json:"holdings" jsonschema:"what it holds now"`
 	KillSwitch bool         `json:"killSwitch" jsonschema:"the user's kill switch is on: no live orders go"`
+	MarketCaps marketCaps   `json:"marketCaps" jsonschema:"the user's cap on one market, across all their workflows"`
 	Notice     string       `json:"notice"`
+}
+
+// marketCaps are the most all the user's workflows together may put in one market.
+type marketCaps struct {
+	Paper string `json:"paper,omitempty" jsonschema:"on paper, in dollars; absent for no cap"`
+	Live  string `json:"live,omitempty" jsonschema:"live, in dollars; absent for no cap"`
+	Note  string `json:"note"`
+}
+
+const marketCapsNote = "A market counts both outcomes: what the user's workflows hold there at cost, and what their resting buys " +
+	"may still spend. A buy over the cap is refused when it is placed, whatever places it; sells never are. " +
+	"Only the user changes the caps, at a browser, in Settings, Trading."
+
+func marketCapsOf(c domain.MarketCaps) marketCaps {
+	out := marketCaps{Note: marketCapsNote}
+
+	if c.Paper != nil {
+		out.Paper = c.Paper.StringFixed(2)
+	}
+
+	if c.Live != nil {
+		out.Live = c.Live.StringFixed(2)
+	}
+
+	return out
 }
 
 type ordersIn struct {
@@ -181,7 +207,8 @@ func (s *Server) addMoneyTools(srv *mcp.Server) {
 	add(s, srv, Tool[tradingIn, tradingOut]{
 		Name: "get_trading", Title: "Get a workflow's trading", Scope: domain.ScopeRead, ReadOnly: true,
 		Description: "How a workflow trades and how it has done: paper or live and from which wallet, its account's cash, " +
-			"worth and profit, what copying each trader came to, what it holds now, and whether the kill switch is on.",
+			"worth and profit, what copying each trader came to, what it holds now, whether the kill switch is on, " +
+			"and the user's cap on one market across all their workflows.",
 		Handle: s.getTrading,
 	})
 
@@ -299,6 +326,7 @@ func (s *Server) getTrading(ctx context.Context, p auth.Principal, in tradingIn)
 		Traders:    make([]traderOut, len(sum.Traders)),
 		Holdings:   make([]holdingOut, len(sum.Holdings)),
 		KillSwitch: p.User.LiveStopped(),
+		MarketCaps: marketCapsOf(p.User.MarketCaps),
 		Notice:     Notice,
 	}
 

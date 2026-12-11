@@ -43,8 +43,17 @@ refuses only code that does not compile.
 - **`ctx`**, after your function's own arguments: `ctx.params`, the node's other settings;
   `ctx.execution`, the run's ID, workflow and start; `ctx.log(...)`, like `console.log`.
 - **Data**, through the SDK's requests, which you `await`: `markets.search` and
-  `markets.get`, `orderBooks.get`, `priceHistory.get`, and `positions.list` for one of your
-  own wallets. Each one counts against the run's limit.
+  `markets.get`, `orderBooks.get`, `priceHistory.get`, `positions.list` for one of your
+  own wallets, and `holdings.list` and `holdings.cap` for what your workflows hold. Each one
+  counts against the run's limit.
+- **What your workflows hold**: `holdings.list()` is what all your workflows hold, in the
+  mode the run's workflow trades in, paper or live. Each entry is one outcome of a market:
+  its shares, their cost, what buys resting on the book may still get and spend, and which
+  workflows hold it or bid for it. `holdings.list({ market })` gives one market's, by its
+  condition ID. `holdings.cap(marketId)` is your
+  [cap on one market](/docs/guides/copy-traders/#across-all-your-workflows) in that mode:
+  `cap`, `used` and `left`, `null` when you set none. Size a buy within `left`, or skip a
+  market another workflow holds. A buy over the cap is refused when it is placed anyway.
 - **Price history**: `priceHistory.get(tokenId, { window })` is an outcome's prices, oldest
   first, each `{ at, price }` with the price as text for `dec()`. The window goes back from
   now: `1h`, `6h`, `1d` (the default), `1w`, `1m` (30 days), or `max` for the whole history.
