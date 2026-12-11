@@ -134,6 +134,13 @@ type PlacedOrder struct {
 	// A live order's wallet, and its ID on the CLOB: its hash, known before it is sent.
 	WalletID WalletID
 	ClobID   string
+
+	// QueueAhead is, for a paper order resting on the book, the shares ahead of it in the
+	// queue at its price: what rested there as it was placed, less what trades at that
+	// price and cancellations there took since. Trades at its price fill it once those
+	// are used up. Kept as it last stood once the order ends; not valid for an order that
+	// never rested on paper.
+	QueueAhead decimal.NullDecimal
 }
 
 // OrderFill is part of an order matched against one price level of the book.

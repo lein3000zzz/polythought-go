@@ -470,7 +470,8 @@ func (r *Ledger) Update(ctx context.Context, o domain.PlacedOrder, change *ports
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		t := table.Orders
 
-		res, err := t.UPDATE(t.Status, t.Reason).SET(jet.String(string(o.Status)), jet.String(o.Reason)).
+		res, err := t.UPDATE(t.Status, t.Reason, t.QueueAhead).
+			MODEL(model.Orders{Status: string(o.Status), Reason: o.Reason, QueueAhead: decimalPtr(o.QueueAhead)}).
 			WHERE(t.ID.EQ(jet.UUID(id))).
 			ExecContext(ctx, r.db.conn(ctx))
 		if err := affectedOne(res, err); err != nil {
@@ -842,8 +843,17 @@ func toOrderModel(o domain.PlacedOrder) (model.Orders, error) {
 		ExpiresAt: timePtr(o.Expires), Status: string(o.Status), Reason: o.Reason, CreatedAt: o.CreatedAt,
 		WalletID: wallet, ClobID: o.ClobID,
 		ByHow: string(o.By.How), ByGrant: string(o.By.GrantID), ByToken: string(o.By.TokenID), ByName: o.By.Name,
-		ByConfirmed: o.By.Confirmed,
+		ByConfirmed: o.By.Confirmed, QueueAhead: decimalPtr(o.QueueAhead),
 	}, nil
+}
+
+// decimalPtr is a nullable numeric column's value: nil for NULL.
+func decimalPtr(d decimal.NullDecimal) *decimal.Decimal {
+	if !d.Valid {
+		return nil
+	}
+
+	return &d.Decimal
 }
 
 func toPlacedOrder(m model.Orders, fills []model.OrderFills) domain.PlacedOrder {
@@ -873,6 +883,10 @@ func toPlacedOrder(m model.Orders, fills []model.OrderFills) domain.PlacedOrder 
 
 	if m.ExpiresAt != nil {
 		o.Expires = m.ExpiresAt.UTC()
+	}
+
+	if m.QueueAhead != nil {
+		o.QueueAhead = decimal.NewNullDecimal(*m.QueueAhead)
 	}
 
 	for _, f := range fills {

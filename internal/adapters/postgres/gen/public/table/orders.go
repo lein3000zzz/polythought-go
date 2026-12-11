@@ -45,6 +45,7 @@ type ordersTable struct {
 	ByToken      postgres.ColumnString
 	ByName       postgres.ColumnString
 	ByConfirmed  postgres.ColumnBool
+	QueueAhead   postgres.ColumnFloat
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -114,8 +115,9 @@ func newOrdersTableImpl(schemaName, tableName, alias string) ordersTable {
 		ByTokenColumn      = postgres.StringColumn("by_token")
 		ByNameColumn       = postgres.StringColumn("by_name")
 		ByConfirmedColumn  = postgres.BoolColumn("by_confirmed")
-		allColumns         = postgres.ColumnList{IDColumn, WorkflowIDColumn, OwnerIDColumn, ExecutionIDColumn, NodeIDColumn, ModeColumn, TraderColumn, TraderLabelColumn, TokenIDColumn, MarketIDColumn, SideColumn, OrderTypeColumn, PostOnlyColumn, PriceColumn, SharesColumn, DollarsColumn, ExpiresAtColumn, StatusColumn, ReasonColumn, CreatedAtColumn, WorkflowNameColumn, WalletIDColumn, ClobIDColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn}
-		mutableColumns     = postgres.ColumnList{WorkflowIDColumn, OwnerIDColumn, ExecutionIDColumn, NodeIDColumn, ModeColumn, TraderColumn, TraderLabelColumn, TokenIDColumn, MarketIDColumn, SideColumn, OrderTypeColumn, PostOnlyColumn, PriceColumn, SharesColumn, DollarsColumn, ExpiresAtColumn, StatusColumn, ReasonColumn, CreatedAtColumn, WorkflowNameColumn, WalletIDColumn, ClobIDColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn}
+		QueueAheadColumn   = postgres.FloatColumn("queue_ahead")
+		allColumns         = postgres.ColumnList{IDColumn, WorkflowIDColumn, OwnerIDColumn, ExecutionIDColumn, NodeIDColumn, ModeColumn, TraderColumn, TraderLabelColumn, TokenIDColumn, MarketIDColumn, SideColumn, OrderTypeColumn, PostOnlyColumn, PriceColumn, SharesColumn, DollarsColumn, ExpiresAtColumn, StatusColumn, ReasonColumn, CreatedAtColumn, WorkflowNameColumn, WalletIDColumn, ClobIDColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn, QueueAheadColumn}
+		mutableColumns     = postgres.ColumnList{WorkflowIDColumn, OwnerIDColumn, ExecutionIDColumn, NodeIDColumn, ModeColumn, TraderColumn, TraderLabelColumn, TokenIDColumn, MarketIDColumn, SideColumn, OrderTypeColumn, PostOnlyColumn, PriceColumn, SharesColumn, DollarsColumn, ExpiresAtColumn, StatusColumn, ReasonColumn, CreatedAtColumn, WorkflowNameColumn, WalletIDColumn, ClobIDColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn, QueueAheadColumn}
 		defaultColumns     = postgres.ColumnList{TraderColumn, TraderLabelColumn, MarketIDColumn, PostOnlyColumn, SharesColumn, DollarsColumn, ReasonColumn, WorkflowNameColumn, ClobIDColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn}
 	)
 
@@ -151,6 +153,7 @@ func newOrdersTableImpl(schemaName, tableName, alias string) ordersTable {
 		ByToken:      ByTokenColumn,
 		ByName:       ByNameColumn,
 		ByConfirmed:  ByConfirmedColumn,
+		QueueAhead:   QueueAheadColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,
