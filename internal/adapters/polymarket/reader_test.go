@@ -3,6 +3,7 @@ package polymarket
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -42,13 +43,13 @@ func TestReader(t *testing.T) {
 			name: "list markets maps filter and page",
 			setup: func(m clientMocks) {
 				m.gamma.EXPECT().ListMarkets(mock.Anything, pm.MarketsQuery{
-					Limit: 10, AfterCursor: "cur", Closed: &closed,
+					Limit: 1, AfterCursor: "cur", Closed: &closed,
 					TagIDs: []string{"tag"}, ConditionIDs: []string{"0xa", "0xb"}, Slugs: []string{"s"}, TokenIDs: []string{"t1"},
 				}).Return(pm.Page[pm.Market]{Items: []pm.Market{apiMarket}, NextCursor: "next"}, nil)
 			},
 			call: func(ctx context.Context, r *Reader) (any, error) {
 				return r.ListMarkets(ctx, ports.MarketFilter{
-					Limit: 10, Cursor: "cur", Closed: &closed,
+					Limit: 1, Cursor: "cur", Closed: &closed,
 					MarketIDs: []domain.MarketID{"0xa", "0xb"}, Slugs: []string{"s"}, TagIDs: []string{"tag"},
 					TokenIDs: []domain.TokenID{"t1"},
 				})
@@ -156,7 +157,7 @@ func TestReader(t *testing.T) {
 			setup: func(m clientMocks) {
 				m.data.EXPECT().Trades(mock.Anything, pm.TradesQuery{
 					User: "0xw", Conditions: []string{"0xc"}, Side: pm.SideSell, TakerOnly: new(false),
-					Start: since.Unix(), End: until.Unix(), Limit: 3, Cursor: "c",
+					Start: since.Unix(), End: until.Unix(), Limit: 1, Cursor: "c",
 				}).Return(pm.Page[pm.Trade]{Items: []pm.Trade{{
 					ProxyWallet: "0xw", Side: pm.SideSell, TokenID: "t1", ConditionID: "0xc",
 					Price: dec("0.5"), Size: dec("10"), Timestamp: 1791450374, Outcome: "No", TransactionHash: "0xh",
@@ -166,7 +167,7 @@ func TestReader(t *testing.T) {
 			call: func(ctx context.Context, r *Reader) (any, error) {
 				return r.Trades(ctx, ports.TradeFilter{
 					Wallet: "0xw", MarketIDs: []domain.MarketID{"0xc"}, Side: domain.SideSell,
-					Since: since, Until: until, Limit: 3, Cursor: "c", Makers: true,
+					Since: since, Until: until, Limit: 1, Cursor: "c", Makers: true,
 				})
 			},
 			want: ports.Page[domain.Trade]{Items: []domain.Trade{{
@@ -283,4 +284,79 @@ func TestReader(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+// Gamma gives at most 100 a request, whatever the limit: the reader pages until it has the
+// limit, or the list ends, each request asking for what is still missing.
+func TestReaderPages(t *testing.T) {
+	ctx := context.Background()
+
+	markets := func(from, n int) []pm.Market {
+		out := make([]pm.Market, n)
+		for i := range out {
+			out[i] = pm.Market{ConditionID: fmt.Sprintf("0x%d", from+i)}
+		}
+
+		return out
+	}
+
+	setup := func(t *testing.T) (*Reader, *polymarketmocks.MockGammaClient) {
+		t.Helper()
+
+		gamma := polymarketmocks.NewMockGammaClient(t)
+
+		return NewReader(gamma, polymarketmocks.NewMockClobClient(t), polymarketmocks.NewMockDataClient(t)), gamma
+	}
+
+	t.Run("a limit past a page, filled from the pages after it", func(t *testing.T) {
+		r, gamma := setup(t)
+		gamma.EXPECT().ListMarkets(mock.Anything, pm.MarketsQuery{Limit: 250}).Return(pm.Page[pm.Market]{Items: markets(0, 100), NextCursor: "c1"}, nil).Once()
+		gamma.EXPECT().ListMarkets(mock.Anything, pm.MarketsQuery{Limit: 150, AfterCursor: "c1"}).Return(pm.Page[pm.Market]{Items: markets(100, 100), NextCursor: "c2"}, nil).Once()
+		gamma.EXPECT().ListMarkets(mock.Anything, pm.MarketsQuery{Limit: 50, AfterCursor: "c2"}).Return(pm.Page[pm.Market]{Items: markets(200, 50), NextCursor: "c3"}, nil).Once()
+
+		got, err := r.ListMarkets(ctx, ports.MarketFilter{Limit: 250})
+		require.NoError(t, err)
+		assert.Len(t, got.Items, 250)
+		assert.Equal(t, domain.MarketID("0x249"), got.Items[249].ID)
+		assert.Equal(t, "c3", got.NextCursor, "where the next page starts")
+	})
+
+	t.Run("the list ending first", func(t *testing.T) {
+		r, gamma := setup(t)
+		gamma.EXPECT().ListMarkets(mock.Anything, pm.MarketsQuery{Limit: 500}).Return(pm.Page[pm.Market]{Items: markets(0, 100), NextCursor: "c1"}, nil).Once()
+		gamma.EXPECT().ListMarkets(mock.Anything, pm.MarketsQuery{Limit: 400, AfterCursor: "c1"}).Return(pm.Page[pm.Market]{Items: markets(100, 30)}, nil).Once()
+
+		got, err := r.ListMarkets(ctx, ports.MarketFilter{Limit: 500})
+		require.NoError(t, err)
+		assert.Len(t, got.Items, 130)
+		assert.Empty(t, got.NextCursor)
+	})
+
+	t.Run("a cursor that gives nothing ends it", func(t *testing.T) {
+		r, gamma := setup(t)
+		gamma.EXPECT().ListEvents(mock.Anything, pm.EventsQuery{Limit: 300, TitleSearch: "rain"}).Return(pm.Page[pm.Event]{Items: []pm.Event{{ID: "e1"}}, NextCursor: "c1"}, nil).Once()
+		gamma.EXPECT().ListEvents(mock.Anything, pm.EventsQuery{Limit: 299, AfterCursor: "c1", TitleSearch: "rain"}).Return(pm.Page[pm.Event]{NextCursor: "c2"}, nil).Once()
+
+		got, err := r.ListEvents(ctx, ports.EventFilter{Limit: 300, Title: "rain"})
+		require.NoError(t, err)
+		assert.Len(t, got.Items, 1)
+	})
+
+	t.Run("a page failing fails the list", func(t *testing.T) {
+		r, gamma := setup(t)
+		gamma.EXPECT().ListMarkets(mock.Anything, pm.MarketsQuery{Limit: 200}).Return(pm.Page[pm.Market]{Items: markets(0, 100), NextCursor: "c1"}, nil).Once()
+		gamma.EXPECT().ListMarkets(mock.Anything, pm.MarketsQuery{Limit: 100, AfterCursor: "c1"}).Return(pm.Page[pm.Market]{}, errUpstream).Once()
+
+		_, err := r.ListMarkets(ctx, ports.MarketFilter{Limit: 200})
+		require.ErrorIs(t, err, errUpstream)
+	})
+
+	t.Run("no limit, the API's one page", func(t *testing.T) {
+		r, gamma := setup(t)
+		gamma.EXPECT().ListMarkets(mock.Anything, pm.MarketsQuery{}).Return(pm.Page[pm.Market]{Items: markets(0, 20), NextCursor: "c1"}, nil).Once()
+
+		got, err := r.ListMarkets(ctx, ports.MarketFilter{})
+		require.NoError(t, err)
+		assert.Len(t, got.Items, 20)
+	})
 }

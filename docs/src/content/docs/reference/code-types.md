@@ -551,7 +551,7 @@ export interface PolymarketEventPricesSettings {
 /** The settings of Markets (polymarket.markets). */
 export interface PolymarketMarketsSettings {
     /**
-     * Most markets to return.
+     * Most markets to return, fetched from Polymarket a hundred at a time, up to the instance's most: 1,000 unless an admin says otherwise.
      * @default 20
      */
     limit?: number | Expression;
@@ -763,7 +763,7 @@ export interface PolymarketSearchSettings {
     /** Words in the event title. */
     query: string;
     /**
-     * Most markets to return.
+     * Most markets to return, fetched from Polymarket a hundred at a time, up to the instance's most: 1,000 unless an admin says otherwise.
      * @default 10
      */
     limit?: number | Expression;

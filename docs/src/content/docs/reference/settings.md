@@ -203,6 +203,18 @@ The most requests an HTTP request node makes in a run, one an item. The items pa
 | Default | `100` |
 | Applies | at once |
 
+### Markets per node per run
+
+The most markets a Markets or Search markets node fetches in a run, a hundred a request from Polymarket. A node with a limit above it fails, saying why.
+
+| | |
+|---|---|
+| Key | `workflows.max_markets` |
+| Environment variable | `POLYTHOUGHT_WORKFLOWS_MAX_MARKETS` |
+| Kind | whole number |
+| Default | `1000` |
+| Applies | at once |
+
 ### Inbound webhooks
 
 Let workflows start from a call to their Inbound webhook's secret address, /hooks/…, by any service on the internet. Off, those addresses answer 503 and no workflow starts from one.

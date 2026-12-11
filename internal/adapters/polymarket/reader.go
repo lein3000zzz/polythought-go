@@ -36,15 +36,19 @@ func NewReader(gamma pm.GammaClient, clob pm.ClobClient, data pm.DataClient) *Re
 	return &Reader{gamma: gamma, clob: clob, data: data}
 }
 
+// ListMarkets gives as many markets as the filter's Limit asks, a page of Gamma's at a time:
+// Gamma gives at most 100 a request, whatever the limit.
 func (r *Reader) ListMarkets(ctx context.Context, f ports.MarketFilter) (ports.Page[domain.Market], error) {
-	page, err := r.gamma.ListMarkets(ctx, pm.MarketsQuery{
-		Limit:        f.Limit,
-		AfterCursor:  f.Cursor,
-		Closed:       f.Closed,
-		TagIDs:       f.TagIDs,
-		ConditionIDs: toStrings(f.MarketIDs),
-		Slugs:        f.Slugs,
-		TokenIDs:     toStrings(f.TokenIDs),
+	page, err := filled(ctx, f.Limit, f.Cursor, func(cursor string, n int) (pm.Page[pm.Market], error) {
+		return r.gamma.ListMarkets(ctx, pm.MarketsQuery{
+			Limit:        n,
+			AfterCursor:  cursor,
+			Closed:       f.Closed,
+			TagIDs:       f.TagIDs,
+			ConditionIDs: toStrings(f.MarketIDs),
+			Slugs:        f.Slugs,
+			TokenIDs:     toStrings(f.TokenIDs),
+		})
 	})
 	if err != nil {
 		return ports.Page[domain.Market]{}, err
@@ -81,13 +85,16 @@ func (r *Reader) GetMarketBySlug(ctx context.Context, slug string) (domain.Marke
 	return toMarket(m), nil
 }
 
+// ListEvents gives as many events as the filter's Limit asks, a page of Gamma's at a time.
 func (r *Reader) ListEvents(ctx context.Context, f ports.EventFilter) (ports.Page[domain.Event], error) {
-	page, err := r.gamma.ListEvents(ctx, pm.EventsQuery{
-		Limit:       f.Limit,
-		AfterCursor: f.Cursor,
-		Closed:      f.Closed,
-		Featured:    f.Featured,
-		TitleSearch: f.Title,
+	page, err := filled(ctx, f.Limit, f.Cursor, func(cursor string, n int) (pm.Page[pm.Event], error) {
+		return r.gamma.ListEvents(ctx, pm.EventsQuery{
+			Limit:       n,
+			AfterCursor: cursor,
+			Closed:      f.Closed,
+			Featured:    f.Featured,
+			TitleSearch: f.Title,
+		})
 	})
 	if err != nil {
 		return ports.Page[domain.Event]{}, err
@@ -129,15 +136,17 @@ func (r *Reader) Trades(ctx context.Context, f ports.TradeFilter) (ports.Page[do
 		takerOnly = new(false)
 	}
 
-	page, err := r.data.Trades(ctx, pm.TradesQuery{
-		TakerOnly:  takerOnly,
-		User:       string(f.Wallet),
-		Conditions: toStrings(f.MarketIDs),
-		Side:       fromSide(f.Side),
-		Start:      unixOrZero(f.Since),
-		End:        unixOrZero(f.Until),
-		Limit:      f.Limit,
-		Cursor:     f.Cursor,
+	page, err := filled(ctx, f.Limit, f.Cursor, func(cursor string, n int) (pm.Page[pm.Trade], error) {
+		return r.data.Trades(ctx, pm.TradesQuery{
+			TakerOnly:  takerOnly,
+			User:       string(f.Wallet),
+			Conditions: toStrings(f.MarketIDs),
+			Side:       fromSide(f.Side),
+			Start:      unixOrZero(f.Since),
+			End:        unixOrZero(f.Until),
+			Limit:      n,
+			Cursor:     cursor,
+		})
 	})
 	if err != nil {
 		return ports.Page[domain.Trade]{}, err
@@ -147,11 +156,13 @@ func (r *Reader) Trades(ctx context.Context, f ports.TradeFilter) (ports.Page[do
 }
 
 func (r *Reader) Positions(ctx context.Context, f ports.PositionFilter) (ports.Page[domain.Position], error) {
-	page, err := r.data.Positions(ctx, pm.PositionsQuery{
-		User:       string(f.Wallet),
-		Conditions: toStrings(f.MarketIDs),
-		Limit:      f.Limit,
-		Cursor:     f.Cursor,
+	page, err := filled(ctx, f.Limit, f.Cursor, func(cursor string, n int) (pm.Page[pm.Position], error) {
+		return r.data.Positions(ctx, pm.PositionsQuery{
+			User:       string(f.Wallet),
+			Conditions: toStrings(f.MarketIDs),
+			Limit:      n,
+			Cursor:     cursor,
+		})
 	})
 	if err != nil {
 		return ports.Page[domain.Position]{}, err
@@ -205,6 +216,37 @@ func mapSlice[S, D any](in []S, f func(S) D) []D {
 	}
 
 	return out
+}
+
+// filled is a list's pages from cursor until it holds limit items or the list ends: an API
+// gives at most so many a request, Gamma 100, whatever the limit, and says where the next
+// page starts. Each request asks for what is still missing; the page's cursor is where the
+// last one ended. A limit of 0 is the API's own one page.
+func filled[T any](ctx context.Context, limit int, cursor string, fetch func(cursor string, n int) (pm.Page[T], error)) (pm.Page[T], error) {
+	page, err := fetch(cursor, limit)
+	if err != nil || limit <= 0 {
+		return page, err
+	}
+
+	for len(page.Items) < limit && page.NextCursor != "" {
+		if err := ctx.Err(); err != nil {
+			return pm.Page[T]{}, err
+		}
+
+		next, err := fetch(page.NextCursor, limit-len(page.Items))
+		if err != nil {
+			return pm.Page[T]{}, err
+		}
+
+		page.Items = append(page.Items, next.Items...)
+		page.NextCursor = next.NextCursor
+
+		if len(next.Items) == 0 {
+			break // a cursor that gives nothing: no more to have
+		}
+	}
+
+	return page, nil
 }
 
 func mapPage[S, D any](p pm.Page[S], f func(S) D) ports.Page[D] {

@@ -56,7 +56,7 @@ func TestSearch(t *testing.T) {
 			{Title: "Bitcoin in 2027", Markets: []domain.Market{market("m3", "Above 200k?"), market("m4", "Above 300k?")}},
 		}}, nil)
 
-	out := runNode(t, markets.NewSearch(events), map[string]any{"query": "bitcoin", "limit": 3}, one(map[string]any{}))
+	out := runNode(t, markets.NewSearch(events, nil), map[string]any{"query": "bitcoin", "limit": 3}, one(map[string]any{}))
 
 	require.Len(t, out[engine.DefaultPort], 3, "skips closed markets, stops at the limit, across events")
 	first := out[engine.DefaultPort][0].JSON
@@ -69,7 +69,7 @@ func TestSearchFailsTheItemWhenTheLookupFails(t *testing.T) {
 	events := portsmocks.NewMockEventReader(t)
 	events.EXPECT().ListEvents(mock.Anything, mock.Anything).Return(ports.Page[domain.Event]{}, domain.ErrUnavailable)
 
-	out := runNode(t, markets.NewSearch(events), map[string]any{"query": "x"}, one(map[string]any{}))
+	out := runNode(t, markets.NewSearch(events, nil), map[string]any{"query": "x"}, one(map[string]any{}))
 	require.Len(t, out[engine.ErrorPort], 1)
 	assert.ErrorIs(t, out[engine.ErrorPort][0].Err, domain.ErrUnavailable)
 }

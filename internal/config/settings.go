@@ -38,6 +38,7 @@ const (
 	KeyScheduleMinInterval = "workflows.schedule_min_interval"
 	KeyMaxRunsPerHour      = "workflows.max_runs_per_hour"
 	KeyMaxHTTPRequests     = "workflows.max_http_requests"
+	KeyMaxMarkets          = "workflows.max_markets"
 	KeyHooksEnabled        = "workflows.inbound_webhooks"
 	KeyHookRate            = "workflows.inbound_webhook_rate"
 	KeyFeedMaxTokens       = "workflows.feed_max_tokens"
@@ -283,6 +284,12 @@ func Settings() (*settings.Registry, error) {
 			Description: "The most requests an HTTP request node makes in a run, one an item. The items past it fail, " +
 				"saying why.",
 			Kind: settings.KindInt, Default: 100, Check: between(1, 10_000),
+		},
+		settings.Spec{
+			Key: KeyMaxMarkets, Group: groupWorkflows, Label: "Markets per node per run",
+			Description: "The most markets a Markets or Search markets node fetches in a run, a hundred a request " +
+				"from Polymarket. A node with a limit above it fails, saying why.",
+			Kind: settings.KindInt, Default: 1000, Check: between(1, 10_000),
 		},
 		settings.Spec{
 			Key: KeyHooksEnabled, Group: groupWorkflows, Label: "Inbound webhooks",
