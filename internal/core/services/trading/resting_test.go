@@ -2,6 +2,8 @@ package trading_test
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -17,47 +19,101 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/services/trading"
 )
 
-// feed is the live market feed: the test sends trades into the latest subscription.
+// feed is the live market feed: as the hub does, it sends an update to the subscriptions
+// watching its token.
 type feed struct {
 	mu   sync.Mutex
 	subs []*feedSub
+	most int // the most tokens a subscription takes, as the hub's cap; 0 for any
 }
 
 type feedSub struct {
+	f      *feed
 	tokens []domain.TokenID
 	ch     chan domain.MarketUpdate
-	once   sync.Once
+	closed bool
 }
 
 func (f *feed) Subscribe(_ context.Context, tokens []domain.TokenID) (ports.FeedSubscription, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	s := &feedSub{tokens: tokens, ch: make(chan domain.MarketUpdate, 16)}
+	if f.most > 0 && len(tokens) > f.most {
+		return nil, fmt.Errorf("%w: at most %d tokens per subscription", domain.ErrInvalidInput, f.most)
+	}
+
+	s := &feedSub{f: f, tokens: slices.Clone(tokens), ch: make(chan domain.MarketUpdate, 64)}
 	f.subs = append(f.subs, s)
 
 	return s, nil
 }
 
 func (s *feedSub) Updates() <-chan domain.MarketUpdate { return s.ch }
-func (s *feedSub) Close()                              { s.once.Do(func() { close(s.ch) }) }
 
-// trade sends a trade on t-yes to the subscription watching it, once there is one.
+func (s *feedSub) Close() {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+
+	if !s.closed {
+		s.closed = true
+		close(s.ch)
+	}
+}
+
+// watching is whether an open subscription watches the token.
+func (f *feed) watching(token domain.TokenID) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for _, s := range f.subs {
+		if !s.closed && slices.Contains(s.tokens, token) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// send sends u to the subscriptions watching token, once one does.
+func (f *feed) send(t *testing.T, token domain.TokenID, u domain.MarketUpdate) {
+	t.Helper()
+
+	require.Eventually(t, func() bool { return f.watching(token) }, time.Second, time.Millisecond, "no one watches %s", token)
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for _, s := range f.subs {
+		if !s.closed && slices.Contains(s.tokens, token) {
+			s.ch <- u
+		}
+	}
+}
+
+// offer sends u to the subscriptions watching token now, if any, without waiting for one.
+func (f *feed) offer(token domain.TokenID, u domain.MarketUpdate) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for _, s := range f.subs {
+		if !s.closed && slices.Contains(s.tokens, token) {
+			s.ch <- u
+		}
+	}
+}
+
+// trade sends a trade on t-yes.
 func (f *feed) trade(t *testing.T, price, size string) {
 	t.Helper()
 
-	require.Eventually(t, func() bool {
-		f.mu.Lock()
-		defer f.mu.Unlock()
+	f.tradeOn(t, "t-yes", price, size, "")
+}
 
-		return len(f.subs) > 0 && len(f.subs[len(f.subs)-1].tokens) > 0
-	}, time.Second, time.Millisecond)
+// tradeOn sends a trade on a token, its taker on side; "" for a side not given.
+func (f *feed) tradeOn(t *testing.T, token domain.TokenID, price, size string, side domain.Side) {
+	t.Helper()
 
-	f.mu.Lock()
-	s := f.subs[len(f.subs)-1]
-	f.mu.Unlock()
-
-	s.ch <- domain.TradeUpdate{Trade: domain.Trade{TokenID: "t-yes", Price: d(price), Size: d(size)}}
+	f.send(t, token, domain.TradeUpdate{Trade: domain.Trade{MarketID: "0xm", TokenID: token, Price: d(price), Size: d(size), Side: side}})
 }
 
 // stream is a wallet's user channel: the test sends its events.
@@ -223,10 +279,10 @@ func TestPaperRestingOrders(t *testing.T) {
 func TestPaperRestingOrdersFillAndEnd(t *testing.T) {
 	ctx := context.Background()
 
-	run := func(t *testing.T, l *ledger, f *feed, now *time.Time) *trading.Service {
+	run := func(t *testing.T, l *ledger, f *feed, now *time.Time, opts ...func(*trading.Deps)) *trading.Service {
 		t.Helper()
 
-		svc := paperService(l, f, now)
+		svc := paperService(l, f, now, opts...)
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
 
@@ -246,14 +302,19 @@ func TestPaperRestingOrdersFillAndEnd(t *testing.T) {
 	t.Run("trades through its price fill it, at its price, as a maker (D209)", func(t *testing.T) {
 		now := at
 		l, f := newLedger(), &feed{}
-		svc := run(t, l, f, &now)
+		svc := run(t, l, f, &now, func(deps *trading.Deps) {
+			deps.Books = books{book: domain.OrderBook{
+				Asks: []domain.Level{{Price: d("0.50"), Size: d("4")}},
+				Bids: []domain.Level{{Price: d("0.48"), Size: d("100")}, {Price: d("0.40"), Size: d("60")}},
+			}}
+		})
 
 		cheap, err := svc.Place(ctx, rest(domain.OrderGTC, domain.SideBuy, "0.40", "10"))
 		require.NoError(t, err)
 		eager, err := svc.Place(ctx, rest(domain.OrderGTC, domain.SideBuy, "0.42", "10"))
 		require.NoError(t, err)
 
-		f.trade(t, "0.40", "50") // at its price: its place in the queue is unknown
+		f.trade(t, "0.40", "50") // at its price: 60 shares were ahead of it there
 		f.trade(t, "0.41", "12") // through 0.42 only
 
 		require.Eventually(t, func() bool {
@@ -271,6 +332,7 @@ func TestPaperRestingOrdersFillAndEnd(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, domain.OrderOpen, c.Status, "a trade at 0.40 and one at 0.41 do not go through 0.40")
 		assert.Empty(t, c.Fills)
+		assert.Equal(t, "10", c.QueueAhead.Decimal.String(), "the trade at 0.40 used up 50 of the 60 ahead")
 
 		assert.Equal(t, "95.8", l.accounts["wf"].Cash.String(), "10 at 0.42 spent")
 		assert.Equal(t, "10", l.holdings[domain.HoldingKey{WorkflowID: "wf", Mode: domain.ModePaper, Trader: alice, TokenID: "t-yes"}].Shares.String())

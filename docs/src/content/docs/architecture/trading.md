@@ -24,10 +24,19 @@ flowchart TB
 A workflow on paper has a paper account, opened with **Paper balance** ($1,000 unless an admin
 says). A paper order is checked as Polymarket checks an order, price on the tick, size, cash
 for all it could spend, then matched against the market's live book, best price first, within
-its limit, paying the taker fee Polymarket would. A resting paper order fills only when the
-market trades through its price: a trade at exactly its price might not have reached it in the
-queue. Holdings are kept per workflow, mode, trader and token, at average cost, valued at the
-book's midpoint, and settled when their market resolves.
+its limit, paying the taker fee Polymarket would. Holdings are kept per workflow, mode, trader
+and token, at average cost, valued at the book's midpoint, and settled when their market
+resolves.
+
+A resting paper order keeps its place in the queue at its price: the shares the book had there
+when it was placed, kept with the order. The trading service watches the market feed for the
+order's outcome and its market's other one, as Polymarket tells of a trade on its taker's
+outcome only, and reads a trade on the other outcome at 1 less its price. A trade through the
+order's price fills it, its level cleared. A trade at its price, its taker on the other side,
+uses up what is ahead first, and what it had left fills the order. A `price_change` that leaves
+the level smaller than what is ahead cuts it to the level's size, two seconds later: Polymarket
+sends a fill's new level size just before the trade, and the wait keeps the two from counting
+twice. One trade fills no more paper orders than it traded.
 
 ## Live
 

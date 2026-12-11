@@ -35,6 +35,11 @@ type Hub struct {
 	buffer    int
 	maxTokens int
 
+	// streamMu orders what the hub asks of the stream as its subscribers came and went:
+	// held from a change to who watches a token until the stream is told, so a token's
+	// last subscriber leaving never unsubscribes it after a new one subscribed it again.
+	streamMu sync.Mutex
+
 	mu       sync.Mutex
 	subs     map[domain.TokenID]map[*subscription]struct{}
 	markets  map[domain.TokenID]domain.MarketID // learned from book snapshots
@@ -122,9 +127,13 @@ func (h *Hub) Subscribe(ctx context.Context, tokens []domain.TokenID) (ports.Fee
 		finished: make(chan struct{}),
 	}
 
+	h.streamMu.Lock()
+
 	h.mu.Lock()
 	if h.stopping {
 		h.mu.Unlock()
+		h.streamMu.Unlock()
+
 		return nil, errors.New("feed: hub is stopping")
 	}
 
@@ -142,10 +151,14 @@ func (h *Hub) Subscribe(ctx context.Context, tokens []domain.TokenID) (ports.Fee
 
 	if len(fresh) > 0 {
 		if err := h.stream.Subscribe(ctx, fresh...); err != nil {
+			h.streamMu.Unlock()
 			s.Close()
+
 			return nil, err
 		}
 	}
+
+	h.streamMu.Unlock()
 
 	// End the subscription with its owner, so a cancelled trigger never leaks one.
 	go func() {
@@ -160,6 +173,9 @@ func (h *Hub) Subscribe(ctx context.Context, tokens []domain.TokenID) (ports.Fee
 }
 
 func (h *Hub) remove(s *subscription) {
+	h.streamMu.Lock()
+	defer h.streamMu.Unlock()
+
 	h.mu.Lock()
 
 	var idle []domain.TokenID

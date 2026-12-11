@@ -4116,6 +4116,12 @@ export interface components {
             price: string;
             /** @description Question and Outcome name its market and outcome, when known. */
             question?: string;
+            /**
+             * @description QueueAhead is, for a paper order that rested on the book, the shares ahead of it in
+             *     the queue at its price: trades at its price use them up before it fills. Kept as it
+             *     last stood once the order ended; absent for other orders.
+             */
+            queueAhead?: string;
             reason?: string;
             /** @description Shares asked for, or for a buy of dollars, Dollars. */
             shares?: string;
@@ -4573,6 +4579,12 @@ export interface components {
             postOnly: boolean;
             /** @description Price is the limit: the most a buy pays per share, the least a sell takes. */
             price: string;
+            /**
+             * @description QueueAhead is, for a paper order that rested on the book, the shares ahead of it in
+             *     the queue at its price: trades at its price use them up before it fills. Kept as it
+             *     last stood once the order ended; absent for other orders.
+             */
+            queueAhead?: string;
             reason?: string;
             /** @description Shares asked for, or for a buy of dollars, Dollars. */
             shares?: string;

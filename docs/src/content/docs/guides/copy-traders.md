@@ -240,13 +240,25 @@ As on Polymarket, an order must keep to its market: a price on the tick, at leas
 order size. A buy needs the cash for all it may spend, a sell the shares. An order that
 does not is refused, saying why, and is kept with the others.
 
-A paper order resting on the book fills as the live market trades **through** its price:
-a trade below a resting buy's price, or above a resting sell's, would have met it first,
-so it fills by as many shares as traded, at its own price, as a maker, paying no fee. A
-trade at exactly its price leaves it waiting, as where it would be in the queue is not
-known. This is an approximation: trades while the server was down are not seen, and
-others' orders ahead of it at the same price are guessed at, not known. A reset cancels
-what rests, with the cash it held.
+A paper order resting on the book waits in the **queue** at its price, behind the shares
+the book already had there when it was placed. The order list shows how many are still
+ahead of it. It fills at its own price, as a maker, paying no fee:
+
+- A trade **at** its price, a seller meeting a resting buy or a buyer meeting a resting
+  sell, first uses up the shares ahead of it. What the trade had beyond them fills it.
+- A trade **through** its price, below a resting buy's or above a resting sell's, would
+  have met it first. It fills by as many shares as traded, and nothing is left ahead.
+- When fewer shares rest at its price than were ahead of it, some of those left, so only
+  that many are ahead now. Orders placed there later wait behind it.
+
+Polymarket tells of a trade on one outcome only, its taker's. Buying No at 0.60 meets the
+bids for Yes at 0.40, so a resting paper order counts trades on its market's other
+outcome too, at 1 less their price.
+
+This is an approximation. One trade fills no more paper orders than it traded, the
+nearest the front first. Trades while the server was down are not seen. Cancellations
+behind an order are not told apart from those ahead of it, so it may wait longer than it
+would have. A reset cancels what rests, with the cash it held.
 
 When a market resolves, what the workflow holds in it settles on its own within a few
 minutes, at what a share pays: $1 for the outcome that won, nothing for the others. The
