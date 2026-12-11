@@ -539,8 +539,13 @@ func (x *execution) step(
 	typ := node.Type()
 
 	run := domain.NodeRun{NodeID: id, StartedAt: x.executor.now(), Input: in.Counts()}
+	logs := &runLogs{}
+
 	if prev, ok := x.waitingRun(id); ok {
 		run.StartedAt = prev.StartedAt // a resumed run counts from when it began
+		for _, l := range prev.Logs {
+			logs.add(l.Level, l.Text)
+		}
 	}
 
 	var wait *Wait
@@ -562,6 +567,7 @@ func (x *execution) step(
 			OwnerID:     x.workflow.OwnerID,
 			NodeID:      id,
 			By:          x.exec.By,
+			Log:         logs.add,
 			Params: x.executor.resolverFor(ctx, typ, spec.Params, in, map[string]any{
 				"id": string(x.exec.ID), "workflowId": string(x.workflow.ID), "startedAt": x.exec.StartedAt,
 			}),
@@ -609,6 +615,8 @@ func (x *execution) step(
 
 		return out, nil
 	})
+
+	run.Logs = logs.kept()
 
 	if wait != nil {
 		run.Status = domain.NodeRunWaiting

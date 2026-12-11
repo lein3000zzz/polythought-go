@@ -113,6 +113,7 @@ __all__ = [
     "LiveCaps",
     "LiveConfirm",
     "LiveConfirmRequest",
+    "LogLine",
     "LoggedOrder",
     "LoggedOrderPage",
     "LoginRequest",
@@ -1229,6 +1230,11 @@ class LiveConfirmRequest(TypedDict):
     run: NotRequired[bool]
 
 
+class LogLine(TypedDict):
+    level: Literal["log", "info", "warn", "error"]
+    text: str
+
+
 class LoggedOrder(TypedDict):
     at: str
     # By is the agent or token behind its run when it was placed; absent for you.
@@ -1456,6 +1462,10 @@ class NodeRun(TypedDict):
     finishedAt: NotRequired[str]
     # items per input port
     input: NotRequired[dict[str, int]]
+    # Logs are the lines the node wrote as it ran, such as a code node's ctx.log calls: the first
+    # 100, each cut short. The text is the code's, and may repeat what it read. Execution lists
+    # leave them out.
+    logs: NotRequired[list[LogLine]]
     nodeId: str
     # items per output port
     output: NotRequired[dict[str, int]]
