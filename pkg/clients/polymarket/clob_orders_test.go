@@ -213,6 +213,7 @@ func TestPostOrder(t *testing.T) {
 	post := step{method: http.MethodPost, path: "/order"}
 	at := func(s step, status int, body string) step { s.status, s.body = status, body; return s }
 	lookup := step{method: http.MethodGet, path: "/data/order/" + id}
+	failing := func(s step) step { s.header = map[string]string{"Retry-After": "0"}; return s } // tried again at once
 
 	tests := []struct {
 		name  string
@@ -347,10 +348,14 @@ func TestPostOrder(t *testing.T) {
 			},
 		},
 		{
+			// The lookup only reads, so a 500 is tried again, as often as reads are.
 			name: "no answer, and the lookup failing: in doubt",
 			steps: []step{
 				at(post, 502, ""),
-				at(lookup, 500, `{"error":"Internal server error"}`),
+				failing(at(lookup, 500, `{"error":"Internal server error"}`)),
+				failing(at(lookup, 500, `{"error":"Internal server error"}`)),
+				failing(at(lookup, 500, `{"error":"Internal server error"}`)),
+				failing(at(lookup, 500, `{"error":"Internal server error"}`)),
 			},
 			check: func(t *testing.T, _ PostedOrder, err error) {
 				var u *OrderUncertainError

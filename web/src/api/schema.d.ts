@@ -4024,6 +4024,11 @@ export interface components {
             role?: boolean;
             run?: boolean;
         };
+        LogLine: {
+            /** @enum {string} */
+            level: "log" | "info" | "warn" | "error";
+            text: string;
+        };
         LoggedOrder: {
             /** Format: date-time */
             at: string;
@@ -4281,6 +4286,12 @@ export interface components {
             input?: {
                 [key: string]: number;
             };
+            /**
+             * @description Logs are the lines the node wrote as it ran, such as a code node's ctx.log calls:
+             *     the first 100, each cut short. The text is the code's, and may repeat what it read.
+             *     Execution lists leave them out.
+             */
+            logs?: components["schemas"]["LogLine"][];
             nodeId: string;
             /** @description items per output port */
             output?: {

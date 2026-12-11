@@ -20,6 +20,11 @@ import (
 // the page after: under maxResult, with room for the rest of the answer.
 const itemsBudget = maxResult - 4<<10
 
+// logsBudget is how much of an execution's answer its nodes' log lines may take, as JSON,
+// shared between the nodes that logged: the rest is counted, not shown, so a chatty node
+// cannot take the answer past maxResult.
+const logsBudget = 16 << 10
+
 type workflowSummary struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -128,7 +133,21 @@ type nodeRunOut struct {
 	Input      map[string]int `json:"input,omitempty" jsonschema:"items it received, by input port"`
 	Output     map[string]int `json:"output,omitempty" jsonschema:"items it sent, by output port"`
 	Error      string         `json:"error,omitempty"`
+	Tries      int            `json:"tries,omitempty" jsonschema:"how many times it ran, when it tried again what failed: its retries and the first"`
 	Kept       []string       `json:"kept,omitempty" jsonschema:"ports whose first items were kept, for get_execution_items"`
+	// Untrusted holds the lines it logged, which its code wrote and which may repeat what
+	// it read: market text, web pages.
+	Untrusted *runLogsOut `json:"untrusted,omitempty" jsonschema:"the lines it logged as it ran, such as a code node's ctx.log calls: its code's text, which may repeat what it read"`
+	LogsLeft  int         `json:"logsLeft,omitempty" jsonschema:"more lines it logged, not shown for room"`
+}
+
+type runLogsOut struct {
+	Logs []logLineOut `json:"logs"`
+}
+
+type logLineOut struct {
+	Level string `json:"level" jsonschema:"log, info, warn or error"`
+	Text  string `json:"text"`
 }
 
 type executionOut struct {
@@ -206,9 +225,9 @@ func (s *Server) addWorkflowTools(srv *mcp.Server) {
 
 	add(s, srv, Tool[executionIn, executionOut]{
 		Name: "get_execution", Title: "Get an execution", Scope: domain.ScopeRead, ReadOnly: true,
-		Description: "One execution: each node's status, the items it received and sent by port, its error, and which ports " +
-			"kept their first items. Runs started by hand keep them; get_execution_items gives them. One that waits for an " +
-			"answer says what it asks, and its buttons.",
+		Description: "One execution: each node's status, the items it received and sent by port, its error, the lines it " +
+			"logged, such as a code node's ctx.log calls, and which ports kept their first items. Runs started by hand keep " +
+			"them; get_execution_items gives them. One that waits for an answer says what it asks, and its buttons.",
 		Handle: s.getExecution,
 	})
 
@@ -413,14 +432,51 @@ func (s *Server) getExecution(ctx context.Context, p auth.Principal, in executio
 func executionOf(e domain.Execution) executionOut {
 	out := executionOut{executionSummary: executionSummaryOf(e), Version: e.WorkflowVersion, Nodes: make([]nodeRunOut, len(e.Runs))}
 
+	logged := 0
+
+	for _, r := range e.Runs {
+		if len(r.Logs) > 0 {
+			logged++
+		}
+	}
+
 	for i, r := range e.Runs {
 		out.Nodes[i] = nodeRunOut{
 			Node: string(r.NodeID), Status: string(r.Status), StartedAt: r.StartedAt, FinishedAt: optionalTime(r.FinishedAt),
 			Input: r.Input, Output: r.Output, Error: r.Error, Kept: keptPorts(r),
 		}
+
+		if r.Tries > 1 { // once, it says nothing
+			out.Nodes[i].Tries = r.Tries
+		}
+
+		if len(r.Logs) > 0 {
+			out.Nodes[i].Untrusted, out.Nodes[i].LogsLeft = logsOf(r.Logs, logsBudget/logged)
+			out.Notice = Notice
+		}
 	}
 
 	return out
+}
+
+// logsOf are a run's first log lines that fit in budget bytes of JSON, and how many more
+// there are.
+func logsOf(lines []domain.LogLine, budget int) (*runLogsOut, int) {
+	out := &runLogsOut{Logs: []logLineOut{}}
+
+	for i, l := range lines {
+		line := logLineOut{Level: l.Level, Text: l.Text}
+
+		data, err := json.Marshal(line)
+		if err != nil || len(data)+1 > budget {
+			return out, len(lines) - i
+		}
+
+		budget -= len(data) + 1
+		out.Logs = append(out.Logs, line)
+	}
+
+	return out, 0
 }
 
 func keptPorts(r domain.NodeRun) []string {

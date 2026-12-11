@@ -123,7 +123,8 @@ func (s *Server) addEditTools(srv *mcp.Server) {
 		Name: "create_workflow", Title: "Create a workflow", Scope: domain.ScopeBuild,
 		Description: "Make a workflow from workflow code in TypeScript, the Code view's, or from its graph as JSON. It is made " +
 			"off, its nodes laid out as the editor would. check_workflow says what it lacks; one that places orders needs paper or live too. " +
-			"get_workflow then gives an Inbound webhook trigger's address, where the user lets you see it.",
+			"A node's retry, beside its params, says how many more times it tries what failed, 0 to 5. get_workflow then " +
+			"gives an Inbound webhook trigger's address, where the user lets you see it.",
 		Handle: s.createWorkflow,
 	})
 
@@ -132,9 +133,10 @@ func (s *Server) addEditTools(srv *mcp.Server) {
 		Description: "Replace a workflow's graph with workflow code or JSON, as get_workflow gave it and changed: the version " +
 			"you read must still be current. Nodes it had keep their places on the canvas; new ones go beside theirs. Personal " +
 			`settings left {"$personal": "hidden"} keep their values. One that runs carries on with the new graph; one that ` +
-			"trades live and is on may wait for the user to confirm the change, as get_confirmation then says. With dryRun, " +
-			"nothing is saved, held or restarted: it runs every check saving would and says the problems, the nodes and " +
-			"connections it would add, remove and change, and whether the user would have to confirm it.",
+			"trades live and is on may wait for the user to confirm the change, as get_confirmation then says. A node's retry, " +
+			"beside its params, says how many more times it tries what failed, 0 to 5. With dryRun, nothing is saved, held " +
+			"or restarted: it runs every check saving would and says the problems, the nodes and connections it would add, " +
+			"remove and change, and whether the user would have to confirm it.",
 		Handle: s.updateWorkflow,
 	})
 
@@ -155,7 +157,7 @@ func (s *Server) addEditTools(srv *mcp.Server) {
 	add(s, srv, Tool[runIn, executionOut]{
 		Name: "run_workflow", Title: "Run a workflow", Scope: domain.ScopeBuild,
 		Description: "Run a workflow once, now, from its manual trigger, schedule or inbound webhook, and wait for it to end: " +
-			"each node's status and counts, as get_execution has them; get_execution_items gives the items it kept. An " +
+			"each node's status, counts and logged lines, as get_execution has them; get_execution_items gives the items it kept. An " +
 			"inbound webhook runs as if its address were called with the body and query given, or with nothing; only it " +
 			"takes them. One that trades live may wait for the user to confirm it, as get_confirmation then says.",
 		Handle: s.runWorkflow,

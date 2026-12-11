@@ -77,6 +77,7 @@ func NewCopySize(src Sources) *CopySize {
 func (*CopySize) Type() engine.NodeType {
 	return engine.NodeType{
 		Name:  CopySizeType,
+		Reads: true, // it only looks things up: retried 3 times to begin with
 		Label: "Copy sizing",
 		Description: "Works out a copy of each trade a followed trader made: how much to buy, or how much of " +
 			"your copy to sell, and at what price.",
@@ -376,7 +377,8 @@ type trade struct {
 	take            *decimal.Decimal
 }
 
-var errNotATrade = errors.New("not a trade of Wallet activity: Copy sizing copies those")
+// errNotATrade is final: no retry makes an item a trade.
+var errNotATrade = engine.Final(errors.New("not a trade of Wallet activity: Copy sizing copies those"))
 
 func readTrade(j map[string]any) (trade, error) {
 	item := engine.Params(j)

@@ -230,8 +230,21 @@ func checkParams(v *domain.ValidationError, n domain.NodeSpec, typ NodeType, tri
 
 	for _, name := range slices.Sorted(maps.Keys(n.Params)) {
 		if !declared[name] {
-			v.Add(domain.Problem{NodeID: n.ID, Param: name, Message: fmt.Sprintf("node %q: unknown param %q", n.ID, name)})
+			v.Add(domain.Problem{NodeID: n.ID, Param: name, Message: fmt.Sprintf("node %q: unknown param %q%s", n.ID, name, misplaced(name, trigger))})
 		}
+	}
+}
+
+// misplaced says where a param no node type has belongs instead: retry, set among the
+// params, is the node's own setting, beside them.
+func misplaced(name string, trigger bool) string {
+	switch {
+	case name != "retry":
+		return ""
+	case trigger:
+		return ": triggers are not retried"
+	default:
+		return ": retry is the node's own setting, beside its params, not one of them"
 	}
 }
 

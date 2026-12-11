@@ -79,6 +79,9 @@ type RunContext struct {
 	// By is the agent or token behind the execution (D407), for what the node does in its
 	// name, such as an order (D408): zero for the user.
 	By domain.Actor
+	// Log keeps a line on the node's run, for whoever inspects the execution, as code
+	// nodes keep what their code logged; see domain.NodeRun.Logs. Nil keeps nothing.
+	Log func(level, text string)
 }
 
 type TriggerContext struct {
@@ -243,6 +246,11 @@ type NodeType struct {
 	// NoRetry refuses a Retry setting: what the node does, a retry could do twice, as
 	// placing an order, which resends by itself where it is safe to (D194).
 	NoRetry bool
+
+	// RetryAll says it weighs its items together, each against what those before it took,
+	// as caps do: a retry runs all of them again, not only those that failed, so that none
+	// is weighed without the others.
+	RetryAll bool
 
 	// SeesItems lets its settings' expressions see items, every item it receives on main,
 	// beside each one's fields by name: for a node that takes them together (D257). A

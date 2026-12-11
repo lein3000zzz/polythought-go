@@ -215,7 +215,17 @@ type nodeRunDTO struct {
 	// Samples are the first items of each output port. Only runs started by hand keep
 	// them, and execution lists leave them out.
 	Samples map[string][]itemSampleDTO `json:"samples,omitempty" validate:"optional"`
+	// Logs are the lines the node wrote as it ran, such as a code node's ctx.log calls:
+	// the first 100, each cut short. The text is the code's, and may repeat what it read.
+	// Execution lists leave them out.
+	Logs []logLineDTO `json:"logs,omitempty" validate:"optional"`
 } // @name NodeRun
+
+// logLineDTO is a line a node wrote as it ran.
+type logLineDTO struct {
+	Level string `json:"level" enums:"log,info,warn,error"`
+	Text  string `json:"text"`
+} // @name LogLine
 
 // itemSampleDTO is an item a node emitted, and why it failed if it went to the error port.
 type itemSampleDTO struct {
@@ -241,7 +251,7 @@ type executionDTO struct {
 	By *actorDTO `json:"by,omitempty" validate:"optional"`
 } // @name Execution
 
-// toExecutionDTO describes e, with the runs' item samples when withSamples is set.
+// toExecutionDTO describes e, with the runs' item samples and logs when withSamples is set.
 func toExecutionDTO(e domain.Execution, withSamples bool) executionDTO {
 	out := executionDTO{
 		ID: string(e.ID), WorkflowVersion: e.WorkflowVersion, TriggeredBy: string(e.TriggeredBy), Status: string(e.Status),
@@ -258,7 +268,21 @@ func toExecutionDTO(e domain.Execution, withSamples bool) executionDTO {
 
 		if withSamples {
 			out.Runs[i].Samples = toSampleDTOs(r.Samples)
+			out.Runs[i].Logs = toLogLineDTOs(r.Logs)
 		}
+	}
+
+	return out
+}
+
+func toLogLineDTOs(lines []domain.LogLine) []logLineDTO {
+	if len(lines) == 0 {
+		return nil
+	}
+
+	out := make([]logLineDTO, len(lines))
+	for i, l := range lines {
+		out[i] = logLineDTO{Level: l.Level, Text: l.Text}
 	}
 
 	return out
@@ -812,7 +836,7 @@ func (s *Server) runWorkflow(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, toExecutionDTO(exec, true))
 }
 
-// listExecutions lists a workflow's executions, newest first, without item samples.
+// listExecutions lists a workflow's executions, newest first, without item samples or logs.
 //
 //	@Summary	List executions
 //	@ID			listExecutions

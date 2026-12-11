@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -36,6 +37,7 @@ type httpCore struct {
 	fair       *fair                            // the limiter's turns, by caller, where callerOf says whose
 	callerOf   func(ctx context.Context) string // nil: first come, first served
 	maxRetries int
+	delay      func(header http.Header, attempt int) time.Duration // before attempt's retry: retryDelay
 	log        logging.Logger
 	now        func() time.Time
 }
@@ -50,6 +52,7 @@ func newHTTPCore(log logging.Logger, cfg HTTPConfig) *httpCore {
 		limiter:    rate.NewLimiter(rate.Limit(cfg.RPS), cfg.Burst),
 		callerOf:   cfg.CallerOf,
 		maxRetries: cfg.MaxRetries,
+		delay:      retryDelay,
 		log:        log,
 		now:        time.Now,
 	}
@@ -94,9 +97,11 @@ type authorizer interface {
 	headers(now time.Time, method, path string, body []byte) (http.Header, error)
 }
 
-// do retries only on throttling and gateway errors. Reads are safe to retry; so is making
-// an API key, which gives the same one again once made. The attempt count and final status
-// land on the caller's span.
+// do retries throttling and gateway errors. Reads are safe to retry; so is making an API
+// key, which gives the same one again once made. A read is also retried on a 500, and when
+// it got no answer: it timed out, its connection broke, its body was cut short. A POST or
+// a DELETE that got no answer is not sent again, as it may have acted: placed an order, or
+// cancelled one. The attempt count and final status land on the caller's span.
 func (c *httpCore) do(ctx context.Context, method, path string, query url.Values, body any, creds authorizer, out any) error {
 	var payload []byte
 	if body != nil {
@@ -112,11 +117,20 @@ func (c *httpCore) do(ctx context.Context, method, path string, query url.Values
 	for attempt := 0; ; attempt++ {
 		resp, err := c.once(ctx, method, path, query, payload, creds)
 		if err != nil {
-			return err
+			if !resendable(ctx, method, err) || attempt >= c.maxRetries {
+				span.SetAttributes(attribute.Int(attrAttempts, attempt+1))
+				return err
+			}
+
+			if err := c.backOff(ctx, path, nil, attempt, "error", err); err != nil {
+				return err
+			}
+
+			continue
 		}
 
-		if isRetryable(resp.status) && attempt < c.maxRetries {
-			if err := c.backOff(ctx, path, resp, attempt); err != nil {
+		if retryable(method, resp.status) && attempt < c.maxRetries {
+			if err := c.backOff(ctx, path, resp.header, attempt, "status", resp.status); err != nil {
 				return err
 			}
 
@@ -180,15 +194,15 @@ func (c *httpCore) once(ctx context.Context, method, path string, query url.Valu
 	return response{status: status, header: header, body: body}, nil
 }
 
-// backOff waits before attempt's retry, as the answer asks or exponentially.
-func (c *httpCore) backOff(ctx context.Context, path string, resp response, attempt int) error {
-	wait := retryDelay(resp.header, attempt)
-	c.log.Warn(ctx, "Retrying polymarket request",
+// backOff waits before attempt's retry, as the answer's header asks or exponentially; why
+// is what the attempt got, as a status or an error, for the log.
+func (c *httpCore) backOff(ctx context.Context, path string, header http.Header, attempt int, why ...any) error {
+	wait := c.delay(header, attempt)
+	c.log.Warn(ctx, "Retrying polymarket request", append([]any{
 		"path", path,
-		"status", resp.status,
-		"attempt", attempt+1,
+		"attempt", attempt + 1,
 		"wait", wait,
-	)
+	}, why...)...)
 
 	return sleep(ctx, wait)
 }
@@ -249,14 +263,32 @@ func decodeResponse(path string, status int, body []byte, out any) error {
 	return nil
 }
 
-func isRetryable(status int) bool {
+// retryable says a status is worth sending the request again for: throttling and gateway
+// errors, and a 500 for a read.
+func retryable(method string, status int) bool {
 	switch status {
 	case http.StatusTooEarly, http.StatusTooManyRequests,
 		http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 		return true
+	case http.StatusInternalServerError:
+		return reads(method)
 	default:
 		return false
 	}
+}
+
+// resendable says a request that failed with err may be sent again: a read that went out
+// and got no answer, while its caller still waits.
+func resendable(ctx context.Context, method string, err error) bool {
+	var unanswered *SendError
+
+	return reads(method) && errors.As(err, &unanswered) && ctx.Err() == nil
+}
+
+// reads says a request of method only reads, so sending it again does nothing the first
+// did not.
+func reads(method string) bool {
+	return method == http.MethodGet || method == http.MethodHead
 }
 
 // retryDelay honours Retry-After (seconds or HTTP date), falling back to exponential backoff.

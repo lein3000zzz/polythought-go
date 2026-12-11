@@ -99,6 +99,7 @@ func TestEventStream(t *testing.T) {
 		Runs: []domain.NodeRun{{
 			NodeID: "manual", Status: domain.NodeRunSucceeded, Output: map[string]int{"main": 1},
 			Samples: map[string][]domain.ItemSample{"main": {{JSON: json.RawMessage(`{}`)}}},
+			Logs:    []domain.LogLine{{Level: "log", Text: "hi"}},
 		}},
 	}
 
@@ -125,6 +126,7 @@ func TestEventStream(t *testing.T) {
 	assert.Equal(t, "boom", ev.Execution.Error)
 	require.Len(t, ev.Execution.Runs, 1)
 	assert.NotContains(t, ev.Execution.Runs[0], "samples", "events stay small")
+	assert.NotContains(t, ev.Execution.Runs[0], "logs", "events stay small")
 
 	// Shutting down ends the stream instead of waiting for the client.
 	done := make(chan error, 1)

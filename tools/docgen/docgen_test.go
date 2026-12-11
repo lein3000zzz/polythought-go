@@ -128,6 +128,14 @@ func TestTypeNamesAreUnique(t *testing.T) {
 	}
 }
 
+func TestRetrySentence(t *testing.T) {
+	assert.Equal(t, "What fails is tried again only when **Retry** asks.", retrySentence(engine.NodeType{}))
+	assert.Equal(t, "It is never tried again: a retry could do what it does twice.", retrySentence(engine.NodeType{NoRetry: true, RetryAll: true}))
+	assert.Equal(t, "It only reads, so what fails is tried again 3 more times to begin with, as **Retry** says. It tries all "+
+		"its items again, not only those that failed, each counting what those before it took.",
+		retrySentence(engine.NodeType{Reads: true, RetryAll: true}))
+}
+
 func TestTablePage(t *testing.T) {
 	page := nodePage(engine.TypeInfo{NodeType: engine.NodeType{
 		Name: "test.copy", Label: "Copy", Description: "Copies traders.", Inputs: []string{"main"}, Outputs: []string{"main"},
