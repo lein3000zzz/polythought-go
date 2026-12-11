@@ -64,6 +64,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/services/stats"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/tasks"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/telegram"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/tradearchive"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/traders"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/trading"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/updates"
@@ -136,6 +137,7 @@ type app struct {
 	supervisor      *engine.Supervisor
 	feed            *feed.Hub
 	quotes          *quotes.Recorder
+	tradeArchive    *tradearchive.Archive
 	traders         *traders.Hub
 	trading         *trading.Service
 	confirmations   *confirmations.Service
@@ -570,6 +572,16 @@ func quoteSettings(s *settings.Snapshot) quotes.Settings {
 		On:        s.Bool(config.KeyQuotesRecord),
 		MaxTokens: s.Int(config.KeyQuotesMaxTokens),
 		Keep:      s.Duration(config.KeyQuotesKeep),
+	}
+}
+
+// archiveSettings are how the admin has the trade archive keep markets' trades.
+func archiveSettings(s *settings.Snapshot) tradearchive.Settings {
+	return tradearchive.Settings{
+		On:     s.Bool(config.KeyArchiveOn),
+		Months: s.Int(config.KeyArchiveMonths),
+		Cap:    int64(s.Int(config.KeyArchiveMiB)) << 20,
+		Fills:  s.Int(config.KeyArchiveFills),
 	}
 }
 
@@ -1104,6 +1116,15 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		Logger:   a.util.Logger,
 		Chunk:    min(50, current.Int(config.KeyFeedMaxTokens)),
 	})
+
+	// Markets' past trades, paged back from Polymarket and kept, while an admin has the
+	// archive on; serve sweeps it.
+	a.tradeArchive = tradearchive.New(tradearchive.Deps{
+		Feed: pmc.reader, Repo: postgres.NewTradeArchive(a.db),
+		Settings: func() tradearchive.Settings { return archiveSettings(a.settings.Current()) },
+		Logger:   a.util.Logger,
+	})
+	a.util.OnShutdown(a.tradeArchive.Close)
 
 	a.code = code.New(compiler, runner, code.Data{
 		Markets: pmc.reader, Events: pmc.reader, OrderBooks: a.quotes.Books(pmc.reader), Wallets: a.wallets, Positions: pmc.reader,

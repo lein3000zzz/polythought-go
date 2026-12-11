@@ -745,6 +745,56 @@
                 ],
                 "type": "object"
             },
+            "ArchivedTrades": {
+                "properties": {
+                    "complete": {
+                        "description": "Complete says every trade of the window is held. Until it is, the pages may miss\ntrades still being filled: ask again, or wait.",
+                        "type": "boolean"
+                    },
+                    "failed": {
+                        "description": "Failed says why the market's last fill stopped short, if it did: asking again tries\nagain.",
+                        "type": "string"
+                    },
+                    "filling": {
+                        "description": "Filling says the archive is reading the market from Polymarket, or waiting for its\nturn to.",
+                        "type": "boolean"
+                    },
+                    "heldFrom": {
+                        "description": "HeldFrom is where the trades held without a gap up to until start: how far back the\nfill has got. Absent while none are held.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "nextCursor": {
+                        "description": "NextCursor is where the next page starts; absent on the last.",
+                        "type": "string"
+                    },
+                    "since": {
+                        "description": "Since and Until are the window served: since no further back than the archive\ngoes, until no later than a minute ago, as Polymarket takes some seconds to list a\ntrade. Sent back as they are, they keep the window put while asking again or paging.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "trades": {
+                        "description": "Trades are the oldest first. Trades of the same second come in no particular order.",
+                        "items": {
+                            "$ref": "#/components/schemas/MarketTrade"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "until": {
+                        "format": "date-time",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "complete",
+                    "filling",
+                    "since",
+                    "trades",
+                    "until"
+                ],
+                "type": "object"
+            },
             "AskModelRequest": {
                 "properties": {
                     "items": {
@@ -6021,6 +6071,43 @@
                 ],
                 "type": "object"
             },
+            "TradeArchiveStatus": {
+                "properties": {
+                    "bytes": {
+                        "description": "Bytes is what the trades take as the cap counts them; Disk what the archive's\ntables take on disk, space freed but not yet reused included.",
+                        "type": "integer"
+                    },
+                    "cap": {
+                        "type": "integer"
+                    },
+                    "disk": {
+                        "type": "integer"
+                    },
+                    "markets": {
+                        "type": "integer"
+                    },
+                    "queued": {
+                        "type": "integer"
+                    },
+                    "running": {
+                        "description": "Running and Queued are the markets being read from Polymarket now, and those waiting\nfor their turn.",
+                        "type": "integer"
+                    },
+                    "trades": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "bytes",
+                    "cap",
+                    "disk",
+                    "markets",
+                    "queued",
+                    "running",
+                    "trades"
+                ],
+                "type": "object"
+            },
             "TraderResult": {
                 "properties": {
                     "closed": {
@@ -9788,6 +9875,55 @@
                     }
                 ],
                 "summary": "How a user's workflows are doing",
+                "tags": [
+                    "admin"
+                ]
+            }
+        },
+        "/admin/trade-archive": {
+            "get": {
+                "operationId": "getTradeArchiveStatus",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TradeArchiveStatus"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: not an admin"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
+                    }
+                ],
+                "summary": "What the trade archive holds",
                 "tags": [
                     "admin"
                 ]
@@ -13809,6 +13945,120 @@
                     }
                 ],
                 "summary": "Get a market",
+                "tags": [
+                    "market-data"
+                ]
+            }
+        },
+        "/market-data/markets/{market}/archived-trades": {
+            "get": {
+                "description": "A market's trades from since to until, the oldest first, a page at a time, from the trade archive. What the archive does not hold yet it reads from Polymarket in the background: the answer comes at once, or after wait seconds, with what it holds, complete saying whether that is all of them. Page through once complete is true.",
+                "operationId": "getArchivedTrades",
+                "parameters": [
+                    {
+                        "description": "Its condition ID, 0x…",
+                        "in": "path",
+                        "name": "market",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "From when, RFC 3339: no further back than the archive goes, 12 months unless an admin set otherwise",
+                        "in": "query",
+                        "name": "since",
+                        "required": true,
+                        "schema": {
+                            "format": "date-time",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "To when, RFC 3339: a minute ago unless said, and no later",
+                        "in": "query",
+                        "name": "until",
+                        "schema": {
+                            "format": "date-time",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "At most this many: 1000 unless said, 10000 at most",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Where a page before ended, its nextCursor",
+                        "in": "query",
+                        "name": "cursor",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Seconds to wait for trades not held yet, 30 at most: 0 unless said",
+                        "in": "query",
+                        "name": "wait",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ArchivedTrades"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "trade_archive_off: an admin has not turned the archive on"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
+                    }
+                ],
+                "summary": "A market's past trades",
                 "tags": [
                     "market-data"
                 ]

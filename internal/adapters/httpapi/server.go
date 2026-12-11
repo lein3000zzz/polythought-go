@@ -155,6 +155,8 @@ type Services struct {
 	Hooks HookService
 	// MarketData is Polymarket's data over REST; nil for none.
 	MarketData MarketDataService
+	// TradeArchive is markets' past trades, kept as they are read; nil for none.
+	TradeArchive TradeArchiveService
 	// Datasets are users' datasets; nil for none. DataAccess is who may use them, read on
 	// every use; nil for everyone.
 	Datasets   DatasetService
@@ -235,6 +237,7 @@ type Server struct {
 	telegramHook  TelegramWebhook
 	hooks         HookService
 	marketData    MarketDataService
+	tradeArchive  TradeArchiveService
 	datasets      DatasetService
 	mlModels      MLModelService
 	dataAccess    func() domain.DataAccess
@@ -330,6 +333,7 @@ func New(cfg Config, util *observability.Utility, services Services) (*Server, e
 		telegramHook:  services.TelegramWebhook,
 		hooks:         services.Hooks,
 		marketData:    services.MarketData,
+		tradeArchive:  services.TradeArchive,
 		datasets:      services.Datasets,
 		mlModels:      services.MLModels,
 		dataAccess:    services.DataAccess,
@@ -531,6 +535,9 @@ func (s *Server) routes() {
 	md.GET("/history/:token", s.getPriceHistory)
 	md.GET("/traders/:address/positions", s.getAddressPositions)
 
+	// The trade archive's, which an admin turns on: read scope, every user.
+	v1.GET("/market-data/markets/:market/archived-trades", s.requireAuth, s.hasTradeArchive, s.getArchivedTrades)
+
 	// Users' datasets: read takes read, the rest the data scope.
 	ds := v1.Group("/datasets", s.requireAuth, s.hasDatasets)
 	ds.GET("", s.listDatasets)
@@ -656,6 +663,7 @@ func (s *Server) routes() {
 	admin.PATCH("/plugins/:id/settings", s.hasPlugins, s.updatePluginSettings)
 	admin.GET("/geoblock", s.geoblockStatus)
 	admin.GET("/code-runners", s.codeRunners)
+	admin.GET("/trade-archive", s.hasTradeArchive, s.tradeArchiveStatus)
 	admin.POST("/geoblock/check", s.checkGeoblock)
 }
 
