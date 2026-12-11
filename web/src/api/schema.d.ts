@@ -2711,7 +2711,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Inbound webhook address */
+        /**
+         * Inbound webhook address
+         * @description The secret address a service calls to start the workflow, made the first time it is asked for. An API token reads it only where the user lets agents and tokens see personal settings; else 403.
+         */
         get: operations["getHook"];
         put?: never;
         post?: never;
@@ -14357,6 +14360,15 @@ export interface operations {
             };
             /** @description unauthenticated */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: a token whose user does not let it see personal settings */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

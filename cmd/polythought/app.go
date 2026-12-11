@@ -426,6 +426,7 @@ func (a *app) newMCP() (*mcpserver.Server, error) {
 		Limiter:       ratelimit.NewPerMinute(func() int { return a.settings.Current().Int(config.KeyMCPRate) }),
 		UserLimiter:   ratelimit.NewPerMinute(func() int { return a.settings.Current().Int(config.KeyMCPUserRate) }),
 		Workflows:     a.workflows,
+		Hooks:         a.hooks,
 		Edit:          a.workflows,
 		Code:          workflowCode{code: a.code, gate: a.codeGate},
 		CustomNodes:   a.customNodes,

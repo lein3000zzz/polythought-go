@@ -20,6 +20,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/triggers"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
 )
 
 const (
@@ -62,6 +63,9 @@ type Service struct {
 	mu        sync.Mutex
 	listeners map[key]*listener
 	blocked   map[string]time.Time // addresses refused until then
+
+	// making is held while an address is made, so two never race to be the trigger's.
+	making sync.Mutex
 }
 
 type key struct {
@@ -105,34 +109,66 @@ func (s *Service) enabled() bool {
 	return s.deps.Enabled != nil && s.deps.Enabled()
 }
 
-// Address is the owner's trigger's address, made the first time it is asked for.
-func (s *Service) Address(ctx context.Context, owner domain.UserID, workflow domain.WorkflowID, node domain.NodeID) (Address, error) {
-	if err := s.check(ctx, owner, workflow, node); err != nil {
+// Address is the trigger's address, made the first time it is asked for. It is the
+// user's to read, and a token's or an agent's where the user lets them see personal
+// settings: whoever has it can start the workflow.
+func (s *Service) Address(ctx context.Context, p auth.Principal, workflow domain.WorkflowID, node domain.NodeID) (Address, error) {
+	if err := p.NeedPersonal(); err != nil {
 		return Address{}, err
 	}
 
-	h, err := s.deps.Repo.Hook(ctx, workflow, node)
-	if err == nil {
-		secret, err := s.deps.Box.Open(ctx, h.Sealed, aad(workflow, node))
-		if err != nil {
-			return Address{}, fmt.Errorf("hooks: open the secret: %w", err)
-		}
-
-		return s.address(h, string(secret)), nil
+	if err := s.check(ctx, p.User.ID, workflow, node); err != nil {
+		return Address{}, err
 	}
 
+	a, err := s.saved(ctx, workflow, node)
 	if !errors.Is(err, domain.ErrNotFound) {
-		return Address{}, err
+		return a, err
+	}
+
+	// The first to ask makes it. The user at the editor and an agent may ask at once: the
+	// second finds the first's, rather than making another that leaves the first dead.
+	s.making.Lock()
+	defer s.making.Unlock()
+
+	a, err = s.saved(ctx, workflow, node)
+	if !errors.Is(err, domain.ErrNotFound) {
+		return a, err
 	}
 
 	return s.make(ctx, workflow, node)
 }
 
-// Renew gives the trigger a new address: the old one answers no more.
-func (s *Service) Renew(ctx context.Context, owner domain.UserID, workflow domain.WorkflowID, node domain.NodeID) (Address, error) {
+// saved is the trigger's address as kept, or domain.ErrNotFound before it has one.
+func (s *Service) saved(ctx context.Context, workflow domain.WorkflowID, node domain.NodeID) (Address, error) {
+	h, err := s.deps.Repo.Hook(ctx, workflow, node)
+	if err != nil {
+		return Address{}, err
+	}
+
+	secret, err := s.deps.Box.Open(ctx, h.Sealed, aad(workflow, node))
+	if err != nil {
+		return Address{}, fmt.Errorf("hooks: open the secret: %w", err)
+	}
+
+	return s.address(h, string(secret)), nil
+}
+
+// Renew gives the trigger a new address: the old one answers no more. It is the user's
+// alone, never a token's or an agent's, whatever the user lets them see.
+func (s *Service) Renew(ctx context.Context, p auth.Principal, workflow domain.WorkflowID, node domain.NodeID) (Address, error) {
+	if !p.Itself() {
+		return Address{}, fmt.Errorf("%w: only the user renews an address, at a browser", domain.ErrForbidden)
+	}
+
+	owner := p.User.ID
+
 	if err := s.check(ctx, owner, workflow, node); err != nil {
 		return Address{}, err
 	}
+
+	s.making.Lock()
+	defer s.making.Unlock()
 
 	a, err := s.make(ctx, workflow, node)
 	if err == nil {

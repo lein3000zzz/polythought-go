@@ -19530,6 +19530,7 @@
         },
         "/workflows/{id}/hooks/{node}": {
             "get": {
+                "description": "The secret address a service calls to start the workflow, made the first time it is asked for. An API token reads it only where the user lets agents and tokens see personal settings; else 403.",
                 "operationId": "getHook",
                 "parameters": [
                     {
@@ -19572,6 +19573,16 @@
                         },
                         "description": "unauthenticated"
                     },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: a token whose user does not let it see personal settings"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -19586,6 +19597,9 @@
                 "security": [
                     {
                         "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
                     }
                 ],
                 "summary": "Inbound webhook address",

@@ -263,6 +263,17 @@ func (p Principal) Itself() bool { return p.TokenID == "" && p.GrantID == "" }
 // D402): the user themself always, a token or an agent when the user lets them.
 func (p Principal) SeesPersonal() bool { return p.Itself() || p.User.Agents.SeePersonal }
 
+// NeedPersonal is nil when the principal may see personal settings, and says where the
+// user lets them otherwise.
+func (p Principal) NeedPersonal() error {
+	if p.SeesPersonal() {
+		return nil
+	}
+
+	return fmt.Errorf("%w: the user has not let agents and tokens see personal settings: "+
+		"they turn that on at a browser, in Settings, Connected agents", domain.ErrForbidden)
+}
+
 // MayDelete says the principal may delete workflows, custom nodes and credentials (D403,
 // D404), as SeesPersonal has it.
 func (p Principal) MayDelete() bool { return p.Itself() || p.User.Agents.Delete }
