@@ -370,6 +370,33 @@ quotes:
   # Environment: POLYTHOUGHT_QUOTES_MAX_TOKENS.
   # max_tokens: 2000
 
+archive:
+
+  # Keep markets' past trades, for backtests and for reading them over the API and the
+  # Python SDK. Polymarket lists a market's trades only newest first, 1000 a request, so
+  # going back a year in a busy market reads a few hundred pages, some minutes' worth.
+  # The archive reads them once, in the background, a market at a time, and keeps them;
+  # a later ask reads only the newer ones, or those further back. Applies at once.
+  # Environment: POLYTHOUGHT_ARCHIVE_TRADES.
+  # trades: false
+
+  # How far back the archive reads and keeps trades. Older ones are deleted, hourly.
+  # Polymarket keeps a market's trades for three years.
+  # Environment: POLYTHOUGHT_ARCHIVE_MONTHS.
+  # months: 12
+
+  # The most the archive's trades may take, at about 260 bytes a trade: a busy market's
+  # year is some 200,000 trades, about 50 MiB. Past it, the markets read longest ago are
+  # deleted, whole, and a fill that finds nothing more to delete stops.
+  # Environment: POLYTHOUGHT_ARCHIVE_MAX_MIB.
+  # max_mib: 2048
+
+  # How many markets the archive reads from Polymarket at once. Each takes about a page
+  # a second, from the same budget of requests the server's other reads take, a turn
+  # among theirs. Applies at once.
+  # Environment: POLYTHOUGHT_ARCHIVE_FILLS.
+  # fills: 2
+
 agents:
 
   # The most a user's AI agent nodes may spend in a calendar month, UTC, in dollars to
