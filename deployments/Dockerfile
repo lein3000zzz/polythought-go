@@ -16,7 +16,7 @@ ARG VERSION=dev
 RUN --mount=type=cache,target=/root/.cache/pip \
     python set_version.py "$VERSION" && pip wheel --no-deps -w dist .
 
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 
 ARG TARGETOS TARGETARCH
 

@@ -3,3 +3,8 @@
 # postcss-selector-parser before 7.1.6 can take quadratic time on flat selectors (R24).
 overrides:
   postcss-selector-parser: ^7.1.6
+  # css-what before 8.1.0, under Astro's svgo, can overflow the call stack on deeply
+  # nested selectors. No svgo release takes css-what 8 yet; the API svgo and css-select
+  # use is unchanged in 8.
+  svgo@4>css-what: ^8.1.0
+  css-select@6>css-what: ^8.1.0

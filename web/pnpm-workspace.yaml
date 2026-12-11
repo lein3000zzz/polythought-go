@@ -1,5 +1,8 @@
 # pnpm settings for the web app.
 
-# DOMPurify, inside Monaco, before 3.4.16 has two DOM XSS advisories (R23).
 overrides:
-  dompurify: ^3.4.16
+  # Monaco pins a DOMPurify older than 3.5.0, which has SAFE_FOR_TEMPLATES bypass
+  # advisories, and no Monaco release takes 3.5.0 yet. Monaco's editor code imports
+  # its own bundled copy and never sets SAFE_FOR_TEMPLATES, so this moves the package
+  # the audit checks.
+  monaco-editor@0.57>dompurify: ^3.5.0

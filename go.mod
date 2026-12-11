@@ -2,10 +2,11 @@ module github.com/lein3000zzz/polythought-go
 
 go 1.27.0
 
-// 1.27.2 fixes net/http, HTTP/2, crypto/tls and net/textproto vulnerabilities (R22);
+// 1.27.2 fixes net/http, HTTP/2, crypto/tls and net/textproto vulnerabilities;
 // 1.27.3, crypto/x509's trust in compromised intermediates (GO-2026-6809); 1.27.4, net/http
-// (GO-2026-6859).
-toolchain go1.27.4
+// (GO-2026-6859); 1.27.5, encoding/json, mime/multipart and net/http (GO-2026-7037,
+// GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052).
+toolchain go1.27.5
 
 require (
 	github.com/anthropics/anthropic-sdk-go v1.84.0
@@ -42,11 +43,11 @@ require (
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
-	golang.org/x/crypto v0.58.0
-	golang.org/x/net v0.61.0
-	golang.org/x/sync v0.24.0
-	golang.org/x/sys v0.49.0
-	golang.org/x/text v0.43.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
+	golang.org/x/sync v0.25.0
+	golang.org/x/sys v0.50.0
+	golang.org/x/text v0.44.0
 	golang.org/x/time v0.16.0
 	google.golang.org/genai v1.75.0
 	google.golang.org/grpc v1.84.0
