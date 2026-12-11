@@ -346,12 +346,16 @@ func (s *Server) checkWorkflow(ctx context.Context, p auth.Principal, in idIn) (
 		return checkOut{}, err
 	}
 
-	out := checkOut{OK: len(problems) == 0, Problems: make([]problemOut, len(problems))}
+	return checkOut{OK: len(problems) == 0, Problems: problemsOf(problems)}, nil
+}
+
+func problemsOf(problems []domain.Problem) []problemOut {
+	out := make([]problemOut, len(problems))
 	for i, pr := range problems {
-		out.Problems[i] = problemOut{Node: string(pr.NodeID), Setting: pr.Param, Message: pr.Message}
+		out[i] = problemOut{Node: string(pr.NodeID), Setting: pr.Param, Message: pr.Message}
 	}
 
-	return out, nil
+	return out
 }
 
 func (s *Server) listExecutions(ctx context.Context, p auth.Principal, in executionsIn) (executionList, error) {

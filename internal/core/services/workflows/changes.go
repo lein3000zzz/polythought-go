@@ -14,6 +14,48 @@ import (
 // maxValue is the most of one setting's value a change's description shows.
 const maxValue = 160
 
+// Changes is what a new graph changes of a workflow's, by ID: the nodes added, removed and
+// changed, where they sit on the canvas aside, and the connections added and removed.
+type Changes struct {
+	NodesAdded         []domain.NodeID
+	NodesRemoved       []domain.NodeID
+	NodesChanged       []domain.NodeID
+	ConnectionsAdded   []domain.Connection
+	ConnectionsRemoved []domain.Connection
+}
+
+// diff is what after changes of before's graph, by ID.
+func (s *Service) diff(before, after domain.Workflow) Changes {
+	var c Changes
+
+	had := nodesByID(before.Nodes)
+	kept := map[domain.NodeID]bool{}
+
+	for _, n := range after.Nodes {
+		old, ok := had[n.ID]
+		if !ok {
+			c.NodesAdded = append(c.NodesAdded, n.ID)
+			continue
+		}
+
+		kept[n.ID] = true
+
+		if len(s.nodeChanges(old, n)) > 0 {
+			c.NodesChanged = append(c.NodesChanged, n.ID)
+		}
+	}
+
+	for _, n := range before.Nodes {
+		if !kept[n.ID] {
+			c.NodesRemoved = append(c.NodesRemoved, n.ID)
+		}
+	}
+
+	c.ConnectionsAdded, c.ConnectionsRemoved = connectionChanges(before.Connections, after.Connections)
+
+	return c
+}
+
 // changes says what a new graph changes of a workflow, a line each, for its user to read
 // before they confirm it (A3): its name, the nodes added, removed and changed, setting by
 // setting, and the connections. Personal settings say only that they changed.
@@ -24,11 +66,7 @@ func (s *Service) changes(before, after domain.Workflow) string {
 		lines = append(lines, fmt.Sprintf("Name: %q → %q", before.Name, after.Name))
 	}
 
-	had := make(map[domain.NodeID]domain.NodeSpec, len(before.Nodes))
-	for _, n := range before.Nodes {
-		had[n.ID] = n
-	}
-
+	had := nodesByID(before.Nodes)
 	kept := map[domain.NodeID]bool{}
 
 	for _, n := range after.Nodes {
@@ -40,33 +78,7 @@ func (s *Service) changes(before, after domain.Workflow) string {
 
 		kept[n.ID] = true
 
-		var what []string
-
-		if old.Type != n.Type {
-			what = append(what, fmt.Sprintf("type %s → %s", old.Type, n.Type))
-		}
-
-		if old.Name != n.Name {
-			what = append(what, fmt.Sprintf("name %q → %q", old.Name, n.Name))
-		}
-
-		if old.Notes != n.Notes {
-			what = append(what, "notes changed")
-		}
-
-		if old.ContinueOnFail != n.ContinueOnFail {
-			what = append(what, fmt.Sprintf("continue on failure %t → %t", old.ContinueOnFail, n.ContinueOnFail))
-		}
-
-		if retryOf(old) != retryOf(n) {
-			what = append(what, fmt.Sprintf("retry %s → %s", retryOf(old), retryOf(n)))
-		}
-
-		if changed := s.settingsOf(n, &old); changed != "" {
-			what = append(what, strings.TrimPrefix(changed, ": "))
-		}
-
-		if len(what) > 0 {
+		if what := s.nodeChanges(old, n); len(what) > 0 {
 			lines = append(lines, fmt.Sprintf("~ node %s (%s): %s", n.ID, n.Type, strings.Join(what, "; ")))
 		}
 	}
@@ -77,28 +89,14 @@ func (s *Service) changes(before, after domain.Workflow) string {
 		}
 	}
 
-	conn := func(c domain.Connection) string {
-		return fmt.Sprintf("%s.%s → %s.%s", c.From, c.FromPort, c.To, c.ToPort)
+	added, removed := connectionChanges(before.Connections, after.Connections)
+
+	for _, c := range added {
+		lines = append(lines, "+ connection "+connectionOf(c))
 	}
 
-	wasConnected := map[string]bool{}
-	for _, c := range before.Connections {
-		wasConnected[conn(c)] = true
-	}
-
-	isConnected := map[string]bool{}
-	for _, c := range after.Connections {
-		isConnected[conn(c)] = true
-
-		if !wasConnected[conn(c)] {
-			lines = append(lines, "+ connection "+conn(c))
-		}
-	}
-
-	for _, c := range before.Connections {
-		if !isConnected[conn(c)] {
-			lines = append(lines, "- connection "+conn(c))
-		}
+	for _, c := range removed {
+		lines = append(lines, "- connection "+connectionOf(c))
 	}
 
 	if len(lines) == 0 {
@@ -106,6 +104,78 @@ func (s *Service) changes(before, after domain.Workflow) string {
 	}
 
 	return strings.Join(lines, "\n")
+}
+
+func nodesByID(nodes []domain.NodeSpec) map[domain.NodeID]domain.NodeSpec {
+	byID := make(map[domain.NodeID]domain.NodeSpec, len(nodes))
+	for _, n := range nodes {
+		byID[n.ID] = n
+	}
+
+	return byID
+}
+
+// nodeChanges is what changed of a node kept, a part each: none when nothing did but
+// where it sits on the canvas.
+func (s *Service) nodeChanges(old, n domain.NodeSpec) []string {
+	var what []string
+
+	if old.Type != n.Type {
+		what = append(what, fmt.Sprintf("type %s → %s", old.Type, n.Type))
+	}
+
+	if old.Name != n.Name {
+		what = append(what, fmt.Sprintf("name %q → %q", old.Name, n.Name))
+	}
+
+	if old.Notes != n.Notes {
+		what = append(what, "notes changed")
+	}
+
+	if old.ContinueOnFail != n.ContinueOnFail {
+		what = append(what, fmt.Sprintf("continue on failure %t → %t", old.ContinueOnFail, n.ContinueOnFail))
+	}
+
+	if retryOf(old) != retryOf(n) {
+		what = append(what, fmt.Sprintf("retry %s → %s", retryOf(old), retryOf(n)))
+	}
+
+	if changed := s.settingsOf(n, &old); changed != "" {
+		what = append(what, strings.TrimPrefix(changed, ": "))
+	}
+
+	return what
+}
+
+// connectionChanges are the connections after has and before had not, and those before
+// had and after has not, each in its graph's order.
+func connectionChanges(before, after []domain.Connection) (added, removed []domain.Connection) {
+	was := map[string]bool{}
+	for _, c := range before {
+		was[connectionOf(c)] = true
+	}
+
+	is := map[string]bool{}
+
+	for _, c := range after {
+		is[connectionOf(c)] = true
+
+		if !was[connectionOf(c)] {
+			added = append(added, c)
+		}
+	}
+
+	for _, c := range before {
+		if !is[connectionOf(c)] {
+			removed = append(removed, c)
+		}
+	}
+
+	return added, removed
+}
+
+func connectionOf(c domain.Connection) string {
+	return fmt.Sprintf("%s.%s → %s.%s", c.From, c.FromPort, c.To, c.ToPort)
 }
 
 // settingsOf is a node's settings, as ": key value, …" for one added, or those that

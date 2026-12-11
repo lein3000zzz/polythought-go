@@ -9,6 +9,7 @@ import (
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
+	workflowsvc "github.com/lein3000zzz/polythought-go/internal/core/services/workflows"
 )
 
 var held = domain.Confirmation{
@@ -21,7 +22,7 @@ type liveEditing struct {
 	*editing
 }
 
-func (liveEditing) Run(_ context.Context, p auth.Principal, _ domain.WorkflowID, _ domain.NodeID) (domain.Execution, error) {
+func (liveEditing) Run(_ context.Context, p auth.Principal, _ domain.WorkflowID, _ domain.NodeID, _ workflowsvc.Call) (domain.Execution, error) {
 	if p.Confirmed {
 		return byHand, nil // as the user confirmed it
 	}

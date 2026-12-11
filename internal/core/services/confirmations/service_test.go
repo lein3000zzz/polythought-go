@@ -234,6 +234,20 @@ func TestHold(t *testing.T) {
 	held(t, svc.Hold(ctx, lets, domain.Ask{Kind: domain.ConfirmGoLive, WorkflowID: "wf-1", What: "x", Payload: nil}))
 }
 
+// Waits says what Hold would keep for the user, keeping nothing: a dry run asks it.
+func TestWaits(t *testing.T) {
+	clock := at
+	svc, _ := newService(t, &clock)
+
+	assert.True(t, svc.Waits(agent, domain.ConfirmChange))
+	assert.False(t, svc.Waits(atDesk, domain.ConfirmChange), "the user's own")
+
+	lets := agent
+	lets.User.Unconfirmed.Change = true
+	assert.False(t, svc.Waits(lets, domain.ConfirmChange), "one the user lets go ahead")
+	assert.True(t, svc.Waits(lets, domain.ConfirmRun))
+}
+
 // A confirmed call goes ahead with what the user confirmed, and nothing else it reaches
 // (A23): its action made otherwise the second time, or another that would wait.
 func TestHoldConfirmed(t *testing.T) {
