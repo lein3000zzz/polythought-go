@@ -5219,8 +5219,21 @@
             },
             "RunRequest": {
                 "properties": {
+                    "body": {
+                        "description": "Body is the body of the call an inbound webhook trigger runs as if it had: any JSON,\nread as a real call's would be. For inbound webhook triggers only."
+                    },
+                    "query": {
+                        "additionalProperties": {
+                            "items": {
+                                "type": "string"
+                            },
+                            "type": "array"
+                        },
+                        "description": "Query is that call's query, each name's values. For inbound webhook triggers only.",
+                        "type": "object"
+                    },
                     "trigger": {
-                        "description": "Trigger is the trigger node to start from; left out means the manual trigger.",
+                        "description": "Trigger is the trigger node to start from; left out means the only manual trigger,\nor else the only schedule, or else the only inbound webhook, and with a body or a\nquery, the only inbound webhook.",
                         "type": "string"
                     }
                 },
@@ -20189,11 +20202,11 @@
                             "schema": {
                                 "$ref": "#/components/schemas/RunRequest",
                                 "summary": "body",
-                                "description": "Trigger to start from"
+                                "description": "Trigger to start from, and the call an inbound webhook runs as if it had"
                             }
                         }
                     },
-                    "description": "Trigger to start from"
+                    "description": "Trigger to start from, and the call an inbound webhook runs as if it had"
                 },
                 "responses": {
                     "200": {

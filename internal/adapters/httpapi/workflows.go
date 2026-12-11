@@ -175,9 +175,32 @@ type updateWorkflowRequest struct {
 } // @name UpdateWorkflowRequest
 
 type runRequest struct {
-	// Trigger is the trigger node to start from; left out means the manual trigger.
+	// Trigger is the trigger node to start from; left out means the only manual trigger,
+	// or else the only schedule, or else the only inbound webhook, and with a body or a
+	// query, the only inbound webhook.
 	Trigger string `json:"trigger" validate:"optional"`
+	// Body is the body of the call an inbound webhook trigger runs as if it had: any JSON,
+	// read as a real call's would be. For inbound webhook triggers only.
+	Body any `json:"body,omitempty" validate:"optional"`
+	// Query is that call's query, each name's values. For inbound webhook triggers only.
+	Query map[string][]string `json:"query,omitempty" validate:"optional"`
 } // @name RunRequest
+
+// call is the call the run imitates: none, unless a body or a query was given.
+func (r runRequest) call() (workflows.Call, error) {
+	call := workflows.Call{Query: r.Query}
+
+	if r.Body != nil {
+		body, err := json.Marshal(r.Body)
+		if err != nil {
+			return workflows.Call{}, fmt.Errorf("%w: the body is not JSON", domain.ErrInvalidInput)
+		}
+
+		call.Body = body
+	}
+
+	return call, nil
+}
 
 type nodeRunDTO struct {
 	NodeID     string         `json:"nodeId"`
@@ -745,14 +768,15 @@ func (s *Server) setActive(
 }
 
 // runWorkflow runs the saved workflow once and waits for it to finish: from its manual
-// trigger, or its schedule as if it fired. The execution keeps samples of each node's
+// trigger, or its schedule as if it fired, or its inbound webhook as if called with the
+// body and query given, or with nothing. The execution keeps samples of each node's
 // output. The body is optional.
 //
 //	@Summary	Run a workflow now
 //	@ID			runWorkflow
 //	@Tags		executions
 //	@Param		id		path		string		true	"Workflow ID"
-//	@Param		body	body		runRequest	false	"Trigger to start from"
+//	@Param		body	body		runRequest	false	"Trigger to start from, and the call an inbound webhook runs as if it had"
 //	@Success	200		{object}	executionDTO
 //	@Failure	400		{object}	errorBody	"invalid_input or invalid_workflow"
 //	@Failure	401		{object}	errorBody	"unauthenticated"
@@ -771,9 +795,15 @@ func (s *Server) runWorkflow(ctx context.Context, c *app.RequestContext) {
 		}
 	}
 
+	call, err := req.call()
+	if err != nil {
+		s.fail(ctx, c, err)
+		return
+	}
+
 	p, _ := principal(c)
 
-	exec, err := s.workflows.Run(ctx, p, domain.WorkflowID(c.Param("id")), domain.NodeID(req.Trigger))
+	exec, err := s.workflows.Run(ctx, p, domain.WorkflowID(c.Param("id")), domain.NodeID(req.Trigger), call)
 	if err != nil {
 		s.fail(ctx, c, err)
 		return

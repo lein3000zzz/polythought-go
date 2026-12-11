@@ -69,6 +69,15 @@ compromised could give it for you; leave the switch off if that worries you. API
 the link only. Confirmed, Polythought carries it out as the agent asked. Your own actions
 never wait, and neither does turning the kill switch on.
 
+## Trying a change first
+
+An agent can check a change before it makes it: `update_workflow` with `dryRun` runs every
+check saving would and saves nothing, saying the problems, the nodes and connections it would
+add, remove and change, and whether you would have to confirm it. It can try a workflow
+started by an [inbound webhook](/docs/guides/inbound-webhooks/) too: `run_workflow` with a
+`body` and a `query` runs it as if its address were called with them, the address staying
+yours.
+
 ## Who switched it
 
 Each workflow keeps who switched it and when: on and off, paper or live and from which

@@ -182,7 +182,53 @@ func TestAirport(t *testing.T) {
 		assert.Equal(t, 5.0, today["lowC"])
 		assert.Equal(t, 45.0, today["high"])
 		assert.Equal(t, 41.0, today["low"])
+		assert.Equal(t, 45, today["highWhole"], "7.2 °C is 44.96 °F")
+		assert.Equal(t, 41, today["lowWhole"])
 		assert.Equal(t, 2, today["reports"])
+	})
+
+	t.Run("the whole degrees the markets resolve on, from the tenths, a half going up", func(t *testing.T) {
+		// Denver's high on 8 December 2026, that resolved in 38-39 °F: the body's whole 03
+		// would have been 37.4 °F, 37. Its low here is a half: -2.5 °C is 27.5 °F.
+		denver := []ports.Observation{
+			{Station: "KDEN", ObservedAt: at("2026-11-24T12:53:00Z"), Routine: true, TempC: n(3.3), Raw: "METAR KDEN 241253Z 19011KT 10SM FEW090 03/M11 A3014 RMK AO2 SLP222 T00331111"},
+			{Station: "KDEN", ObservedAt: at("2026-11-24T08:53:00Z"), Routine: true, TempC: n(-2.5), Raw: "METAR KDEN 240853Z"},
+		}
+
+		node := weather.NewAirport(&fake{obs: denver}, func() time.Time { return now })
+		out := run(t, node, map[string]any{"city": "Denver"}, 1)
+		require.NoError(t, shape.Check(node.Type(), out))
+
+		today := out[engine.DefaultPort][0].JSON["airport"].(map[string]any)["today"].(map[string]any)
+		assert.Equal(t, 37.9, today["high"], "to the tenth, as before")
+		assert.Equal(t, 38, today["highWhole"])
+		assert.Equal(t, 27.5, today["low"])
+		assert.Equal(t, 28, today["lowWhole"], "a half up")
+
+		out = run(t, weather.NewAirport(&fake{obs: denver}, func() time.Time { return now }), map[string]any{"city": "Denver", "unit": "C"}, 1)
+		today = out[engine.DefaultPort][0].JSON["airport"].(map[string]any)["today"].(map[string]any)
+		assert.Equal(t, 3, today["highWhole"], "in the unit asked for")
+		assert.Equal(t, -2, today["lowWhole"], "-2.5 °C a half up, not away from zero")
+	})
+
+	t.Run("a city whose markets drop the tenths, its whole degree at or below", func(t *testing.T) {
+		hk := []ports.Observation{
+			{Station: "VHHH", ObservedAt: at("2026-11-24T06:00:00Z"), Routine: true, TempC: n(21.6), Raw: "METAR VHHH 240600Z"},
+		}
+
+		out := run(t, weather.NewAirport(&fake{obs: hk}, func() time.Time { return now }), map[string]any{"city": "Hong Kong"}, 1)
+		today := out[engine.DefaultPort][0].JSON["airport"].(map[string]any)["today"].(map[string]any)
+		assert.Equal(t, 21.6, today["highC"])
+		assert.Equal(t, 21, today["highWhole"], "not the nearest, 22")
+	})
+
+	t.Run("a station by hand, the nearest whole degree", func(t *testing.T) {
+		hk := []ports.Observation{
+			{Station: "VHHH", ObservedAt: at("2026-11-24T06:00:00Z"), Routine: true, TempC: n(21.6), Raw: "METAR VHHH 240600Z"},
+		}
+
+		out := run(t, weather.NewAirport(&fake{obs: hk}, func() time.Time { return now }), map[string]any{"station": "VHHH"}, 1)
+		assert.Equal(t, 22, out[engine.DefaultPort][0].JSON["airport"].(map[string]any)["today"].(map[string]any)["highWhole"])
 	})
 
 	t.Run("a station by hand, its day in the zone given, °C", func(t *testing.T) {
@@ -194,6 +240,7 @@ func TestAirport(t *testing.T) {
 		assert.Equal(t, "C", got["unit"])
 		assert.Nil(t, got["city"])
 		assert.Equal(t, 12.0, got["today"].(map[string]any)["highC"], "UTC's day has the 03:51 report")
+		assert.Equal(t, 12, got["today"].(map[string]any)["highWhole"])
 	})
 
 	t.Run("what it refuses", func(t *testing.T) {

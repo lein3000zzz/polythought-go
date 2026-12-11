@@ -122,6 +122,13 @@ func (s *Server) seen(ctx context.Context, req mcp.Request) {
 		return
 	}
 
+	// One never initialized is no client's: the SDK makes one for a request sent without a
+	// session, such as the server/discover a client may send first, and closes it with the
+	// answer. Kept, it would show as connected; counted, it would close the holder's oldest.
+	if ss.InitializeParams() == nil {
+		return
+	}
+
 	extra := req.GetExtra()
 	if extra == nil || extra.TokenInfo == nil {
 		return

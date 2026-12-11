@@ -13,6 +13,7 @@ import (
 
 	"github.com/lein3000zzz/polythought-go/internal/adapters/httpapi"
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/workflows"
 	httpapimocks "github.com/lein3000zzz/polythought-go/internal/mocks/httpapi"
 )
 
@@ -118,7 +119,7 @@ func TestAwaitingConfirmation(t *testing.T) {
 		httpapi.Services{Auth: authSvc, Workflows: svc, NodeTypes: httpapimocks.NewMockNodeTypes(t)})
 	require.NoError(t, err)
 
-	svc.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID("")).
+	svc.EXPECT().Run(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID(""), workflows.Call{}).
 		Return(domain.Execution{}, &domain.AwaitingError{Confirmation: waiting})
 
 	w := request{method: http.MethodPost, path: "/api/v1/workflows/wf-1/run", headers: bearer}.do(t, srv)

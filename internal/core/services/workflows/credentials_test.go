@@ -89,7 +89,7 @@ func TestCredentialsNeedTheSwitch(t *testing.T) {
 		_, err := svc.Activate(ctx, agentOff, "wf-1")
 		require.ErrorIs(t, err, domain.ErrForbidden)
 
-		_, err = svc.Run(ctx, agentOff, "wf-1", "")
+		_, err = svc.Run(ctx, agentOff, "wf-1", "", workflows.Call{})
 		require.ErrorIs(t, err, domain.ErrForbidden)
 	})
 

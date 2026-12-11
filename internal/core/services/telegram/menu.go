@@ -32,7 +32,7 @@ type Workflows interface {
 	Get(ctx context.Context, p auth.Principal, id domain.WorkflowID) (domain.Workflow, error)
 	Activate(ctx context.Context, p auth.Principal, id domain.WorkflowID) (domain.Workflow, error)
 	Deactivate(ctx context.Context, p auth.Principal, id domain.WorkflowID) (domain.Workflow, error)
-	Run(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID) (domain.Execution, error)
+	Run(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID, call workflows.Call) (domain.Execution, error)
 	Executions(ctx context.Context, p auth.Principal, id domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error)
 	Update(ctx context.Context, p auth.Principal, id domain.WorkflowID, version int, def workflows.Definition) (domain.Workflow, error)
 }
@@ -333,7 +333,7 @@ func (s *Service) runLine(e domain.Execution) string {
 }
 
 func (s *Service) run(ctx context.Context, user domain.User, id domain.WorkflowID) string {
-	e, err := s.menu.Workflows.Run(ctx, principal(user), id, "")
+	e, err := s.menu.Workflows.Run(ctx, principal(user), id, "", workflows.Call{})
 	if err != nil {
 		return "Could not run it: " + html.EscapeString(truncate(err.Error(), maxNoteText))
 	}

@@ -94,7 +94,7 @@ func (f *fakeWorkflows) Deactivate(_ context.Context, p auth.Principal, id domai
 	return f.setActive(p, id, false)
 }
 
-func (f *fakeWorkflows) Run(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID) (domain.Execution, error) {
+func (f *fakeWorkflows) Run(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID, workflows.Call) (domain.Execution, error) {
 	return f.ran, f.runErr
 }
 

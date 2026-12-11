@@ -2,6 +2,7 @@ package workflows_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -375,18 +376,35 @@ func TestRun(t *testing.T) {
 	hooked := stored
 	hooked.Nodes = []domain.NodeSpec{{ID: "hook", Type: "trigger.webhook"}}
 
+	manualAndHook := stored
+	manualAndHook.Nodes = []domain.NodeSpec{{ID: "manual", Type: "trigger.manual"}, {ID: "hook", Type: "trigger.webhook"}}
+
 	manualItem := engine.Ports{engine.DefaultPort: {{JSON: map[string]any{}}}}
 	tick := engine.Ports{engine.DefaultPort: {{JSON: map[string]any{"firedAt": now, "due": now, "missed": false}}}}
 	call := engine.Ports{engine.DefaultPort: {{JSON: map[string]any{"body": nil, "query": map[string]any{}, "receivedAt": now}}}}
+
+	// What a POST to the hook's address with this body and ?city=nyc&tag=a&tag=b gives.
+	withBody := workflows.Call{
+		Body:  json.RawMessage(`{"side": "yes", "price": 0.420, "size": 10}`),
+		Query: map[string][]string{"city": {"nyc"}, "tag": {"a", "b"}},
+	}
+	called := engine.Ports{engine.DefaultPort: {{JSON: map[string]any{
+		"body":       map[string]any{"side": "yes", "price": json.Number("0.420"), "size": json.Number("10")},
+		"query":      map[string]any{"city": "nyc", "tag": []any{"a", "b"}},
+		"receivedAt": now,
+	}}}}
+	queried := engine.Ports{engine.DefaultPort: {{JSON: map[string]any{"body": nil, "query": map[string]any{"city": "nyc"}, "receivedAt": now}}}}
 
 	tests := []struct {
 		name        string
 		workflow    domain.Workflow
 		trigger     domain.NodeID
+		call        workflows.Call
 		invalid     error // what validating it says
 		wantTrigger domain.NodeID
 		wantOutput  engine.Ports
 		wantErr     error
+		wantSays    string
 	}{
 		{name: "the only manual trigger", workflow: stored, wantTrigger: "manual", wantOutput: manualItem},
 		{name: "a named trigger", workflow: twoManual, trigger: "m2", wantTrigger: "m2", wantOutput: manualItem},
@@ -395,6 +413,38 @@ func TestRun(t *testing.T) {
 		{name: "a manual trigger comes before a schedule", workflow: both, wantTrigger: "manual", wantOutput: manualItem},
 		{name: "a named schedule", workflow: both, trigger: "every", wantTrigger: "every", wantOutput: tick},
 		{name: "an inbound webhook, as if called with nothing (D439)", workflow: hooked, wantTrigger: "hook", wantOutput: call},
+		{
+			name: "an inbound webhook, with the item a call with that body and query gives", workflow: hooked, call: withBody,
+			wantTrigger: "hook", wantOutput: called,
+		},
+		{
+			name: "a query alone", workflow: hooked, call: workflows.Call{Query: map[string][]string{"city": {"nyc"}}},
+			wantTrigger: "hook", wantOutput: queried,
+		},
+		{
+			name: "a body starts from the inbound webhook, not the manual trigger", workflow: manualAndHook, call: withBody,
+			wantTrigger: "hook", wantOutput: called,
+		},
+		{
+			name: "a body of null is none", workflow: stored, call: workflows.Call{Body: json.RawMessage("null")},
+			wantTrigger: "manual", wantOutput: manualItem,
+		},
+		{
+			name: "a body for a named manual trigger is refused", workflow: manualAndHook, trigger: "manual", call: withBody,
+			wantErr: domain.ErrInvalidInput, wantSays: `"manual" is not an inbound webhook trigger, and only those take a body and a query`,
+		},
+		{
+			name: "a body for a workflow with no inbound webhook is refused", workflow: stored, call: withBody,
+			wantErr: domain.ErrInvalidInput, wantSays: "the workflow has no inbound webhook trigger, and only those take a body and a query",
+		},
+		{
+			name: "a query for a schedule is refused", workflow: scheduled, trigger: "every", call: workflows.Call{Query: map[string][]string{"a": {"1"}}},
+			wantErr: domain.ErrInvalidInput, wantSays: `"every" is not an inbound webhook trigger`,
+		},
+		{
+			name: "a body that is not JSON", workflow: hooked, call: workflows.Call{Body: json.RawMessage(`{"side":`)},
+			wantErr: domain.ErrInvalidInput, wantSays: "the body is not JSON",
+		},
 		{name: "market activity cannot be imitated", workflow: live, wantErr: domain.ErrInvalidInput},
 		{name: "nor named", workflow: live, trigger: "trades", wantErr: domain.ErrInvalidInput},
 		{
@@ -419,10 +469,12 @@ func TestRun(t *testing.T) {
 					Return(engine.Result{Execution: domain.Execution{ID: "ex-1", Status: domain.ExecutionSucceeded}}, nil)
 			}
 
-			exec, err := svc.Run(context.Background(), alice, "wf-1", tt.trigger)
+			exec, err := svc.Run(context.Background(), alice, "wf-1", tt.trigger, tt.call)
 
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
+				assert.Contains(t, err.Error(), tt.wantSays)
+
 				return
 			}
 

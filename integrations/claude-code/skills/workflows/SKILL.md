@@ -73,10 +73,17 @@ answer's `hidden` lists those kept. A name or notes shown as
 workflow came from, the text under `untrusted`: leave it so and it keeps that text. Nodes
 keep their places on the canvas; new ones go beside the node feeding them.
 
+With `dryRun` true, `update_workflow` saves nothing: it runs every check saving would and
+says, under `dryRun`, whether it would save, its problems, the nodes and connections it would
+add, remove and change, and whether the user would have to confirm it. Try a change to a
+workflow that is on that way first, above all one that trades live.
+
 ## Running
 
 - `run_workflow` runs it once, now, and waits for it to end, saying how each node did. Pass
-  `trigger` when it has several manual triggers or schedules.
+  `trigger` when it has several manual triggers, schedules or inbound webhooks. For an
+  inbound webhook, `body`, any JSON, and `query`, each name's values in a list, run it as if
+  its address were called with them; you never get the address.
 - `switch_workflow` with `on` true switches its triggers on, so it runs by itself; off stops
   it, and `cancelOrders` cancels its live orders on the book too. Give a `reason`, a
   sentence: the workflow's history keeps it for the user.
