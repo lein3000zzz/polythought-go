@@ -1120,7 +1120,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 
 	a.code = code.New(compiler, runner, code.Data{
 		Markets: pmc.reader, Events: pmc.reader, OrderBooks: a.quotes.Books(pmc.reader), Wallets: a.wallets, Positions: pmc.reader,
-		History: pmc.reader, Exposures: laterTrading{a},
+		History: pmc.reader, Exposures: testruns.Exposures{Real: laterTrading{a}},
 	})
 
 	// Every trade on Polymarket, while anyone follows a trader, with the Data API

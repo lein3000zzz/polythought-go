@@ -97,7 +97,9 @@ func (m *Maker) New(r Run) *Sandbox {
 	return &Sandbox{
 		run: r, now: m.reads.Now, balance: balance, ledger: l, memory: newMemory(), store: newStore(),
 		// The trading service as it trades on paper, with nothing live: no exchange, no
-		// keys, no notices, no listeners. Its books are this run's alone.
+		// keys, no notices, no listeners. Its books are this run's alone. With no users it
+		// knows no cap on one market: the owner's cap neither checks a test run's buys nor
+		// counts them, as its account is in no one's real books.
 		trading: trading.New(trading.Deps{
 			Ledger: l, Books: m.reads.Books, Rules: m.reads.Rules, Markets: m.reads.Markets, Logger: m.reads.Logger,
 			PaperBalance: func() decimal.Decimal { return balance }, Now: m.reads.Now,

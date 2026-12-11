@@ -41,6 +41,7 @@ Test runs are listed apart from executions: open **History** and its **Test runs
 | --- | --- |
 | Place order, Place orders, plugins' orders | Placed on a paper account made for this run, with the paper starting cash, filled against the live order book as paper orders are. A workflow that trades live is tested on paper too: no confirmation is asked, no wallet is touched. |
 | Copy sizing, Risk guard, Cancel orders | See the run's own paper account only: its cash, holdings, spending and resting orders. Never the workflow's real books. |
+| Your cap on one market | Does not apply to a test run: its buys are not checked against it, and they never count toward it, as its account is in no real books. Code that reads what your workflows hold, or the room under the cap, sees the run's own account alone, with no cap. |
 | Telegram message, Telegram question | Kept, not sent. |
 | Webhook | Kept, not sent, with its body and the names of its headers. |
 | HTTP request | GET, HEAD and OPTIONS are sent, as they only read. Other methods are kept, not sent, and the node goes on as if answered `204 No Content`. |

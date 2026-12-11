@@ -236,6 +236,28 @@ func (l *ledger) OwnerUnsettled(_ context.Context, owner domain.UserID, mode dom
 	}), nil
 }
 
+// OwnerExposure is what the run's account has in a mode: its holdings with shares in them
+// and its buys resting or pending, in one market when market is set. It has nothing of the
+// owner's other workflows, nor of this one's real books.
+func (l *ledger) OwnerExposure(_ context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) (ports.Exposure, error) {
+	var out ports.Exposure
+
+	for _, o := range l.ordersWhere(func(o domain.PlacedOrder) bool {
+		return o.OwnerID == owner && o.Mode == mode && o.Side == domain.SideBuy &&
+			(o.Status == domain.OrderOpen || o.Status == domain.OrderPending) && (market == "" || o.MarketID == market)
+	}) {
+		out.Buys = append(out.Buys, ports.LoggedOrder{PlacedOrder: o})
+	}
+
+	for _, h := range l.holdingsWhere(func(h domain.Holding) bool {
+		return h.OwnerID == owner && h.Mode == mode && h.Shares.IsPositive() && (market == "" || h.MarketID == market)
+	}) {
+		out.Holdings = append(out.Holdings, ports.NamedHolding{Holding: h})
+	}
+
+	return out, nil
+}
+
 func (l *ledger) OwnerOrders(_ context.Context, owner domain.UserID, f ports.OrderLogFilter) (ports.Page[ports.LoggedOrder], error) {
 	orders := l.ordersWhere(func(o domain.PlacedOrder) bool {
 		return o.OwnerID == owner && o.Mode == f.Mode && (f.WorkflowID == "" || o.WorkflowID == f.WorkflowID) &&

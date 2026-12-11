@@ -182,6 +182,52 @@ func (t Trading) Spent(ctx context.Context, w domain.WorkflowID, mode domain.Tra
 	return t.Books.Spent(ctx, w, mode, since)
 }
 
+var _ ports.Exposures = Exposures{}
+
+// Exposures are what code reads of what the owner's workflows hold across markets, and
+// their cap on one. In a test run, code sees the run's own paper account alone, on paper,
+// with no cap: a test run is neither checked against the cap nor counted toward it.
+type Exposures struct{ Real ports.Exposures }
+
+func (e Exposures) Mode(ctx context.Context, w domain.WorkflowID) (domain.TradingMode, error) {
+	sb, err := in(ctx)
+
+	switch {
+	case err != nil:
+		return "", err
+	case sb != nil:
+		return domain.ModePaper, nil
+	}
+
+	return e.Real.Mode(ctx, w)
+}
+
+func (e Exposures) HoldingsAcross(ctx context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) ([]ports.MarketHolding, error) {
+	sb, err := in(ctx)
+
+	switch {
+	case err != nil:
+		return nil, err
+	case sb != nil:
+		return sb.trading.HoldingsAcross(ctx, owner, mode, market)
+	}
+
+	return e.Real.HoldingsAcross(ctx, owner, mode, market)
+}
+
+func (e Exposures) MarketRoom(ctx context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) (ports.MarketRoom, error) {
+	sb, err := in(ctx)
+
+	switch {
+	case err != nil:
+		return ports.MarketRoom{}, err
+	case sb != nil:
+		return sb.trading.MarketRoom(ctx, owner, mode, market)
+	}
+
+	return e.Real.MarketRoom(ctx, owner, mode, market)
+}
+
 // yourTelegram is where a message to the owner goes.
 const yourTelegram = "your Telegram"
 
