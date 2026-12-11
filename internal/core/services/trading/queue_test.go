@@ -307,9 +307,10 @@ func TestPaperGTDFillsNothingOnceItsTimeCame(t *testing.T) {
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return f.watching("t-yes") }, time.Second, time.Millisecond)
 
-	// The trade may come before the watcher next looks at the time: it fills nothing.
+	// The trade may come before the watcher next looks at the time, or after it has let the
+	// token go: either way it fills nothing.
 	c.set(req.Expires)
-	f.tradeOn(t, "t-yes", "0.39", "5", domain.SideSell)
+	f.offer("t-yes", domain.TradeUpdate{Trade: domain.Trade{MarketID: "0xm", TokenID: "t-yes", Price: d("0.39"), Size: d("5"), Side: domain.SideSell}})
 
 	require.Eventually(t, func() bool {
 		got, _ := l.Order(ctx, o.ID)

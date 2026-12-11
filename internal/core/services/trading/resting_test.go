@@ -90,6 +90,18 @@ func (f *feed) send(t *testing.T, token domain.TokenID, u domain.MarketUpdate) {
 	}
 }
 
+// offer sends u to the subscriptions watching token now, if any, without waiting for one.
+func (f *feed) offer(token domain.TokenID, u domain.MarketUpdate) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for _, s := range f.subs {
+		if !s.closed && slices.Contains(s.tokens, token) {
+			s.ch <- u
+		}
+	}
+}
+
 // trade sends a trade on t-yes.
 func (f *feed) trade(t *testing.T, price, size string) {
 	t.Helper()
