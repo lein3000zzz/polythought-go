@@ -109,7 +109,7 @@ func (s *Service) Handle(kind domain.ConfirmKind, do Do) {
 func (s *Service) Hold(ctx context.Context, p auth.Principal, a domain.Ask) error {
 	kind, wf, what := a.Kind, a.WorkflowID, a.What
 
-	if p.Itself() || !p.User.Unconfirmed.Waits(kind) {
+	if !s.Waits(p, kind) {
 		return nil
 	}
 
@@ -150,6 +150,12 @@ func (s *Service) Hold(ctx context.Context, p auth.Principal, a domain.Ask) erro
 		"workflow_id", wf, "grant_id", p.GrantID, "token_id", p.TokenID)
 
 	return &domain.AwaitingError{Confirmation: c}
+}
+
+// Waits says whether Hold keeps p's action of kind for the user to confirm: a token's or
+// an agent's, of a kind the user has not let go ahead unconfirmed.
+func (s *Service) Waits(p auth.Principal, kind domain.ConfirmKind) bool {
+	return !p.Itself() && p.User.Unconfirmed.Waits(kind)
 }
 
 // asConfirmed is nil when a confirmed call holds what the user confirmed, and refuses

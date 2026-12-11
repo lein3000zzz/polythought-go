@@ -4,18 +4,15 @@
 package hooks
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/lein3000zzz/the-watchers/pkg/observability/logging"
@@ -215,15 +212,12 @@ func (s *Service) Call(ctx context.Context, secret, address string, body []byte,
 		return "", fmt.Errorf("%w: this hook takes no more calls this minute", domain.ErrRateLimited)
 	}
 
-	read, err := bodyOf(body)
+	c, err := triggers.WebhookCall(body, query, s.deps.Now().UTC())
 	if err != nil {
 		return "", err
 	}
 
-	c := ports.HookCall{
-		Execution: domain.ExecutionID(uuid.Must(uuid.NewV7()).String()),
-		Body:      read, Query: queryOf(query), At: s.deps.Now().UTC(),
-	}
+	c.Execution = domain.ExecutionID(uuid.Must(uuid.NewV7()).String())
 
 	if err := s.deliver(key{h.WorkflowID, h.NodeID}, c); err != nil {
 		return "", err
@@ -303,50 +297,6 @@ func (s *Service) missed(address string) {
 	}
 
 	s.blocked[address] = now.Add(blockedFor)
-}
-
-// bodyOf is a call's body: its JSON, read, numbers exact; else its text; nil for none.
-func bodyOf(raw []byte) (any, error) {
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil, nil
-	}
-
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-
-	var v any
-	if err := dec.Decode(&v); err == nil && !dec.More() {
-		return v, nil
-	}
-
-	if utf8.Valid(raw) {
-		return string(raw), nil
-	}
-
-	return nil, fmt.Errorf("%w: the body is neither JSON nor text", domain.ErrInvalidInput)
-}
-
-// queryOf is the query by name: a value, or the values in a list.
-func queryOf(q map[string][]string) map[string]any {
-	out := make(map[string]any, len(q))
-
-	for name, values := range q {
-		switch len(values) {
-		case 0:
-			out[name] = ""
-		case 1:
-			out[name] = values[0]
-		default:
-			list := make([]any, len(values))
-			for i, v := range values {
-				list[i] = v
-			}
-
-			out[name] = list
-		}
-	}
-
-	return out
 }
 
 // newSecret is 256 random bits, URL-safe.
