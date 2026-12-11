@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/shopspring/decimal"
 )
@@ -31,6 +32,13 @@ func setInt64(v url.Values, key string, value int64) {
 func setDecimal(v url.Values, key string, value decimal.Decimal) {
 	if !value.IsZero() {
 		v.Set(key, value.String())
+	}
+}
+
+// setTime sends a time as RFC 3339, in UTC.
+func setTime(v url.Values, key string, value time.Time) {
+	if !value.IsZero() {
+		v.Set(key, value.UTC().Format(time.RFC3339))
 	}
 }
 

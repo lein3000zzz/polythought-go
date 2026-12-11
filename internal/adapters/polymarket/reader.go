@@ -48,6 +48,14 @@ func (r *Reader) ListMarkets(ctx context.Context, f ports.MarketFilter) (ports.P
 			ConditionIDs: toStrings(f.MarketIDs),
 			Slugs:        f.Slugs,
 			TokenIDs:     toStrings(f.TokenIDs),
+			EndDateMin:   f.EndsAfter,
+			EndDateMax:   f.EndsBefore,
+			StartDateMin: f.StartsAfter,
+			StartDateMax: f.StartsBefore,
+			LiquidityMin: f.MinLiquidity,
+			LiquidityMax: f.MaxLiquidity,
+			VolumeMin:    f.MinVolume,
+			VolumeMax:    f.MaxVolume,
 		})
 	})
 	if err != nil {

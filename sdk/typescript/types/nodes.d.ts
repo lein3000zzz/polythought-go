@@ -542,6 +542,14 @@ export interface PolymarketMarketsSettings {
     slugs?: string[] | Expression;
     /** Only markets with these tags. */
     tagIds?: string[] | Expression;
+    /** In days from the run, like 7: only markets scheduled to end after then. The scheduled end is when Polymarket expects to settle it; a market can close earlier. Negative counts back. Empty for no bound. */
+    endsAfter?: number | Expression;
+    /** In days from the run, like 45: only markets scheduled to end before then. Empty for no bound. */
+    endsBefore?: number | Expression;
+    /** Only markets with at least this many dollars on their order books. Empty for any. */
+    minLiquidity?: DecimalText | number | Expression;
+    /** Only markets that have traded at least this many dollars over their life, not only the last 24 hours. Empty for any. */
+    minVolume?: DecimalText | number | Expression;
 }
 
 /** An item Markets (polymarket.markets) sends on. */

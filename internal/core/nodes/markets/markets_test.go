@@ -136,6 +136,99 @@ func TestMarketsNode(t *testing.T) {
 	}
 }
 
+// When markets end is in days from the run, so a workflow's window moves with it, and the
+// least liquidity and volume reach the reader as they are. None set sends none.
+func TestMarketsNodeEndsAndMinimums(t *testing.T) {
+	now := time.Date(2026, 12, 11, 15, 30, 0, 0, time.FixedZone("CET", 60*60))
+	utc := now.UTC()
+	open := false
+
+	tests := []struct {
+		name    string
+		params  map[string]any
+		want    ports.MarketFilter
+		wantErr string
+	}{
+		{
+			name:   "ends after 7 days and before 45, from the run",
+			params: map[string]any{"endsAfter": 7, "endsBefore": 45},
+			want:   ports.MarketFilter{Limit: 20, Closed: &open, EndsAfter: utc.AddDate(0, 0, 7), EndsBefore: utc.AddDate(0, 0, 45)},
+		},
+		{
+			name:   "one bound alone",
+			params: map[string]any{"endsBefore": 3},
+			want:   ports.MarketFilter{Limit: 20, Closed: &open, EndsBefore: time.Date(2026, 12, 14, 14, 30, 0, 0, time.UTC)},
+		},
+		{
+			name:   "negative days and 0 reach back to markets past their end",
+			params: map[string]any{"endsAfter": -7, "endsBefore": 0},
+			want:   ports.MarketFilter{Limit: 20, Closed: &open, EndsAfter: utc.AddDate(0, 0, -7), EndsBefore: utc},
+		},
+		{
+			name:   "least liquidity and volume pass through",
+			params: map[string]any{"minLiquidity": "5000", "minVolume": 25000.5},
+			want:   ports.MarketFilter{Limit: 20, Closed: &open, MinLiquidity: dec("5000"), MinVolume: dec("25000.5")},
+		},
+		{
+			name: "nothing set sends nothing new",
+			want: ports.MarketFilter{Limit: 20, Closed: &open},
+		},
+		{
+			name:    "ends after not before ends before fails the node",
+			params:  map[string]any{"endsAfter": 45, "endsBefore": 7},
+			wantErr: "ends after 45 must be fewer days than ends before 7",
+		},
+		{
+			name:    "a window of no days fails the node",
+			params:  map[string]any{"endsAfter": 7, "endsBefore": 7},
+			wantErr: "must be fewer days",
+		},
+		{
+			name:    "part days fail the node",
+			params:  map[string]any{"endsAfter": 1.5},
+			wantErr: "is not a whole number",
+		},
+		{
+			name:    "a negative minimum fails the node",
+			params:  map[string]any{"minVolume": "-1"},
+			wantErr: `"minVolume": -1 is below 0`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reader := portsmocks.NewMockMarketReader(t)
+
+			var got ports.MarketFilter
+
+			if tt.wantErr == "" {
+				reader.EXPECT().ListMarkets(mock.Anything, mock.Anything).
+					RunAndReturn(func(_ context.Context, f ports.MarketFilter) (ports.Page[domain.Market], error) {
+						got = f
+						return ports.Page[domain.Market]{}, nil
+					}).Once()
+			}
+
+			node := NewMarkets(reader, nil).WithClock(func() time.Time { return now })
+			_, err := node.Run(context.Background(), runContext(node.Type(), tt.params), inputs(1))
+
+			if tt.wantErr != "" {
+				require.ErrorIs(t, err, engine.ErrInvalidParam)
+				require.ErrorContains(t, err, tt.wantErr)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.True(t, tt.want.MinLiquidity.Equal(got.MinLiquidity), "least liquidity %s", got.MinLiquidity)
+			assert.True(t, tt.want.MinVolume.Equal(got.MinVolume), "least volume %s", got.MinVolume)
+
+			tt.want.MinLiquidity, tt.want.MinVolume = got.MinLiquidity, got.MinVolume
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
 // The Markets and Search markets nodes fetch at most so many markets a run, 1,000 unless an
 // admin sets another: a limit within it reaches the reader whole, which pages for it, and
 // one above it fails the node, naming both.

@@ -70,6 +70,14 @@ func (c *DefaultGammaClient) ListMarkets(ctx context.Context, q MarketsQuery) (_
 		addAll(params, "condition_ids", q.ConditionIDs)
 		addAll(params, "slug", q.Slugs)
 		addAll(params, "clob_token_ids", q.TokenIDs)
+		setTime(params, "end_date_min", q.EndDateMin)
+		setTime(params, "end_date_max", q.EndDateMax)
+		setTime(params, "start_date_min", q.StartDateMin)
+		setTime(params, "start_date_max", q.StartDateMax)
+		setDecimal(params, "liquidity_num_min", q.LiquidityMin)
+		setDecimal(params, "liquidity_num_max", q.LiquidityMax)
+		setDecimal(params, "volume_num_min", q.VolumeMin)
+		setDecimal(params, "volume_num_max", q.VolumeMax)
 
 		if q.IncludeTags {
 			params.Set("include_tag", "true")

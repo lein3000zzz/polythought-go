@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -55,6 +56,24 @@ func TestReader(t *testing.T) {
 				})
 			},
 			want: ports.Page[domain.Market]{Items: []domain.Market{toMarket(apiMarket)}, NextCursor: "next"},
+		},
+		{
+			name: "list markets maps dates, liquidity and volume",
+			setup: func(m clientMocks) {
+				m.gamma.EXPECT().ListMarkets(mock.Anything, pm.MarketsQuery{
+					Limit: 5, EndDateMin: since, EndDateMax: until, StartDateMin: since.AddDate(0, -1, 0), StartDateMax: since,
+					LiquidityMin: decimal.NewFromInt(5000), LiquidityMax: decimal.NewFromInt(90000),
+					VolumeMin: decimal.NewFromInt(25000), VolumeMax: decimal.NewFromInt(1000000),
+				}).Return(pm.Page[pm.Market]{Items: []pm.Market{apiMarket}}, nil)
+			},
+			call: func(ctx context.Context, r *Reader) (any, error) {
+				return r.ListMarkets(ctx, ports.MarketFilter{
+					Limit: 5, EndsAfter: since, EndsBefore: until, StartsAfter: since.AddDate(0, -1, 0), StartsBefore: since,
+					MinLiquidity: decimal.NewFromInt(5000), MaxLiquidity: decimal.NewFromInt(90000),
+					MinVolume: decimal.NewFromInt(25000), MaxVolume: decimal.NewFromInt(1000000),
+				})
+			},
+			want: ports.Page[domain.Market]{Items: []domain.Market{toMarket(apiMarket)}},
 		},
 		{
 			name: "get market finds an open market in one lookup",
