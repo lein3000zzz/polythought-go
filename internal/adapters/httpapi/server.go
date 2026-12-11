@@ -54,6 +54,7 @@ type AuthService interface {
 	ChangePassword(ctx context.Context, p auth.Principal, current, next string) error
 	SetShortcuts(ctx context.Context, p auth.Principal, keys map[string]string) error
 	SetDashboard(ctx context.Context, p auth.Principal, d domain.Dashboard) error
+	SetMarketCaps(ctx context.Context, p auth.Principal, c domain.MarketCaps) error
 
 	CreateAPIToken(ctx context.Context, p auth.Principal, name string, expiresAt time.Time, scopes []domain.Scope) (string, domain.APIToken, error)
 	ListAPITokens(ctx context.Context, p auth.Principal) ([]domain.APIToken, error)
@@ -459,6 +460,7 @@ func (s *Server) routes() {
 	v1.GET("/me", s.requireAuth, s.me)
 	v1.PUT("/me/shortcuts", s.requireAuth, s.setShortcuts)
 	v1.PUT("/me/dashboard", s.requireAuth, s.setDashboard)
+	v1.PUT("/me/market-caps", s.requireAuth, s.setMarketCaps)
 	v1.PUT("/me/password", s.requireAuth, s.changePassword)
 	v1.PUT("/me/kill-switch", s.requireAuth, s.setKillSwitch)
 	v1.GET("/me/agent-spend", s.requireAuth, s.myAgentSpend)

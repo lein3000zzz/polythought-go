@@ -3394,6 +3394,19 @@
                 ],
                 "type": "object"
             },
+            "MarketCaps": {
+                "properties": {
+                    "live": {
+                        "example": "40.00",
+                        "type": "string"
+                    },
+                    "paper": {
+                        "example": "40.00",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "MarketList": {
                 "properties": {
                     "markets": {
@@ -6884,6 +6897,10 @@
                     "liveStoppedAt": {
                         "format": "date-time",
                         "type": "string"
+                    },
+                    "marketCaps": {
+                        "$ref": "#/components/schemas/MarketCaps",
+                        "description": "MarketCaps are the most all your workflows together may put in any one market:\nyours, in /me only."
                     },
                     "mayUseData": {
                         "type": "boolean"
@@ -15070,6 +15087,68 @@
                 "summary": "Which live actions wait for you",
                 "tags": [
                     "confirmations"
+                ]
+            }
+        },
+        "/me/market-caps": {
+            "put": {
+                "operationId": "setMarketCaps",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MarketCaps",
+                                "summary": "body",
+                                "description": "Your caps; one left out is none"
+                            }
+                        }
+                    },
+                    "description": "Your caps; one left out is none",
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input: not an amount in whole cents, from 0.01 to 10000000"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: not from a browser session"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Set your cap on one market",
+                "tags": [
+                    "me"
                 ]
             }
         },

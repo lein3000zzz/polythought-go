@@ -1003,6 +1003,69 @@ func (_c *MockUserRepository_SetLiveStopped_Call) RunAndReturn(run func(ctx cont
 	return _c
 }
 
+// SetMarketCaps provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) SetMarketCaps(ctx context.Context, id domain.UserID, c domain.MarketCaps) error {
+	ret := _mock.Called(ctx, id, c)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetMarketCaps")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, domain.MarketCaps) error); ok {
+		r0 = returnFunc(ctx, id, c)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockUserRepository_SetMarketCaps_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetMarketCaps'
+type MockUserRepository_SetMarketCaps_Call struct {
+	*mock.Call
+}
+
+// SetMarketCaps is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id domain.UserID
+//   - c domain.MarketCaps
+func (_e *MockUserRepository_Expecter) SetMarketCaps(ctx any, id any, c any) *MockUserRepository_SetMarketCaps_Call {
+	return &MockUserRepository_SetMarketCaps_Call{Call: _e.mock.On("SetMarketCaps", ctx, id, c)}
+}
+
+func (_c *MockUserRepository_SetMarketCaps_Call) Run(run func(ctx context.Context, id domain.UserID, c domain.MarketCaps)) *MockUserRepository_SetMarketCaps_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.UserID
+		if args[1] != nil {
+			arg1 = args[1].(domain.UserID)
+		}
+		var arg2 domain.MarketCaps
+		if args[2] != nil {
+			arg2 = args[2].(domain.MarketCaps)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserRepository_SetMarketCaps_Call) Return(err error) *MockUserRepository_SetMarketCaps_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockUserRepository_SetMarketCaps_Call) RunAndReturn(run func(ctx context.Context, id domain.UserID, c domain.MarketCaps) error) *MockUserRepository_SetMarketCaps_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SetPasswordHash provides a mock function for the type MockUserRepository
 func (_mock *MockUserRepository) SetPasswordHash(ctx context.Context, id domain.UserID, hash string, at time.Time) error {
 	ret := _mock.Called(ctx, id, hash, at)

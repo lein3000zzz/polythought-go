@@ -41,6 +41,9 @@ type UserRepository interface {
 	SetShortcuts(ctx context.Context, id domain.UserID, keys map[string]string) error
 	// SetDashboard records how the user set the workflows' dashboard (D429).
 	SetDashboard(ctx context.Context, id domain.UserID, d domain.Dashboard) error
+	// SetMarketCaps records the most the user puts in any one market across all their
+	// workflows, paper and live.
+	SetMarketCaps(ctx context.Context, id domain.UserID, c domain.MarketCaps) error
 	List(ctx context.Context, f PageFilter) (Page[domain.User], error)
 	CountActiveAdmins(ctx context.Context) (int, error)
 	// LockActiveAdmins locks the active admins' rows until the surrounding transaction
