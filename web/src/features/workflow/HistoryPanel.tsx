@@ -4,6 +4,7 @@ import { useId, useState } from 'react'
 
 import { useExecutions } from '@/api/executions'
 import { type SwitchKind, switchKinds } from '@/api/history'
+import { useTestRuns } from '@/api/testruns'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -15,9 +16,13 @@ import { useStoredList } from '@/lib/storage'
 import { ExecutionStatus } from './ExecutionStatus'
 import { SwitchList } from './SwitchList'
 
-type Page = 'executions' | 'history'
+type Page = 'executions' | 'tests' | 'history'
 
-const pageNames: Record<Page, string> = { executions: 'Executions', history: 'History' }
+const pageNames: Record<Page, string> = {
+  executions: 'Executions',
+  tests: 'Test runs',
+  history: 'History',
+}
 
 const kindLabels: Record<SwitchKind, string> = {
   on_off: 'On and off',
@@ -39,6 +44,8 @@ type Props = {
  * The workflow's history (D433), on two pages: its latest executions first, kept current by
  * the live event stream, picking one showing it on the canvas; and who switched it and
  * why, narrowed to the kinds ticked, kept for the next visit.
+ *
+ * A third page lists its test runs, kept apart from its executions.
  */
 export function HistoryPanel({ workflowId, selected, onSelect, follow, onFollow, onClose }: Props) {
   const [page, setPage] = useState<Page>('executions')
@@ -78,6 +85,10 @@ export function HistoryPanel({ workflowId, selected, onSelect, follow, onFollow,
                 Show new runs as they finish
               </Label>
             </div>
+          ) : page === 'tests' ? (
+            <span className="text-xs text-muted-foreground">
+              Kept a short while, apart from executions
+            </span>
           ) : (
             <div role="group" aria-label="Show" className="flex flex-wrap gap-1">
               {switchKinds.map((k) => (
@@ -106,8 +117,13 @@ export function HistoryPanel({ workflowId, selected, onSelect, follow, onFollow,
         aria-labelledby={`${id}-${page}`}
         className="min-h-0 flex-1 overflow-y-auto"
       >
-        {page === 'executions' ? (
-          <ExecutionList workflowId={workflowId} selected={selected} onSelect={onSelect} />
+        {page === 'executions' || page === 'tests' ? (
+          <ExecutionList
+            workflowId={workflowId}
+            selected={selected}
+            onSelect={onSelect}
+            tests={page === 'tests'}
+          />
         ) : (
           <SwitchList workflowId={workflowId} kinds={shown} />
         )}
@@ -120,8 +136,11 @@ function ExecutionList({
   workflowId,
   selected,
   onSelect,
-}: Pick<Props, 'workflowId' | 'selected' | 'onSelect'>) {
-  const executions = useExecutions(workflowId)
+  tests,
+}: Pick<Props, 'workflowId' | 'selected' | 'onSelect'> & { tests: boolean }) {
+  const runs = useExecutions(workflowId, !tests)
+  const testRuns = useTestRuns(workflowId, tests)
+  const executions = tests ? testRuns : runs
 
   return (
     <>
@@ -133,7 +152,9 @@ function ExecutionList({
 
       {executions.data?.length === 0 && (
         <p className="p-4 text-sm text-muted-foreground">
-          No executions yet. Run the workflow, or activate it to let its triggers start it.
+          {tests
+            ? 'No test runs lately. Test run runs the workflow with an item you give, changing nothing real.'
+            : 'No executions yet. Run the workflow, or activate it to let its triggers start it.'}
         </p>
       )}
 

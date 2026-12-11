@@ -53,6 +53,9 @@ called with nothing: `body` is `null`, `query` empty. An agent's `run_workflow`,
 `{"body": {"temperature": 71.5}, "query": {"city": ["nyc"]}}`; the run gets the item a call
 with them would. Neither needs the address, nor the workflow switched on.
 
+A [test run](/docs/guides/test-runs/) takes a body and a query too, in the editor's **Test
+run** as well, and changes nothing real.
+
 ## Limits
 
 - Calls take their turn: a run starts once the one before it ends. While 50 wait, the next
