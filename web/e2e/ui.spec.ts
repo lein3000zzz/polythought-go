@@ -108,9 +108,11 @@ test('a double-clicked node opens the folded settings on it, and the canvas does
   ).toBeVisible()
   expect(await viewport.getAttribute('style')).toBe(before)
 
-  // The empty canvas still zooms on a double-click: the node's was kept from it.
-  const pane = (await page.locator('.react-flow__pane').boundingBox())!
-  await page.mouse.dblclick(pane.x + pane.width - 40, pane.y + 40)
+  // The empty canvas still zooms on a double-click: the node's was kept from it. The spot
+  // is found on the pane as it is clicked, since a banner showing late moves it down.
+  const pane = page.locator('.react-flow__pane')
+  const { width } = (await pane.boundingBox())!
+  await pane.dblclick({ position: { x: width - 40, y: 40 } })
   await expect.poll(() => viewport.getAttribute('style')).not.toBe(before)
 })
 
