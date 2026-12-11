@@ -216,6 +216,7 @@ func serve(ctx context.Context) error {
 
 	go pruneSessions(ctx, a, log)
 	go pruneExecutions(ctx, a, log)
+	go pruneTestRuns(ctx, a, log)
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Run() }()
@@ -326,6 +327,31 @@ func pruneExecutions(ctx context.Context, a *app, log logging.Logger) {
 			return
 		case <-ticker.C:
 			prune()
+		}
+	}
+}
+
+// testRunPruneInterval is how often test runs past their keeping are deleted: they are
+// kept a short while, hours, not days.
+const testRunPruneInterval = time.Hour
+
+func pruneTestRuns(ctx context.Context, a *app, log logging.Logger) {
+	ticker := time.NewTicker(testRunPruneInterval)
+	defer ticker.Stop()
+
+	for {
+		retention := a.settings.Current().Duration(config.KeyTestRunRetention)
+
+		if n, err := a.workflows.PruneTestRuns(ctx, retention); err != nil {
+			log.Warn(ctx, "Test run pruning failed", logging.Err(err))
+		} else if n > 0 {
+			log.Info(ctx, "Old test runs pruned", "count", n, "retention", retention)
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
 		}
 	}
 }

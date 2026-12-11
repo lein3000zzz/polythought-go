@@ -117,6 +117,11 @@ type WorkflowService interface {
 	Executions(ctx context.Context, p auth.Principal, id domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error)
 	Execution(ctx context.Context, p auth.Principal, id domain.WorkflowID, execID domain.ExecutionID) (domain.Execution, error)
 	CancelExecution(ctx context.Context, p auth.Principal, id domain.WorkflowID, execID domain.ExecutionID) (domain.Execution, error)
+	// Test runs, which change nothing real.
+	TestRun(ctx context.Context, p auth.Principal, id domain.WorkflowID, t workflows.Test) (domain.Execution, error)
+	TestRuns(ctx context.Context, p auth.Principal, id domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error)
+	TestTrades(ctx context.Context, p auth.Principal, id domain.WorkflowID, def *workflows.Definition, trigger domain.NodeID,
+		trader domain.WalletAddress) ([]workflows.TestTrade, error)
 
 	// An admin's oversight of a user's workflows (D435).
 	AdminGet(ctx context.Context, p auth.Principal, owner domain.UserID, id domain.WorkflowID) (domain.Workflow, error)
@@ -576,6 +581,9 @@ func (s *Server) routes() {
 	wf.POST("/:id/activate", s.activateWorkflow)
 	wf.POST("/:id/deactivate", s.deactivateWorkflow)
 	wf.POST("/:id/run", s.runWorkflow)
+	wf.POST("/:id/test-runs", s.testWorkflow)
+	wf.GET("/:id/test-runs", s.listTestRuns)
+	wf.POST("/:id/test-runs/trades", s.listTestTrades)
 	wf.GET("/:id/executions", s.listExecutions)
 	wf.GET("/:id/history", s.hasHistory, s.workflowHistory)
 	wf.GET("/:id/executions/:eid", s.getExecution)

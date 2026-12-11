@@ -2007,6 +2007,10 @@
                         ],
                         "type": "string"
                     },
+                    "test": {
+                        "$ref": "#/components/schemas/TestRun",
+                        "description": "Test is what a test run did instead of acting; absent for a real run."
+                    },
                     "triggeredBy": {
                         "type": "string"
                     },
@@ -5259,6 +5263,55 @@
                 ],
                 "type": "object"
             },
+            "SentItem": {
+                "properties": {
+                    "at": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "headers": {
+                        "description": "Headers name the headers it would have sent; their values are not kept.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "kind": {
+                        "description": "Kind is what it is: a Telegram message or question, a webhook's POST, an HTTP\nrequest that could change something, rows for a dataset, or a task for your agents.",
+                        "enum": [
+                            "telegram",
+                            "question",
+                            "webhook",
+                            "http",
+                            "dataset",
+                            "agentTask"
+                        ],
+                        "type": "string"
+                    },
+                    "method": {
+                        "description": "Method is an HTTP request's.",
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "payload": {
+                        "description": "Payload is all it would have sent: a message, a body, rows."
+                    },
+                    "to": {
+                        "description": "To is where it would have gone: an address, a dataset, your Telegram.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "at",
+                    "kind",
+                    "nodeId",
+                    "to"
+                ],
+                "type": "object"
+            },
             "ServerVersion": {
                 "properties": {
                     "commit": {
@@ -5967,6 +6020,37 @@
                 ],
                 "type": "object"
             },
+            "TestAccount": {
+                "properties": {
+                    "cash": {
+                        "type": "string"
+                    },
+                    "holdings": {
+                        "items": {
+                            "$ref": "#/components/schemas/Holding"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "orders": {
+                        "items": {
+                            "$ref": "#/components/schemas/Order"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "startedWith": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "cash",
+                    "holdings",
+                    "orders",
+                    "startedWith"
+                ],
+                "type": "object"
+            },
             "TestMailRequest": {
                 "properties": {
                     "to": {
@@ -5977,6 +6061,212 @@
                 "required": [
                     "to"
                 ],
+                "type": "object"
+            },
+            "TestNote": {
+                "properties": {
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "nodeId",
+                    "text"
+                ],
+                "type": "object"
+            },
+            "TestRun": {
+                "properties": {
+                    "account": {
+                        "$ref": "#/components/schemas/TestAccount",
+                        "description": "Account is the paper account made for it, thrown away after: its orders, and the\ncash and holdings they left."
+                    },
+                    "draft": {
+                        "description": "Draft says it ran a graph not saved.",
+                        "type": "boolean"
+                    },
+                    "notes": {
+                        "description": "Notes say where it went otherwise than a real run would, node by node.",
+                        "items": {
+                            "$ref": "#/components/schemas/TestNote"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "sent": {
+                        "description": "Sent is what it would have sent, in order, kept instead.",
+                        "items": {
+                            "$ref": "#/components/schemas/SentItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "account",
+                    "notes",
+                    "sent"
+                ],
+                "type": "object"
+            },
+            "TestRunRequest": {
+                "properties": {
+                    "answers": {
+                        "additionalProperties": {},
+                        "description": "Answers are what to answer the nodes that ask, by node ID: a Telegram question with\na button's text, or its index from 0; a Local agent with what your agents would\nanswer. A node that asks with no answer here stops the run there.",
+                        "type": "object"
+                    },
+                    "body": {
+                        "description": "Body and Query are the call an inbound webhook trigger runs as if it had."
+                    },
+                    "item": {
+                        "description": "Item is what the trigger would have emitted: one item's fields, or a list of items,\nheld to the fields the trigger emits. Manual and schedule triggers need none, an\ninbound webhook takes body and query instead, and a Wallet activity trigger may pick\na trade instead."
+                    },
+                    "port": {
+                        "description": "Port is the trigger's output the item goes out of; left out, its first.",
+                        "type": "string"
+                    },
+                    "query": {
+                        "additionalProperties": {
+                            "items": {
+                                "type": "string"
+                            },
+                            "type": "array"
+                        },
+                        "type": "object"
+                    },
+                    "trade": {
+                        "$ref": "#/components/schemas/TradePick",
+                        "description": "Trade picks one of the followed traders' recent trades for a Wallet activity trigger\nto replay; left out with no item, it replays the latest the trigger would start on."
+                    },
+                    "trigger": {
+                        "description": "Trigger is the trigger node to start from; left out means the only one.",
+                        "type": "string"
+                    },
+                    "workflow": {
+                        "$ref": "#/components/schemas/WorkflowDefinition",
+                        "description": "Workflow is the graph to test, not saved, such as the editor's draft; left out tests\nthe workflow as saved. Its name may be left empty."
+                    }
+                },
+                "type": "object"
+            },
+            "TestTrade": {
+                "properties": {
+                    "at": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "dollars": {
+                        "type": "string"
+                    },
+                    "item": {
+                        "additionalProperties": {},
+                        "description": "Item is the item the trigger would have started the workflow with.",
+                        "type": "object"
+                    },
+                    "key": {
+                        "description": "Key picks it for a test run.",
+                        "type": "string"
+                    },
+                    "marketId": {
+                        "type": "string"
+                    },
+                    "outcome": {
+                        "type": "string"
+                    },
+                    "price": {
+                        "type": "string"
+                    },
+                    "question": {
+                        "type": "string"
+                    },
+                    "shares": {
+                        "type": "string"
+                    },
+                    "side": {
+                        "enum": [
+                            "buy",
+                            "sell"
+                        ],
+                        "type": "string"
+                    },
+                    "skip": {
+                        "description": "Skip says why the trigger would have skipped it; a test run replays it all the same.",
+                        "type": "string"
+                    },
+                    "tokenId": {
+                        "type": "string"
+                    },
+                    "trader": {
+                        "type": "string"
+                    },
+                    "traderLabel": {
+                        "type": "string"
+                    },
+                    "traderName": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "at",
+                    "dollars",
+                    "item",
+                    "key",
+                    "price",
+                    "shares",
+                    "side",
+                    "tokenId",
+                    "trader",
+                    "traderLabel"
+                ],
+                "type": "object"
+            },
+            "TestTradeList": {
+                "properties": {
+                    "trades": {
+                        "items": {
+                            "$ref": "#/components/schemas/TestTrade"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "trades"
+                ],
+                "type": "object"
+            },
+            "TestTradesRequest": {
+                "properties": {
+                    "trader": {
+                        "description": "Trader narrows them to one followed trader's, by address.",
+                        "type": "string"
+                    },
+                    "trigger": {
+                        "description": "Trigger is the Wallet activity trigger; left out means the only trigger.",
+                        "type": "string"
+                    },
+                    "workflow": {
+                        "$ref": "#/components/schemas/WorkflowDefinition",
+                        "description": "Workflow is the graph, not saved, whose trigger to read; left out, the saved one's."
+                    }
+                },
+                "type": "object"
+            },
+            "TradePick": {
+                "properties": {
+                    "key": {
+                        "description": "Key is the trade's, as the trades list gives it; left out, their latest.",
+                        "type": "string"
+                    },
+                    "trader": {
+                        "description": "Trader is their address; left out, any trader the trigger follows.",
+                        "type": "string"
+                    }
+                },
                 "type": "object"
             },
             "TraderResult": {
@@ -20412,6 +20702,278 @@
                 "summary": "Share a workflow",
                 "tags": [
                     "library"
+                ]
+            }
+        },
+        "/workflows/{id}/test-runs": {
+            "get": {
+                "operationId": "listTestRuns",
+                "parameters": [
+                    {
+                        "description": "Workflow ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Page size",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "nextCursor of the previous page",
+                        "in": "query",
+                        "name": "cursor",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExecutionPage"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
+                    }
+                ],
+                "summary": "List test runs",
+                "tags": [
+                    "executions"
+                ]
+            },
+            "post": {
+                "description": "Runs it once from one of its triggers with the item given, changing nothing real. Its orders\ngo to a paper account made for the run, filled against the live book, even where the workflow\ntrades live. Telegram messages, webhooks, HTTP requests other than GET, HEAD and OPTIONS, and\ndataset rows are kept on the run instead of sent. What its nodes remember is the run's own. A\nWait ends at once, and a question takes the answer given, or stops the run there. It is kept\napart from the workflow's executions, a short while.",
+                "operationId": "testWorkflow",
+                "parameters": [
+                    {
+                        "description": "Workflow ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TestRunRequest",
+                                "summary": "body",
+                                "description": "What to test, from which trigger, with what"
+                            }
+                        }
+                    },
+                    "description": "What to test, from which trigger, with what",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Execution"
+                                }
+                            }
+                        },
+                        "description": "The run, with what it did instead of acting under test"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input or invalid_workflow"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "rate_limited: past the test runs a user may start in an hour"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
+                    }
+                ],
+                "summary": "Test a workflow",
+                "tags": [
+                    "executions"
+                ]
+            }
+        },
+        "/workflows/{id}/test-runs/trades": {
+            "post": {
+                "operationId": "listTestTrades",
+                "parameters": [
+                    {
+                        "description": "Workflow ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TestTradesRequest",
+                                "summary": "body",
+                                "description": "Which trigger, of which graph"
+                            }
+                        }
+                    },
+                    "description": "Which trigger, of which graph",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TestTradeList"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input or invalid_workflow"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
+                    }
+                ],
+                "summary": "Recent trades to test with",
+                "tags": [
+                    "executions"
                 ]
             }
         },

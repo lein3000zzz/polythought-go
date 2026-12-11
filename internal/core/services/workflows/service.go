@@ -94,6 +94,8 @@ type Service struct {
 	confirm    Confirmer           // optional: without it, tokens' and agents' live actions go ahead at once
 	history    History             // optional: without it, no switch is kept
 	runCap     *RunCap             // optional: without it, triggers run as often as they fire
+	tests      *TestRuns           // optional: without it, there are no test runs
+	testCap    *testCap
 	limits     func() Limits
 	log        logging.Logger
 	now        func() time.Time
@@ -305,6 +307,16 @@ func WithSwitchOnChecks(checks ...SwitchOnCheck) Option {
 // allowed is nil when the principal may save, switch on or run the workflow: its
 // credentials need the user's leave (D404), its orders their scope (D399).
 func (s *Service) allowed(ctx context.Context, p auth.Principal, w domain.Workflow) error {
+	if err := s.credentialsAllowed(p, w); err != nil {
+		return err
+	}
+
+	return s.mayTrade(ctx, p, w)
+}
+
+// credentialsAllowed is nil when the principal may have the workflow use its
+// credentials: a token or an agent needs its user's leave.
+func (s *Service) credentialsAllowed(p auth.Principal, w domain.Workflow) error {
 	if s.creds != nil && !p.MayUseCredentials() {
 		for _, n := range w.Nodes {
 			for _, name := range s.creds(n.Type) {
@@ -316,7 +328,7 @@ func (s *Service) allowed(ctx context.Context, p auth.Principal, w domain.Workfl
 		}
 	}
 
-	return s.mayTrade(ctx, p, w)
+	return nil
 }
 
 // Confirmer holds a token's or an agent's live action for its user to confirm (D406): nil to
@@ -1112,7 +1124,9 @@ func (s *Service) Execution(ctx context.Context, p auth.Principal, id domain.Wor
 		return domain.Execution{}, err
 	}
 
-	return s.executions.Get(ctx, id, execID)
+	e, err := s.executions.Get(ctx, id, execID)
+
+	return s.testForCaller(p, e), err
 }
 
 // CancelExecution cancels one of the workflow's executions that waits.

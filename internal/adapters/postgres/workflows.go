@@ -13,6 +13,7 @@ import (
 	jet "github.com/go-jet/jet/v2/postgres"
 	"github.com/go-jet/jet/v2/qrm"
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	"github.com/lein3000zzz/polythought-go/internal/adapters/postgres/gen/public/model"
 	"github.com/lein3000zzz/polythought-go/internal/adapters/postgres/gen/public/table"
@@ -644,6 +645,106 @@ type sampleDoc struct {
 	Error string          `json:"error,omitempty"`
 }
 
+// testDoc is how a test run's record is stored in the test column: what it did instead of
+// acting. Orders and holdings are kept as the domain has them.
+type testDoc struct {
+	Draft       bool                 `json:"draft,omitempty"`
+	StartedWith decimal.Decimal      `json:"startedWith"`
+	Cash        decimal.Decimal      `json:"cash"`
+	Orders      []domain.PlacedOrder `json:"orders,omitempty"`
+	Holdings    []domain.Holding     `json:"holdings,omitempty"`
+	Sent        []sentDoc            `json:"sent,omitempty"`
+	Notes       []noteDoc            `json:"notes,omitempty"`
+}
+
+type sentDoc struct {
+	NodeID   string          `json:"nodeId"`
+	Kind     string          `json:"kind"`
+	To       string          `json:"to"`
+	Personal bool            `json:"personal,omitempty"`
+	Method   string          `json:"method,omitempty"`
+	Headers  []string        `json:"headers,omitempty"`
+	Payload  json.RawMessage `json:"payload,omitempty"`
+	At       time.Time       `json:"at"`
+}
+
+type noteDoc struct {
+	NodeID string `json:"nodeId"`
+	Text   string `json:"text"`
+}
+
+// testOf is a test run's record as stored: nil for a real run.
+func testOf(t *domain.TestRun) (*string, error) {
+	if t == nil {
+		return nil, nil
+	}
+
+	doc := testDoc{
+		Draft: t.Draft, StartedWith: t.Account.StartedWith, Cash: t.Account.Cash, Orders: t.Account.Orders,
+		Holdings: t.Account.Holdings,
+	}
+
+	for _, sent := range t.Sent {
+		doc.Sent = append(doc.Sent, sentDoc{
+			NodeID: string(sent.NodeID), Kind: sent.Kind, To: sent.To, Personal: sent.Personal, Method: sent.Method,
+			Headers: sent.Headers, Payload: sent.Payload, At: sent.At,
+		})
+	}
+
+	for _, n := range t.Notes {
+		doc.Notes = append(doc.Notes, noteDoc{NodeID: string(n.NodeID), Text: n.Text})
+	}
+
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		return nil, err
+	}
+
+	text := string(raw)
+
+	return &text, nil
+}
+
+// fromTestDoc is a test run's record as kept, nil for a real run's.
+func fromTestDoc(raw *string) (*domain.TestRun, error) {
+	if raw == nil {
+		return nil, nil
+	}
+
+	dec := json.NewDecoder(strings.NewReader(*raw))
+	dec.UseNumber()
+
+	var doc testDoc
+	if err := dec.Decode(&doc); err != nil {
+		return nil, fmt.Errorf("postgres: decode a test run: %w", err)
+	}
+
+	t := &domain.TestRun{
+		Draft: doc.Draft,
+		Account: domain.TestAccount{
+			StartedWith: doc.StartedWith, Cash: doc.Cash, Orders: doc.Orders, Holdings: doc.Holdings,
+		},
+	}
+
+	for _, sent := range doc.Sent {
+		var buf bytes.Buffer
+		if err := json.Compact(&buf, sent.Payload); err == nil {
+			sent.Payload = buf.Bytes()
+		}
+
+		t.Sent = append(t.Sent, domain.Sent{
+			NodeID: domain.NodeID(sent.NodeID), Kind: sent.Kind, To: sent.To, Personal: sent.Personal, Method: sent.Method,
+			Headers: sent.Headers, Payload: sent.Payload, At: sent.At.UTC(),
+		})
+	}
+
+	for _, n := range doc.Notes {
+		t.Notes = append(t.Notes, domain.TestNote{NodeID: domain.NodeID(n.NodeID), Text: n.Text})
+	}
+
+	return t, nil
+}
+
 type Executions struct {
 	db *DB
 }
@@ -676,6 +777,11 @@ func (r *Executions) Save(ctx context.Context, e domain.Execution) error {
 		return err
 	}
 
+	test, err := testOf(e.Test)
+	if err != nil {
+		return err
+	}
+
 	ex := table.Executions
 
 	// An execution that waits is saved again when it carries on.
@@ -696,6 +802,7 @@ func (r *Executions) Save(ctx context.Context, e domain.Execution) error {
 		ByToken:         string(e.By.TokenID),
 		ByName:          e.By.Name,
 		ByConfirmed:     e.By.Confirmed,
+		Test:            test,
 	}).
 		ON_CONFLICT(ex.ID).
 		DO_UPDATE(jet.SET(
@@ -705,6 +812,7 @@ func (r *Executions) Save(ctx context.Context, e domain.Execution) error {
 			ex.Runs.SET(ex.EXCLUDED.Runs),
 			ex.WaitingOn.SET(ex.EXCLUDED.WaitingOn),
 			ex.WaitingUntil.SET(ex.EXCLUDED.WaitingUntil),
+			ex.Test.SET(ex.EXCLUDED.Test),
 		)).
 		ExecContext(ctx, r.db.conn(ctx))
 
@@ -718,7 +826,7 @@ func (r *Executions) RunStats(ctx context.Context, owner domain.UserID, hour, da
 	}
 
 	e, w := table.Executions, table.Workflows
-	theirs := w.OwnerID.EQ(jet.UUID(oid))
+	theirs := w.OwnerID.EQ(jet.UUID(oid)).AND(e.Test.IS_NULL()) // test runs are kept apart
 	failed := e.Status.EQ(jet.String(string(domain.ExecutionFailed)))
 	inHour, inDay := e.StartedAt.GT_EQ(jet.TimestampzT(hour)), e.StartedAt.GT_EQ(jet.TimestampzT(day))
 	// The rows where cond holds: CASE gives null elsewhere, which COUNT passes over. A
@@ -805,15 +913,24 @@ func (r *Executions) RunStats(ctx context.Context, owner domain.UserID, hour, da
 	return out, nil
 }
 
-// List returns the newest executions first.
+// List returns the newest executions first, test runs left out.
 func (r *Executions) List(ctx context.Context, workflowID domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error) {
+	return r.list(ctx, workflowID, f, table.Executions.Test.IS_NULL())
+}
+
+// ListTests returns the newest test runs first.
+func (r *Executions) ListTests(ctx context.Context, workflowID domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error) {
+	return r.list(ctx, workflowID, f, table.Executions.Test.IS_NOT_NULL())
+}
+
+func (r *Executions) list(ctx context.Context, workflowID domain.WorkflowID, f ports.PageFilter, kind jet.BoolExpression) (ports.Page[domain.Execution], error) {
 	wid, err := parseID(workflowID)
 	if err != nil {
 		return ports.Page[domain.Execution]{}, err
 	}
 
 	limit := pageLimit(f.Limit)
-	where := table.Executions.WorkflowID.EQ(jet.UUID(wid))
+	where := table.Executions.WorkflowID.EQ(jet.UUID(wid)).AND(kind)
 
 	if f.Cursor != "" {
 		before, err := uuid.Parse(f.Cursor)
@@ -875,6 +992,18 @@ func (r *Executions) Get(ctx context.Context, workflowID domain.WorkflowID, id d
 	return toExecution(m)
 }
 
+// DeleteTestsBefore deletes test runs that finished before then.
+func (r *Executions) DeleteTestsBefore(ctx context.Context, before time.Time) (int64, error) {
+	res, err := table.Executions.DELETE().
+		WHERE(table.Executions.Test.IS_NOT_NULL().AND(table.Executions.FinishedAt.LT(jet.TimestampzT(before)))).
+		ExecContext(ctx, r.db.conn(ctx))
+	if err != nil {
+		return 0, err
+	}
+
+	return res.RowsAffected()
+}
+
 func (r *Executions) DeleteFinishedBefore(ctx context.Context, before time.Time) (int64, error) {
 	res, err := table.Executions.DELETE().
 		WHERE(table.Executions.FinishedAt.LT(jet.TimestampzT(before))).
@@ -890,6 +1019,11 @@ func toExecution(m model.Executions) (domain.Execution, error) {
 	var runs []runDoc
 	if err := json.Unmarshal([]byte(m.Runs), &runs); err != nil {
 		return domain.Execution{}, fmt.Errorf("postgres: decode execution runs: %w", err)
+	}
+
+	test, err := fromTestDoc(m.Test)
+	if err != nil {
+		return domain.Execution{}, err
 	}
 
 	e := domain.Execution{
@@ -908,6 +1042,7 @@ func toExecution(m model.Executions) (domain.Execution, error) {
 			GrantID: domain.GrantID(m.ByGrant), TokenID: domain.APITokenID(m.ByToken), Name: m.ByName,
 			How: domain.ActorHow(m.ByHow), Confirmed: m.ByConfirmed,
 		},
+		Test: test,
 	}
 
 	for i, r := range runs {

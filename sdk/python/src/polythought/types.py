@@ -187,6 +187,7 @@ __all__ = [
     "RunCounts",
     "RunRequest",
     "RunStats",
+    "SentItem",
     "ServerVersion",
     "SessionKey",
     "SessionKeySigning",
@@ -213,7 +214,15 @@ __all__ = [
     "TemplateCustomNode",
     "TemplateInput",
     "TemplatePage",
+    "TestAccount",
     "TestMailRequest",
+    "TestNote",
+    "TestRun",
+    "TestRunRequest",
+    "TestTrade",
+    "TestTradeList",
+    "TestTradesRequest",
+    "TradePick",
     "TraderResult",
     "TraderSummary",
     "TradingResult",
@@ -908,6 +917,8 @@ class Execution(TypedDict):
     runs: list[NodeRun]
     startedAt: str
     status: Literal["running", "waiting", "succeeded", "failed", "cancelled"]
+    # Test is what a test run did instead of acting; absent for a real run.
+    test: NotRequired[TestRun]
     triggeredBy: str
     # WaitingOn is the node a waiting execution paused at, and WaitingUntil when the wait ends at
     # the latest.
@@ -1992,6 +2003,22 @@ class RunStats(TypedDict):
     week: RunCounts
 
 
+class SentItem(TypedDict):
+    at: str
+    # Headers name the headers it would have sent; their values are not kept.
+    headers: NotRequired[list[str]]
+    # Kind is what it is: a Telegram message or question, a webhook's POST, an HTTP request that
+    # could change something, rows for a dataset, or a task for your agents.
+    kind: Literal["telegram", "question", "webhook", "http", "dataset", "agentTask"]
+    # Method is an HTTP request's.
+    method: NotRequired[str]
+    nodeId: str
+    # Payload is all it would have sent: a message, a body, rows.
+    payload: NotRequired[Any]
+    # To is where it would have gone: an address, a dataset, your Telegram.
+    to: str
+
+
 class ServerVersion(TypedDict):
     # Commit is the full hash it was built from; empty where unknown.
     commit: str
@@ -2230,9 +2257,98 @@ class TemplatePage(TypedDict):
     templates: list[Template]
 
 
+class TestAccount(TypedDict):
+    cash: str
+    holdings: list[Holding]
+    orders: list[Order]
+    startedWith: str
+
+
 class TestMailRequest(TypedDict):
     # To is the address the test email goes to.
     to: str
+
+
+class TestNote(TypedDict):
+    nodeId: str
+    text: str
+
+
+class TestRun(TypedDict):
+    # Account is the paper account made for it, thrown away after: its orders, and the cash and
+    # holdings they left.
+    account: TestAccount
+    # Draft says it ran a graph not saved.
+    draft: NotRequired[bool]
+    # Notes say where it went otherwise than a real run would, node by node.
+    notes: list[TestNote]
+    # Sent is what it would have sent, in order, kept instead.
+    sent: list[SentItem]
+
+
+class TestRunRequest(TypedDict):
+    # Answers are what to answer the nodes that ask, by node ID: a Telegram question with a
+    # button's text, or its index from 0; a Local agent with what your agents would answer. A node
+    # that asks with no answer here stops the run there.
+    answers: NotRequired[dict[str, Any]]
+    # Body and Query are the call an inbound webhook trigger runs as if it had.
+    body: NotRequired[Any]
+    # Item is what the trigger would have emitted: one item's fields, or a list of items, held to
+    # the fields the trigger emits. Manual and schedule triggers need none, an inbound webhook
+    # takes body and query instead, and a Wallet activity trigger may pick a trade instead.
+    item: NotRequired[Any]
+    # Port is the trigger's output the item goes out of; left out, its first.
+    port: NotRequired[str]
+    query: NotRequired[dict[str, list[str]]]
+    # Trade picks one of the followed traders' recent trades for a Wallet activity trigger to
+    # replay; left out with no item, it replays the latest the trigger would start on.
+    trade: NotRequired[TradePick]
+    # Trigger is the trigger node to start from; left out means the only one.
+    trigger: NotRequired[str]
+    # Workflow is the graph to test, not saved, such as the editor's draft; left out tests the
+    # workflow as saved. Its name may be left empty.
+    workflow: NotRequired[WorkflowDefinition]
+
+
+class TestTrade(TypedDict):
+    at: str
+    dollars: str
+    # Item is the item the trigger would have started the workflow with.
+    item: dict[str, Any]
+    # Key picks it for a test run.
+    key: str
+    marketId: NotRequired[str]
+    outcome: NotRequired[str]
+    price: str
+    question: NotRequired[str]
+    shares: str
+    side: Literal["buy", "sell"]
+    # Skip says why the trigger would have skipped it; a test run replays it all the same.
+    skip: NotRequired[str]
+    tokenId: str
+    trader: str
+    traderLabel: str
+    traderName: NotRequired[str]
+
+
+class TestTradeList(TypedDict):
+    trades: list[TestTrade]
+
+
+class TestTradesRequest(TypedDict):
+    # Trader narrows them to one followed trader's, by address.
+    trader: NotRequired[str]
+    # Trigger is the Wallet activity trigger; left out means the only trigger.
+    trigger: NotRequired[str]
+    # Workflow is the graph, not saved, whose trigger to read; left out, the saved one's.
+    workflow: NotRequired[WorkflowDefinition]
+
+
+class TradePick(TypedDict):
+    # Key is the trade's, as the trades list gives it; left out, their latest.
+    key: NotRequired[str]
+    # Trader is their address; left out, any trader the trigger follows.
+    trader: NotRequired[str]
 
 
 class TraderResult(TypedDict):

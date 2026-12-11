@@ -395,6 +395,21 @@ func (s *Service) Record(ctx context.Context, d domain.Dataset, raw []json.RawMe
 	return refused, s.add(ctx, d, rows, total)
 }
 
+// Refused are the rows Record would refuse, by their index, without recording any: for a
+// test run, which keeps the rest instead.
+func (s *Service) Refused(d domain.Dataset, raw []json.RawMessage) map[int]error {
+	now := s.deps.Now().UTC()
+	refused := map[int]error{}
+
+	for i, r := range raw {
+		if _, why := s.rowOf(d, r, now); why != "" {
+			refused[i] = invalid("the row %s", why)
+		}
+	}
+
+	return refused
+}
+
 // add appends rows checked already: the oldest go past d's Keep rows; without it, rows past
 // the instance's most are refused, as are rows past the owner's storage.
 func (s *Service) add(ctx context.Context, d domain.Dataset, rows []ports.NewRow, total int64) error {

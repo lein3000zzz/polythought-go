@@ -56,6 +56,10 @@ type Execution struct {
 	// By is the agent or token behind it (D407): one that ran it by hand, or switched its
 	// workflow on, or changed it while on; zero for the user.
 	By Actor
+
+	// Test is what a test run did instead of acting; nil for a real run. A test run is
+	// kept apart: nothing a real run feeds counts it.
+	Test *TestRun
 }
 
 // NodeRun records one node's part in an execution, with item counts per port.

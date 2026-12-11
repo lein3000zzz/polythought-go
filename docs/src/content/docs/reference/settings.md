@@ -191,6 +191,18 @@ The most runs a workflow's triggers may start in an hour. The one past it does n
 | Default | `1000` |
 | Applies | at once |
 
+### Test runs per user per hour
+
+The most test runs one user, with their agents and tokens, may start in an hour. A test run changes nothing real, but it reads markets and may call a model. The one past it is refused, saying so. 0 for no limit.
+
+| | |
+|---|---|
+| Key | `workflows.max_test_runs_per_hour` |
+| Environment variable | `POLYTHOUGHT_WORKFLOWS_MAX_TEST_RUNS_PER_HOUR` |
+| Kind | whole number |
+| Default | `60` |
+| Applies | at once |
+
 ### HTTP requests per node per run
 
 The most requests an HTTP request node makes in a run, one an item. The items past it fail, saying why.
@@ -287,6 +299,18 @@ Who switched each workflow on or off, to paper or live, reset its paper account 
 | Environment variable | `POLYTHOUGHT_EXECUTIONS_HISTORY_RETENTION` |
 | Kind | duration, e.g. `30s`, `5m`, `168h` |
 | Default | `2160h` |
+| Applies | at once |
+
+### Keep test runs for
+
+Test runs older than this are deleted, checked every hour, or sooner by Keep executions for when that is shorter. They are kept apart from other executions.
+
+| | |
+|---|---|
+| Key | `executions.test_run_retention` |
+| Environment variable | `POLYTHOUGHT_EXECUTIONS_TEST_RUN_RETENTION` |
+| Kind | duration, e.g. `30s`, `5m`, `168h` |
+| Default | `72h` |
 | Applies | at once |
 
 ### Waiting executions per user

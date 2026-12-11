@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/lein3000zzz/polythought-go/internal/core/engine"
+	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 	pluginv1 "github.com/lein3000zzz/polythought-go/pkg/plugin/v1"
 )
 
@@ -96,6 +97,12 @@ func (n *proxyNode) run(ctx context.Context, rc engine.RunContext, in engine.Por
 	}
 
 	s := &session{ctx: ctx, rc: rc, typ: n.typ, trades: n.trades, params: map[engine.ItemRef]engine.Params{}}
+
+	// What it asks of Polythought stays in a test run; what its own process does is its own.
+	if sb := ports.SandboxOf(ctx); sb != nil {
+		sb.Note(rc.NodeID, "A plugin's node: what it asked of Polythought stayed in the test run, but the plugin's "+
+			"own process is beyond its reach, such as the files it keeps.")
+	}
 
 	for _, port := range slices.Sorted(maps.Keys(in)) {
 		input := &pluginv1.Input{Port: port}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/cloudwego/hertz/pkg/common/ut"
 	"github.com/lein3000zzz/the-watchers/pkg/observability"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -54,6 +55,22 @@ func TestWorkflowRoutes(t *testing.T) {
 				"error": {{JSON: json.RawMessage(`{"v":1}`), Error: "boom"}},
 			},
 		}},
+	}
+
+	tested := exec
+	tested.Test = &domain.TestRun{
+		Draft: true,
+		Account: domain.TestAccount{
+			StartedWith: decimal.RequireFromString("1000"), Cash: decimal.RequireFromString("995.5"),
+			Orders: []domain.PlacedOrder{{ID: "o1", Status: domain.OrderFilled, OrderRequest: domain.OrderRequest{
+				Mode: domain.ModePaper, TokenID: "t1", Side: domain.SideBuy, Price: decimal.RequireFromString("0.45"),
+			}}},
+		},
+		Sent: []domain.Sent{{
+			NodeID: "hook", Kind: domain.SentWebhook, To: "https://example.com/hook", Method: "POST",
+			Headers: []string{"Authorization"}, Payload: json.RawMessage(`{"a":1}`), At: created,
+		}},
+		Notes: []domain.TestNote{{NodeID: "wait", Text: "It went on at once."}},
 	}
 
 	tests := []struct {
@@ -300,6 +317,62 @@ func TestWorkflowRoutes(t *testing.T) {
 			},
 			wantStatus: http.StatusBadRequest,
 			wantBody:   []string{`"code":"invalid_input"`, `only those take a body and a query`},
+		},
+		{
+			name: "test a draft from a trigger with an item, answering its question",
+			req: request{
+				method: "POST", path: "/api/v1/workflows/wf-1/test-runs", headers: cookie,
+				body: `{"workflow":{"name":"","nodes":[{"id":"t","type":"trigger.market","position":{"x":0,"y":0}}],"connections":[]},` +
+					`"trigger":"t","item":{"price":0.420},"answers":{"ask":"Yes"},"trade":{"trader":"0xabc","key":"k"}}`,
+			},
+			setup: func(w *httpapimocks.MockWorkflowService, _ *httpapimocks.MockNodeTypes) {
+				w.EXPECT().TestRun(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), mock.MatchedBy(func(t workflows.Test) bool {
+					return t.Definition != nil && t.Definition.Nodes[0].Type == "trigger.market" && t.Trigger == "t" &&
+						string(t.Item) == `{"price":0.420}` && string(t.Answers["ask"]) == `"Yes"` &&
+						t.Trade.Trader == "0xabc" && t.Trade.Key == "k"
+				})).Return(tested, nil)
+			},
+			wantStatus: http.StatusOK,
+			wantBody: []string{
+				`"test":{`, `"draft":true`, `"startedWith":"1000"`, `"cash":"995.5"`, `"status":"filled"`,
+				`"kind":"webhook"`, `"to":"https://example.com/hook"`, `"payload":{"a":1}`, `"headers":["Authorization"]`,
+				`"text":"It went on at once."`,
+			},
+		},
+		{
+			name: "test runs, listed apart",
+			req:  request{method: "GET", path: "/api/v1/workflows/wf-1/test-runs", headers: cookie},
+			setup: func(w *httpapimocks.MockWorkflowService, _ *httpapimocks.MockNodeTypes) {
+				w.EXPECT().TestRuns(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), ports.PageFilter{}).
+					Return(ports.Page[domain.Execution]{Items: []domain.Execution{tested}}, nil)
+			},
+			wantStatus: http.StatusOK,
+			wantBody:   []string{`"executions":[{`, `"test":{`},
+		},
+		{
+			name: "recent trades to test with",
+			req:  request{method: "POST", path: "/api/v1/workflows/wf-1/test-runs/trades", body: `{"trigger":"wallet"}`, headers: cookie},
+			setup: func(w *httpapimocks.MockWorkflowService, _ *httpapimocks.MockNodeTypes) {
+				w.EXPECT().TestTrades(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), (*workflows.Definition)(nil), domain.NodeID("wallet"), domain.WalletAddress("")).
+					Return([]workflows.TestTrade{{
+						Key: "k1", Label: "Alex", Skip: "it follows no sells",
+						Trade: domain.TraderTrade{Wallet: "0xabc", Side: domain.SideSell, TokenID: "t1", Shares: decimal.RequireFromString("10"),
+							Price: decimal.RequireFromString("0.42"), Dollars: decimal.RequireFromString("4.2"), At: created},
+						Item: map[string]any{"price": decimal.RequireFromString("0.42"), "at": created},
+					}}, nil)
+			},
+			wantStatus: http.StatusOK,
+			wantBody:   []string{`"key":"k1"`, `"traderLabel":"Alex"`, `"skip":"it follows no sells"`, `"item":{"at":"2026-`, `"price":"0.42"`},
+		},
+		{
+			name: "past the test runs an hour",
+			req:  request{method: "POST", path: "/api/v1/workflows/wf-1/test-runs", body: `{}`, headers: cookie},
+			setup: func(w *httpapimocks.MockWorkflowService, _ *httpapimocks.MockNodeTypes) {
+				w.EXPECT().TestRun(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), workflows.Test{}).
+					Return(domain.Execution{}, fmt.Errorf("%w: at most 60 test runs an hour", domain.ErrRateLimited))
+			},
+			wantStatus: http.StatusTooManyRequests,
+			wantBody:   []string{`"code":"rate_limited"`},
 		},
 		{
 			name: "executions",

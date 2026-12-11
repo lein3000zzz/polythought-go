@@ -581,6 +581,56 @@ func (h *Hub) walletFills(ctx context.Context, w domain.WalletAddress, since tim
 	return fills, nil
 }
 
+// Recent are a wallet's latest trades, the newest first, at most limit: read from the
+// Data API as a catch-up reads them, a trade a transaction's fills of one outcome and
+// side, its market named. For a test run that replays one as Wallet activity would have.
+func (h *Hub) Recent(ctx context.Context, wallet domain.WalletAddress, limit int) ([]domain.TraderTrade, error) {
+	page, err := h.history.Trades(ctx, ports.TradeFilter{Wallet: wallet, Makers: true, Limit: max(limit, 1) * 4})
+	if err != nil {
+		return nil, err
+	}
+
+	var (
+		keys   []key
+		groups = map[key][]domain.Fill{}
+	)
+
+	for _, t := range page.Items {
+		w, err := domain.ParseAddress(string(t.Wallet))
+		if err != nil {
+			continue
+		}
+
+		f := domain.Fill{
+			Wallet: w, TxHash: t.TxHash, TokenID: t.TokenID, MarketID: t.MarketID, Outcome: t.Outcome,
+			Title: t.Title, Slug: t.Slug, EventSlug: t.EventSlug, Side: t.Side, Price: t.Price, Size: t.Size,
+			At: t.At, Name: t.Name,
+		}
+
+		k := keyOf(f)
+		if _, seen := groups[k]; !seen {
+			keys = append(keys, k)
+		}
+
+		groups[k] = append(groups[k], f)
+	}
+
+	trades := make([]domain.TraderTrade, 0, len(keys))
+	for _, k := range keys {
+		trades = append(trades, tradeOf(groups[k], domain.RoleUnknown))
+	}
+
+	slices.SortStableFunc(trades, func(a, b domain.TraderTrade) int { return b.At.Compare(a.At) })
+
+	if len(trades) > limit {
+		trades = trades[:limit]
+	}
+
+	h.name(ctx, trades)
+
+	return trades, nil
+}
+
 // forget drops what is too old to matter: delivered trades, takers, gatherings that
 // never settled.
 func (h *Hub) forget(now time.Time) {

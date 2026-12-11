@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -327,6 +328,65 @@ func TestExecutions(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, second.Items, 1)
 			assert.Equal(t, ids[0], second.Items[0].ID)
+		}},
+		{"test runs kept apart", func(t *testing.T, execs *postgres.Executions, w domain.Workflow) {
+			normal := newExecution(w, at, domain.ExecutionSucceeded)
+			test := newExecution(w, at.Add(time.Minute), domain.ExecutionSucceeded)
+			test.Test = &domain.TestRun{
+				Draft: true,
+				Account: domain.TestAccount{
+					StartedWith: decimal.RequireFromString("1000"), Cash: decimal.RequireFromString("990.5"),
+					Orders: []domain.PlacedOrder{{
+						ID: "o1", OrderRequest: domain.OrderRequest{WorkflowID: w.ID, TokenID: "t1", Side: domain.SideBuy, Mode: domain.ModePaper},
+						Status: domain.OrderFilled, CreatedAt: at,
+					}},
+					Holdings: []domain.Holding{{WorkflowID: w.ID, Mode: domain.ModePaper, TokenID: "t1", Shares: decimal.RequireFromString("10")}},
+				},
+				Sent: []domain.Sent{{
+					NodeID: "hook", Kind: domain.SentWebhook, To: "https://example.com/x", Personal: true, Method: "POST",
+					Headers: []string{"Authorization"}, Payload: json.RawMessage(`{"a":1}`), At: at,
+				}},
+				Notes: []domain.TestNote{{NodeID: "wait", Text: "It went on at once."}},
+			}
+
+			require.NoError(t, execs.Save(ctx, normal))
+			require.NoError(t, execs.Save(ctx, test))
+
+			runs, err := execs.List(ctx, w.ID, ports.PageFilter{})
+			require.NoError(t, err)
+			require.Len(t, runs.Items, 1)
+			assert.Equal(t, normal.ID, runs.Items[0].ID)
+			assert.Nil(t, runs.Items[0].Test)
+
+			tests, err := execs.ListTests(ctx, w.ID, ports.PageFilter{})
+			require.NoError(t, err)
+			require.Len(t, tests.Items, 1)
+			assert.Equal(t, test.ID, tests.Items[0].ID)
+
+			got, err := execs.Get(ctx, w.ID, test.ID)
+			require.NoError(t, err)
+			require.NotNil(t, got.Test)
+			assert.True(t, got.Test.Draft)
+			assert.True(t, decimal.RequireFromString("990.5").Equal(got.Test.Account.Cash))
+			require.Len(t, got.Test.Account.Orders, 1)
+			assert.Equal(t, domain.OrderID("o1"), got.Test.Account.Orders[0].ID)
+			require.Len(t, got.Test.Account.Holdings, 1)
+			assert.True(t, decimal.RequireFromString("10").Equal(got.Test.Account.Holdings[0].Shares))
+			assert.Equal(t, test.Test.Sent, got.Test.Sent)
+			assert.Equal(t, test.Test.Notes, got.Test.Notes)
+
+			stats, err := execs.RunStats(ctx, w.OwnerID, at.Add(-time.Hour), at.Add(-24*time.Hour), at.Add(-7*24*time.Hour))
+			require.NoError(t, err)
+			require.Len(t, stats, 1)
+			assert.Equal(t, 1, stats[0].Week.Runs, "a test run is not counted")
+			assert.Equal(t, normal.ID, stats[0].Last.ID, "nor is it the latest run")
+
+			n, err := execs.DeleteTestsBefore(ctx, at.Add(time.Hour))
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), n, "only test runs go")
+
+			_, err = execs.Get(ctx, w.ID, normal.ID)
+			assert.NoError(t, err)
 		}},
 		{"retention pruning", func(t *testing.T, execs *postgres.Executions, w domain.Workflow) {
 			old := newExecution(w, at.Add(-48*time.Hour), domain.ExecutionSucceeded)

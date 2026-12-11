@@ -115,6 +115,72 @@ func (_c *MockExecutionRepository_DeleteFinishedBefore_Call) RunAndReturn(run fu
 	return _c
 }
 
+// DeleteTestsBefore provides a mock function for the type MockExecutionRepository
+func (_mock *MockExecutionRepository) DeleteTestsBefore(ctx context.Context, before time.Time) (int64, error) {
+	ret := _mock.Called(ctx, before)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteTestsBefore")
+	}
+
+	var r0 int64
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time) (int64, error)); ok {
+		return returnFunc(ctx, before)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time) int64); ok {
+		r0 = returnFunc(ctx, before)
+	} else {
+		r0 = ret.Get(0).(int64)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time) error); ok {
+		r1 = returnFunc(ctx, before)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockExecutionRepository_DeleteTestsBefore_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteTestsBefore'
+type MockExecutionRepository_DeleteTestsBefore_Call struct {
+	*mock.Call
+}
+
+// DeleteTestsBefore is a helper method to define mock.On call
+//   - ctx context.Context
+//   - before time.Time
+func (_e *MockExecutionRepository_Expecter) DeleteTestsBefore(ctx any, before any) *MockExecutionRepository_DeleteTestsBefore_Call {
+	return &MockExecutionRepository_DeleteTestsBefore_Call{Call: _e.mock.On("DeleteTestsBefore", ctx, before)}
+}
+
+func (_c *MockExecutionRepository_DeleteTestsBefore_Call) Run(run func(ctx context.Context, before time.Time)) *MockExecutionRepository_DeleteTestsBefore_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 time.Time
+		if args[1] != nil {
+			arg1 = args[1].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockExecutionRepository_DeleteTestsBefore_Call) Return(n int64, err error) *MockExecutionRepository_DeleteTestsBefore_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *MockExecutionRepository_DeleteTestsBefore_Call) RunAndReturn(run func(ctx context.Context, before time.Time) (int64, error)) *MockExecutionRepository_DeleteTestsBefore_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Get provides a mock function for the type MockExecutionRepository
 func (_mock *MockExecutionRepository) Get(ctx context.Context, workflowID domain.WorkflowID, id domain.ExecutionID) (domain.Execution, error) {
 	ret := _mock.Called(ctx, workflowID, id)
@@ -255,6 +321,78 @@ func (_c *MockExecutionRepository_List_Call) Return(page ports.Page[domain.Execu
 }
 
 func (_c *MockExecutionRepository_List_Call) RunAndReturn(run func(ctx context.Context, workflowID domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error)) *MockExecutionRepository_List_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListTests provides a mock function for the type MockExecutionRepository
+func (_mock *MockExecutionRepository) ListTests(ctx context.Context, workflowID domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error) {
+	ret := _mock.Called(ctx, workflowID, f)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListTests")
+	}
+
+	var r0 ports.Page[domain.Execution]
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.WorkflowID, ports.PageFilter) (ports.Page[domain.Execution], error)); ok {
+		return returnFunc(ctx, workflowID, f)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.WorkflowID, ports.PageFilter) ports.Page[domain.Execution]); ok {
+		r0 = returnFunc(ctx, workflowID, f)
+	} else {
+		r0 = ret.Get(0).(ports.Page[domain.Execution])
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.WorkflowID, ports.PageFilter) error); ok {
+		r1 = returnFunc(ctx, workflowID, f)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockExecutionRepository_ListTests_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListTests'
+type MockExecutionRepository_ListTests_Call struct {
+	*mock.Call
+}
+
+// ListTests is a helper method to define mock.On call
+//   - ctx context.Context
+//   - workflowID domain.WorkflowID
+//   - f ports.PageFilter
+func (_e *MockExecutionRepository_Expecter) ListTests(ctx any, workflowID any, f any) *MockExecutionRepository_ListTests_Call {
+	return &MockExecutionRepository_ListTests_Call{Call: _e.mock.On("ListTests", ctx, workflowID, f)}
+}
+
+func (_c *MockExecutionRepository_ListTests_Call) Run(run func(ctx context.Context, workflowID domain.WorkflowID, f ports.PageFilter)) *MockExecutionRepository_ListTests_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.WorkflowID
+		if args[1] != nil {
+			arg1 = args[1].(domain.WorkflowID)
+		}
+		var arg2 ports.PageFilter
+		if args[2] != nil {
+			arg2 = args[2].(ports.PageFilter)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockExecutionRepository_ListTests_Call) Return(page ports.Page[domain.Execution], err error) *MockExecutionRepository_ListTests_Call {
+	_c.Call.Return(page, err)
+	return _c
+}
+
+func (_c *MockExecutionRepository_ListTests_Call) RunAndReturn(run func(ctx context.Context, workflowID domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error)) *MockExecutionRepository_ListTests_Call {
 	_c.Call.Return(run)
 	return _c
 }

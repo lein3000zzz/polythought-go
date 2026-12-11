@@ -3,6 +3,7 @@ package pluginhost
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,8 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/lein3000zzz/polythought-go/internal/adapters/webhook"
+	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 	"github.com/lein3000zzz/polythought-go/pkg/plugin"
 	pluginv1 "github.com/lein3000zzz/polythought-go/pkg/plugin/v1"
 )
@@ -97,6 +100,13 @@ func (a *api) Fetch(ctx context.Context, req *pluginv1.FetchRequest) (*pluginv1.
 		host := hreq.URL.Hostname()
 		span.SetAttributes(attribute.String("http.request.method", hreq.Method), attribute.String("server.address", host))
 
+		// A test run sends only what reads: the rest it keeps, answered 204 No Content.
+		if sb := ports.SandboxOf(ctx); sb != nil && !ports.OnlyReads(hreq.Method) {
+			keep(sb, s.rc.NodeID, hreq, req.GetBody())
+
+			return &pluginv1.FetchResponse{Status: http.StatusNoContent}, nil
+		}
+
 		resp, err := a.http.Do(hreq)
 		if err != nil {
 			return nil, a.fetchError(ctx, s, host, err)
@@ -129,6 +139,36 @@ func (a *api) Fetch(ctx context.Context, req *pluginv1.FetchRequest) (*pluginv1.
 
 		return out, nil
 	})
+}
+
+// keep keeps a request a test run did not send. Its headers are kept by name and its
+// query's values hidden: a plugin may put a credential in either.
+func keep(sb ports.Sandbox, node domain.NodeID, req *http.Request, body []byte) {
+	u := *req.URL
+	if q := u.Query(); len(q) > 0 {
+		for name := range q {
+			q.Set(name, "(hidden)")
+		}
+
+		u.RawQuery = q.Encode()
+	}
+
+	raw := json.RawMessage("null")
+	if trimmed := bytes.TrimSpace(body); len(trimmed) > 0 {
+		if json.Valid(trimmed) {
+			raw = trimmed
+		} else if text, err := json.Marshal(string(body)); err == nil {
+			raw = text
+		}
+	}
+
+	sb.Capture(domain.Sent{
+		NodeID: node, Kind: domain.SentHTTP, To: u.String(), Method: req.Method,
+		Headers: slices.Sorted(maps.Keys(req.Header)), Payload: raw,
+	})
+
+	sb.Note(node, fmt.Sprintf("Its plugin's %s to %s was not sent: a test run sends only requests that read. "+
+		"The plugin got 204 No Content instead.", req.Method, u.Hostname()))
 }
 
 // request is the plugin's request, held to its permissions and the run's limits.
