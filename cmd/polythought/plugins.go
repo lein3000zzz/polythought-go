@@ -46,7 +46,7 @@ func (a *app) initPlugins(ctx context.Context, pmc polymarket, allowPrivate func
 		Unsandboxed:  func() bool { return a.settings.Current().Bool(config.KeyPluginUnsandboxed) },
 		Caps:         func(id string) pluginhost.Caps { return pluginCaps(a.settings.Current(), a.plugins.CapsOf(id)) },
 		Data: pluginhost.Data{
-			Events: pmc.reader, Books: pmc.reader, History: pmc.reader, Trades: pmc.reader, Positions: pmc.reader,
+			Events: pmc.reader, Books: a.quotes.Books(pmc.reader), History: pmc.reader, Trades: pmc.reader, Positions: pmc.reader,
 			Wallets: postgres.NewWallets(a.db),
 		},
 		Telegram: pluginhost.Telegram{Messenger: a.telegram, Asker: a.telegram, Reminder: a.notify},
