@@ -33,8 +33,8 @@ func (e *exposures) HoldingsAcross(_ context.Context, owner domain.UserID, mode 
 	return []ports.MarketHolding{{
 		Market: "0xm", Token: "t-yes", Shares: dec("20"), Cost: dec("10.2"), RestingShares: dec("5"), Resting: dec("2"),
 		Workflows: []ports.MarketHolder{
-			{WorkflowID: "wf-1", Name: "NEH v1", Shares: dec("20"), Cost: dec("10.2")},
-			{WorkflowID: "wf-2", Name: "NEH long", Deleted: true, RestingShares: dec("5"), Resting: dec("2")},
+			{WorkflowID: "wf-1", Name: "near v1", Shares: dec("20"), Cost: dec("10.2")},
+			{WorkflowID: "wf-2", Name: "near long", Deleted: true, RestingShares: dec("5"), Resting: dec("2")},
 		},
 	}}, nil
 }
@@ -81,8 +81,8 @@ func TestHoldings(t *testing.T) {
 			"mode": "paper", "marketId": "0xm", "tokenId": "t-yes",
 			"shares": "20", "cost": "10.20", "restingShares": "5", "resting": "2.00",
 			"workflows": [
-				{"id": "wf-1", "name": "NEH v1", "deleted": false, "shares": "20", "cost": "10.20", "restingShares": "0", "resting": "0.00"},
-				{"id": "wf-2", "name": "NEH long", "deleted": true, "shares": "0", "cost": "0.00", "restingShares": "5", "resting": "2.00"}
+				{"id": "wf-1", "name": "near v1", "deleted": false, "shares": "20", "cost": "10.20", "restingShares": "0", "resting": "0.00"},
+				{"id": "wf-2", "name": "near long", "deleted": true, "shares": "0", "cost": "0.00", "restingShares": "5", "resting": "2.00"}
 			]
 		}]`, answer)
 

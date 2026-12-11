@@ -60,7 +60,7 @@ func TestOwnerExposure(t *testing.T) {
 	wallet := seedWallet(t, db, alice, "0x7777777777777777777777777777777777777777")
 	theirs := seedWallet(t, db, bob, "0x8888888888888888888888888888888888888888")
 
-	v1, long, gone, bobs := newWorkflow(alice.ID, "NEH v1"), newWorkflow(alice.ID, "NEH long"), newWorkflow(alice.ID, "gone"),
+	v1, long, gone, bobs := newWorkflow(alice.ID, "near v1"), newWorkflow(alice.ID, "near long"), newWorkflow(alice.ID, "gone"),
 		newWorkflow(bob.ID, "bob's")
 	for _, w := range []domain.Workflow{v1, long, gone, bobs} {
 		require.NoError(t, workflows.Create(ctx, w))
@@ -141,7 +141,7 @@ func TestOwnerExposure(t *testing.T) {
 
 	require.Len(t, e.Buys, 2, "buys resting or pending, alice's, live, in the market")
 	assert.Equal(t, open.ID, e.Buys[0].ID)
-	assert.Equal(t, "NEH long", e.Buys[0].Workflow)
+	assert.Equal(t, "near long", e.Buys[0].Workflow)
 	assert.False(t, e.Buys[0].Deleted)
 	assert.Equal(t, pending.ID, e.Buys[1].ID)
 
@@ -153,6 +153,6 @@ func TestOwnerExposure(t *testing.T) {
 	paper, err := ledger.OwnerExposure(ctx, alice.ID, domain.ModePaper, "0xm")
 	require.NoError(t, err)
 	require.Len(t, paper.Holdings, 1)
-	assert.Equal(t, "NEH v1", paper.Holdings[0].Workflow)
+	assert.Equal(t, "near v1", paper.Holdings[0].Workflow)
 	require.Len(t, paper.Buys, 1)
 }
