@@ -36,7 +36,7 @@ func (a *app) initPlugins(ctx context.Context, pmc polymarket, allowPrivate func
 	a.pluginRuntime = pluginhost.NewRuntime(ctx, pluginhost.Deps{
 		Util:         a.util,
 		Credentials:  a.credentials,
-		Store:        postgres.NewPluginStore(a.db),
+		Store:        a.sandboxed.store,
 		AllowPrivate: allowPrivate,
 		Proxy:        proxy,
 		Limits:       func() pluginhost.Limits { return pluginLimits(a.settings.Current()) },
@@ -49,8 +49,9 @@ func (a *app) initPlugins(ctx context.Context, pmc polymarket, allowPrivate func
 			Events: pmc.reader, Books: a.quotes.Books(pmc.reader), History: pmc.reader, Trades: pmc.reader, Positions: pmc.reader,
 			Wallets: postgres.NewWallets(a.db),
 		},
-		Telegram: pluginhost.Telegram{Messenger: a.telegram, Asker: a.telegram, Reminder: a.notify},
-		Trading:  pluginhost.Trading{Orders: a.trading, Batches: a.trading, Canceller: a.trading},
+		// A test run's plugin nodes keep what they would send, store or trade to the run.
+		Telegram: pluginhost.Telegram{Messenger: a.sandboxed.messenger, Asker: a.sandboxed.asker, Reminder: a.sandboxed.reminder},
+		Trading:  pluginhost.Trading{Orders: a.sandboxed.trading, Batches: a.sandboxed.trading, Canceller: a.sandboxed.trading},
 	}, a.registry, pluginhost.WithChecks(func(id, version string) error {
 		return a.plugins.CheckFiles(ctx, id, version) // held to what was installed and approved (P16)
 	}, a.notify.PluginCrashed))

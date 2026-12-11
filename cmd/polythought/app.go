@@ -64,6 +64,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/services/stats"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/tasks"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/telegram"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/testruns"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/tradearchive"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/traders"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/trading"
@@ -174,6 +175,7 @@ type app struct {
 	codeGate        auth.CodeGate
 	plugins         *plugins.Service
 	pluginRuntime   *pluginhost.Runtime
+	sandboxed       sandboxedPorts // the ports nodes act through, which a test run keeps to itself
 
 	restartOnce sync.Once
 	restartc    chan struct{} // closed when an admin asked for a restart
@@ -430,6 +432,7 @@ func (a *app) newMCP() (*mcpserver.Server, error) {
 		Workflows:     a.workflows,
 		Hooks:         a.hooks,
 		Edit:          a.workflows,
+		Tests:         a.workflows,
 		Code:          workflowCode{code: a.code, gate: a.codeGate},
 		CustomNodes:   a.customNodes,
 		Credentials:   a.credentials,
@@ -722,6 +725,16 @@ func (c codeTypes) Declarations(ctx context.Context, p auth.Principal) ([]ports.
 	}
 
 	return tscompiler.Declarations(reg.Types()), nil
+}
+
+// sandboxedPorts are the ports nodes act through that plugins' nodes act through too, each
+// keeping what a test run does to the run.
+type sandboxedPorts struct {
+	trading   testruns.Trading
+	messenger testruns.Messenger
+	asker     testruns.Asker
+	reminder  testruns.Reminder
+	store     testruns.PluginStore
 }
 
 // laterTrading is the trading service, made after the wallets service that asks it which
@@ -1128,7 +1141,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 
 	a.code = code.New(compiler, runner, code.Data{
 		Markets: pmc.reader, Events: pmc.reader, OrderBooks: a.quotes.Books(pmc.reader), Wallets: a.wallets, Positions: pmc.reader,
-		History: pmc.reader, Exposures: laterTrading{a},
+		History: pmc.reader, Exposures: testruns.Exposures{Real: laterTrading{a}},
 	})
 
 	// Every trade on Polymarket, while anyone follows a trader, with the Data API
@@ -1212,7 +1225,8 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		Ledger: a.quotes.Ledger(ledger), Books: pmc.reader, Rules: pmc.reader, Markets: pmc.reader,
 		Workflows: laterWorkflows{a}, Logger: a.util.Logger, PaperBalance: paperBalance,
 		Trading: a.workflowTrading, Exchange: pmc.exchange, Keys: a.wallets, Wallets: a.wallets, Notifier: a.notify,
-		Feed: a.quotes.Feed(a.feed), Stream: pmc.orders, Confirm: a.confirmations,
+		Feed: a.quotes.Feed(a.feed), FeedChunk: min(50, current.Int(config.KeyFeedMaxTokens)),
+		Stream: pmc.orders, Confirm: a.confirmations,
 		LiveOn:      func() bool { return a.settings.Current().Bool(config.KeyLiveTrading) },
 		BuilderCode: func() string { return a.settings.Current().String(config.KeyBuilderCode) },
 		Users:       postgres.NewUsers(a.db),
@@ -1265,6 +1279,17 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		Logger:      a.util.Logger,
 	})
 
+	// What nodes act through, plugins' nodes too: as always, but in a test run on its own
+	// sandbox, so nothing real changes.
+	trades := testruns.Trading{Real: a.trading, Books: ledger}
+	a.sandboxed = sandboxedPorts{
+		trading:   trades,
+		messenger: testruns.Messenger{Real: a.telegram},
+		asker:     testruns.Asker{Real: a.telegram},
+		reminder:  testruns.Reminder{Real: a.notify},
+		store:     testruns.PluginStore{Real: postgres.NewPluginStore(a.db)},
+	}
+
 	err = nodes.Register(a.registry, nodes.Deps{
 		Markets:      pmc.reader,
 		Events:       pmc.reader,
@@ -1274,12 +1299,12 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		Positions:    pmc.reader,
 		Account:      pmc.account,
 		Wallets:      a.wallets,
-		Webhooks:     webhooks,
-		HTTP:         requests,
+		Webhooks:     testruns.Webhooks{Real: webhooks},
+		HTTP:         testruns.HTTP{Real: requests},
 		Hooks:        a.hooks,
 		Fires:        postgres.NewScheduleFires(a.db),
 		Weather:      forecasts,
-		Datasets:     a.datasets,
+		Datasets:     testruns.Datasets{Real: a.datasets, Check: a.datasets.Refused},
 		Models:       a.mlModels,
 		MaxHTTPRequests: func() int {
 			return a.settings.Current().Int(config.KeyMaxHTTPRequests)
@@ -1288,25 +1313,25 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 			return a.settings.Current().Int(config.KeyMaxMarkets)
 		},
 		Credentials:   a.credentials,
-		Messenger:     a.telegram,
+		Messenger:     a.sandboxed.messenger,
 		TelegramInbox: a.telegram,
-		Asker:         a.telegram,
-		Reminder:      a.notify,
+		Asker:         a.sandboxed.asker,
+		Reminder:      a.sandboxed.reminder,
 		Code:          a.code,
 		LLM:           llmClient,
 		Spend:         a.spend,
 		TaskAgents:    a.taskAgents,
 		Feed:          a.quotes.Feed(a.feed),
 		Traders:       a.traders,
-		Orders:        a.trading,
-		Books:         ledger,
-		Accounts:      a.trading,
-		Canceller:     a.trading,
-		Batches:       a.trading,
-		OrderEvents:   a.trading,
+		Orders:        trades,
+		Books:         trades,
+		Accounts:      trades,
+		Canceller:     trades,
+		Batches:       trades,
+		OrderEvents:   trades,
 		TradingRules:  pmc.reader,
 		Portfolios:    pmc.reader,
-		Memory:        a.nodeMemory,
+		Memory:        testruns.Memory{Real: a.nodeMemory},
 		Logger:        a.util.Logger,
 		MinInterval:   current.Duration(config.KeyScheduleMinInterval),
 	})
@@ -1358,6 +1383,10 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 
 	checks := workflowChecks{types: a.customNodes, compiler: compiler, gate: codeGate, plugins: a.plugins}
 
+	sandboxes := testruns.NewMaker(testruns.Reads{
+		Books: pmc.reader, Rules: pmc.reader, Markets: pmc.reader, PaperBalance: paperBalance, Logger: a.util.Logger,
+	})
+
 	tradeScope := func(ctx context.Context, w domain.Workflow) (domain.Scope, error) {
 		if !nodes.PlacesOrders(a.registry, w) {
 			return "", nil
@@ -1384,6 +1413,16 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		workflows.WithConfirmations(a.confirmations), workflows.WithHistory(a.history),
 		// A workflow whose triggers start it too often is paused (D435).
 		workflows.WithRunCap(func() int { return a.settings.Current().Int(config.KeyMaxRunsPerHour) }),
+		// Test runs, which change nothing real: each in a sandbox of its own, its orders on
+		// a paper account made for it, filled against the live book.
+		workflows.WithTestRuns(workflows.TestRuns{
+			Sandbox: func(r workflows.SandboxRun) ports.Sandbox {
+				return sandboxes.New(testruns.Run{Workflow: r.Workflow, Draft: r.Draft, Answers: r.Answers, Personal: r.Personal})
+			},
+			Types:   a.customNodes,
+			Trades:  a.traders,
+			PerHour: func() int { return a.settings.Current().Int(config.KeyMaxTestRuns) },
+		}),
 		// One naming a dataset or model gone, or whose owner may not use them, stays off.
 		workflows.WithSwitchOnChecks(a.datasets.CheckWorkflow, a.mlModels.CheckWorkflow))
 	triggers.Gate(a.workflows.RunCap())

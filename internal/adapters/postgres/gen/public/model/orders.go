@@ -42,4 +42,5 @@ type Orders struct {
 	ByToken      string
 	ByName       string
 	ByConfirmed  bool
+	QueueAhead   *decimal.Decimal
 }

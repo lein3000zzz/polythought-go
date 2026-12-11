@@ -157,7 +157,9 @@ type executionOut struct {
 	Nodes   []nodeRunOut `json:"nodes"`
 	// Question is what it asks the user while it waits for an answer (D405).
 	Question *questionOut `json:"question,omitempty" jsonschema:"what it asks while it waits for an answer, as sent to the user"`
-	Notice   string       `json:"notice,omitempty"`
+	// Test is what a test run did instead of acting.
+	Test   *testRunOut `json:"test,omitempty" jsonschema:"for a test run: its paper orders, what it would have sent, and where it went otherwise than a real run would"`
+	Notice string      `json:"notice,omitempty"`
 }
 
 type questionOut struct {
@@ -454,6 +456,11 @@ func executionOf(e domain.Execution) executionOut {
 			out.Nodes[i].Untrusted, out.Nodes[i].LogsLeft = logsOf(r.Logs, logsBudget/logged)
 			out.Notice = Notice
 		}
+	}
+
+	if e.Test != nil {
+		t := testRunOf(e.Test)
+		out.Test, out.Notice = &t, Notice
 	}
 
 	return out

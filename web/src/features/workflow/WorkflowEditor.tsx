@@ -18,6 +18,7 @@ import { cn } from 'cn'
 import {
   ChevronLeft,
   EllipsisVertical,
+  FlaskConical,
   History,
   Keyboard,
   PanelLeftClose,
@@ -121,6 +122,9 @@ import { localAgentType, TaskStatus } from './TaskStatus'
 import { RunsContext } from './runs'
 import { receivedPorts } from './shapes'
 import { ShareDialog } from './ShareDialog'
+import { TestRunDialog } from './TestRunDialog'
+import { NodeTestOutput, TestRunOutput } from './TestRunOutput'
+import { nodeLabel } from './testRun'
 import { WorkflowNodeView } from './WorkflowNodeView'
 
 // Defined once: React Flow re-mounts every node when this object changes identity.
@@ -222,6 +226,7 @@ function Editor({ workflow, types, onReload }: Props) {
   const [conflict, setConflict] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [testing, setTesting] = useState(false) // asking for a test run
   const [nodeListOpen, setNodeListOpen] = useStoredFlag('polythought.nodeList', true)
   const [settingsOpen, setSettingsOpen] = useStoredFlag('polythought.settingsPanel', true)
   const leaving = useRef(false) // set before navigating away on purpose
@@ -249,6 +254,8 @@ function Editor({ workflow, types, onReload }: Props) {
     [inspected.data],
   )
   const kept = inspected.data?.runs.some((r) => r.samples !== undefined) ?? false
+  // What a test run inspected did instead of acting: shown beside its node runs.
+  const tested = inspected.data?.test
 
   // The panels' sizes (D369, D390), each in its bounds; the side ones give way so the
   // canvas keeps canvasMin, and get their own back as the window widens.
@@ -478,6 +485,21 @@ function Editor({ workflow, types, onReload }: Props) {
       },
       onError: (error) => toast.error(errorMessage(error)),
     })
+  }
+
+  /** Shows a test run's result: on the canvas, with what it did instead in the panel. */
+  function showTest(e: Schemas['Execution']) {
+    setFollow(false)
+    setInspectedId(e.id)
+    setPanelTab('output')
+    setSettingsOpen(true)
+    setNodes((ns) => ns.map((n) => (n.selected ? { ...n, selected: false } : n)))
+  }
+
+  // A node's name as the canvas shows it, or its ID once gone.
+  const nameOf = (id: string) => {
+    const n = nodes.find((x) => x.id === id)
+    return n ? nodeLabel(n) : id
   }
 
   // The editor's shortcuts (D420), as the user has them. Saving goes wherever the focus is;
@@ -821,6 +843,7 @@ function Editor({ workflow, types, onReload }: Props) {
             onSave={() => void save()}
             running={run.isPending}
             onRun={() => void runNow()}
+            onTest={() => setTesting(true)}
             showExecutions={showExecutions}
             onToggleExecutions={() => setShowExecutions((s) => !s)}
             onShare={() => setSharing(true)}
@@ -1053,25 +1076,30 @@ function Editor({ workflow, types, onReload }: Props) {
                       </div>
                     ) : (
                       <span className="text-sm text-muted-foreground">
-                        {selectedNode ? 'Settings' : 'Workflow'}
+                        {selectedNode ? 'Settings' : tested ? 'Test run' : 'Workflow'}
                       </span>
                     )}
                   </div>
 
                   <div className="min-h-0 flex-1 overflow-y-auto">
                     {selectedNode && runs && panelTab === 'output' ? (
-                      <RunOutput
-                        key={selectedNode.id}
-                        run={runs.get(selectedNode.id)}
-                        kept={kept}
-                        task={
-                          workflow &&
-                          inspected.data &&
-                          selectedNode.data.spec.type === localAgentType
-                            ? { workflowId: workflow.id, executionId: inspected.data.id }
-                            : undefined
-                        }
-                      />
+                      <>
+                        <RunOutput
+                          key={selectedNode.id}
+                          run={runs.get(selectedNode.id)}
+                          kept={kept}
+                          task={
+                            workflow &&
+                            inspected.data &&
+                            selectedNode.data.spec.type === localAgentType
+                              ? { workflowId: workflow.id, executionId: inspected.data.id }
+                              : undefined
+                          }
+                        />
+                        {tested && <NodeTestOutput test={tested} nodeId={selectedNode.id} />}
+                      </>
+                    ) : !selectedNode && tested ? (
+                      <TestRunOutput test={tested} name={nameOf} />
                     ) : selectedNode ? (
                       <NodePanel
                         key={selectedNode.id}
@@ -1164,6 +1192,17 @@ function Editor({ workflow, types, onReload }: Props) {
             onCancel={() => blocker.reset?.()}
           />
 
+          {workflow && testing && (
+            <TestRunDialog
+              workflowId={workflow.id}
+              definition={definition}
+              nodes={nodes}
+              unapplied={unapplied}
+              onClose={() => setTesting(false)}
+              onDone={showTest}
+            />
+          )}
+
           {workflow && (
             <ShareDialog
               workflow={workflow}
@@ -1242,6 +1281,7 @@ type HeaderProps = {
   onSave: () => void
   running: boolean
   onRun: () => void
+  onTest: () => void
   showExecutions: boolean
   onToggleExecutions: () => void
   onShare: () => void
@@ -1267,6 +1307,7 @@ function Header({
   onSave,
   running,
   onRun,
+  onTest,
   showExecutions,
   onToggleExecutions,
   onShare,
@@ -1389,6 +1430,20 @@ function Header({
           </Tooltip>
         )}
 
+        {workflow && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="outline" onClick={onTest} disabled={saving}>
+                <FlaskConical />
+                Test run
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              Run this draft with an item you give, changing nothing real
+            </TooltipContent>
+          </Tooltip>
+        )}
+
         <Tooltip>
           <TooltipTrigger asChild>
             <Button onClick={onSave} disabled={saving || (workflow !== undefined && !dirty)}>
@@ -1443,8 +1498,14 @@ function InspectBar({ workflowId, execution: e, version, onTask, onClose }: Insp
   return (
     <div className="flex items-center gap-3 border-b bg-muted/50 px-4 py-1.5 text-sm">
       <ExecutionStatus status={e.status} />
+      {e.test && (
+        <Badge variant="outline">
+          <FlaskConical />
+          Test run
+        </Badge>
+      )}
       <span>
-        Execution at {formatTime(e.startedAt)}
+        {e.test ? 'Test run' : 'Execution'} at {formatTime(e.startedAt)}
         {e.finishedAt && ` · ${formatDuration(e.durationMs)}`} · started by {e.triggeredBy}
       </span>
       {e.status === 'waiting' && (

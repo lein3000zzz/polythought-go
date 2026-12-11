@@ -79,7 +79,9 @@ type Deps struct {
 
 	// What the build tools change (D403); without them they are not offered.
 	Edit Editing
-	Code WorkflowCode
+	// Test runs, which change nothing real; without it, they are not offered.
+	Tests TestRuns
+	Code  WorkflowCode
 	// The user's custom nodes and credentials (D404); without them, their tools are not
 	// offered.
 	CustomNodes CustomNodes
@@ -146,6 +148,7 @@ type Server struct {
 	library   Library
 	trading   Trading
 	edit      Editing
+	tests     TestRuns
 	code      WorkflowCode
 
 	customNodes CustomNodes
@@ -201,7 +204,7 @@ func New(cfg Config, d Deps) (*Server, error) {
 	s := &Server{
 		agents: d.Agents, tokens: d.Tokens, limiter: d.Limiter, userLimiter: d.UserLimiter, log: log, kit: kit,
 		workflows: d.Workflows, hooks: d.Hooks, nodeTypes: d.NodeTypes, codeTypes: d.CodeTypes, library: d.Library, trading: d.Trading,
-		edit: d.Edit, code: d.Code, customNodes: d.CustomNodes, credentials: d.Credentials,
+		edit: d.Edit, tests: d.Tests, code: d.Code, customNodes: d.CustomNodes, credentials: d.Credentials,
 		sharing: d.Sharing, confirms: d.Confirmations, trader: d.Trader,
 		window: d.Window, windowWait: d.WindowWait, publicURL: strings.TrimRight(cfg.PublicURL, "/"),
 		admin: d.Admin, config: d.Settings, mail: d.Mail, geoblock: d.Geoblock, plugins: d.Plugins, tasks: d.Tasks,
@@ -240,6 +243,10 @@ func New(cfg Config, d Deps) (*Server, error) {
 
 	if s.workflows != nil && s.edit != nil && s.code != nil {
 		s.addEditTools(srv)
+
+		if s.tests != nil {
+			s.addTestTools(srv)
+		}
 	}
 
 	if s.customNodes != nil {

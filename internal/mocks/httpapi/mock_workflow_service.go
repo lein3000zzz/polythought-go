@@ -1477,6 +1477,254 @@ func (_c *MockWorkflowService_SwitchOff_Call) RunAndReturn(run func(ctx context.
 	return _c
 }
 
+// TestRun provides a mock function for the type MockWorkflowService
+func (_mock *MockWorkflowService) TestRun(ctx context.Context, p auth.Principal, id domain.WorkflowID, t workflows.Test) (domain.Execution, error) {
+	ret := _mock.Called(ctx, p, id, t)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TestRun")
+	}
+
+	var r0 domain.Execution
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, workflows.Test) (domain.Execution, error)); ok {
+		return returnFunc(ctx, p, id, t)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, workflows.Test) domain.Execution); ok {
+		r0 = returnFunc(ctx, p, id, t)
+	} else {
+		r0 = ret.Get(0).(domain.Execution)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, workflows.Test) error); ok {
+		r1 = returnFunc(ctx, p, id, t)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockWorkflowService_TestRun_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TestRun'
+type MockWorkflowService_TestRun_Call struct {
+	*mock.Call
+}
+
+// TestRun is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - id domain.WorkflowID
+//   - t workflows.Test
+func (_e *MockWorkflowService_Expecter) TestRun(ctx any, p any, id any, t any) *MockWorkflowService_TestRun_Call {
+	return &MockWorkflowService_TestRun_Call{Call: _e.mock.On("TestRun", ctx, p, id, t)}
+}
+
+func (_c *MockWorkflowService_TestRun_Call) Run(run func(ctx context.Context, p auth.Principal, id domain.WorkflowID, t workflows.Test)) *MockWorkflowService_TestRun_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 domain.WorkflowID
+		if args[2] != nil {
+			arg2 = args[2].(domain.WorkflowID)
+		}
+		var arg3 workflows.Test
+		if args[3] != nil {
+			arg3 = args[3].(workflows.Test)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockWorkflowService_TestRun_Call) Return(execution domain.Execution, err error) *MockWorkflowService_TestRun_Call {
+	_c.Call.Return(execution, err)
+	return _c
+}
+
+func (_c *MockWorkflowService_TestRun_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, id domain.WorkflowID, t workflows.Test) (domain.Execution, error)) *MockWorkflowService_TestRun_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TestRuns provides a mock function for the type MockWorkflowService
+func (_mock *MockWorkflowService) TestRuns(ctx context.Context, p auth.Principal, id domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error) {
+	ret := _mock.Called(ctx, p, id, f)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TestRuns")
+	}
+
+	var r0 ports.Page[domain.Execution]
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, ports.PageFilter) (ports.Page[domain.Execution], error)); ok {
+		return returnFunc(ctx, p, id, f)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, ports.PageFilter) ports.Page[domain.Execution]); ok {
+		r0 = returnFunc(ctx, p, id, f)
+	} else {
+		r0 = ret.Get(0).(ports.Page[domain.Execution])
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, ports.PageFilter) error); ok {
+		r1 = returnFunc(ctx, p, id, f)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockWorkflowService_TestRuns_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TestRuns'
+type MockWorkflowService_TestRuns_Call struct {
+	*mock.Call
+}
+
+// TestRuns is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - id domain.WorkflowID
+//   - f ports.PageFilter
+func (_e *MockWorkflowService_Expecter) TestRuns(ctx any, p any, id any, f any) *MockWorkflowService_TestRuns_Call {
+	return &MockWorkflowService_TestRuns_Call{Call: _e.mock.On("TestRuns", ctx, p, id, f)}
+}
+
+func (_c *MockWorkflowService_TestRuns_Call) Run(run func(ctx context.Context, p auth.Principal, id domain.WorkflowID, f ports.PageFilter)) *MockWorkflowService_TestRuns_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 domain.WorkflowID
+		if args[2] != nil {
+			arg2 = args[2].(domain.WorkflowID)
+		}
+		var arg3 ports.PageFilter
+		if args[3] != nil {
+			arg3 = args[3].(ports.PageFilter)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockWorkflowService_TestRuns_Call) Return(page ports.Page[domain.Execution], err error) *MockWorkflowService_TestRuns_Call {
+	_c.Call.Return(page, err)
+	return _c
+}
+
+func (_c *MockWorkflowService_TestRuns_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, id domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error)) *MockWorkflowService_TestRuns_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TestTrades provides a mock function for the type MockWorkflowService
+func (_mock *MockWorkflowService) TestTrades(ctx context.Context, p auth.Principal, id domain.WorkflowID, def *workflows.Definition, trigger domain.NodeID, trader domain.WalletAddress) ([]workflows.TestTrade, error) {
+	ret := _mock.Called(ctx, p, id, def, trigger, trader)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TestTrades")
+	}
+
+	var r0 []workflows.TestTrade
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, *workflows.Definition, domain.NodeID, domain.WalletAddress) ([]workflows.TestTrade, error)); ok {
+		return returnFunc(ctx, p, id, def, trigger, trader)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, *workflows.Definition, domain.NodeID, domain.WalletAddress) []workflows.TestTrade); ok {
+		r0 = returnFunc(ctx, p, id, def, trigger, trader)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]workflows.TestTrade)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, *workflows.Definition, domain.NodeID, domain.WalletAddress) error); ok {
+		r1 = returnFunc(ctx, p, id, def, trigger, trader)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockWorkflowService_TestTrades_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TestTrades'
+type MockWorkflowService_TestTrades_Call struct {
+	*mock.Call
+}
+
+// TestTrades is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - id domain.WorkflowID
+//   - def *workflows.Definition
+//   - trigger domain.NodeID
+//   - trader domain.WalletAddress
+func (_e *MockWorkflowService_Expecter) TestTrades(ctx any, p any, id any, def any, trigger any, trader any) *MockWorkflowService_TestTrades_Call {
+	return &MockWorkflowService_TestTrades_Call{Call: _e.mock.On("TestTrades", ctx, p, id, def, trigger, trader)}
+}
+
+func (_c *MockWorkflowService_TestTrades_Call) Run(run func(ctx context.Context, p auth.Principal, id domain.WorkflowID, def *workflows.Definition, trigger domain.NodeID, trader domain.WalletAddress)) *MockWorkflowService_TestTrades_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 domain.WorkflowID
+		if args[2] != nil {
+			arg2 = args[2].(domain.WorkflowID)
+		}
+		var arg3 *workflows.Definition
+		if args[3] != nil {
+			arg3 = args[3].(*workflows.Definition)
+		}
+		var arg4 domain.NodeID
+		if args[4] != nil {
+			arg4 = args[4].(domain.NodeID)
+		}
+		var arg5 domain.WalletAddress
+		if args[5] != nil {
+			arg5 = args[5].(domain.WalletAddress)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *MockWorkflowService_TestTrades_Call) Return(testTrades []workflows.TestTrade, err error) *MockWorkflowService_TestTrades_Call {
+	_c.Call.Return(testTrades, err)
+	return _c
+}
+
+func (_c *MockWorkflowService_TestTrades_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, id domain.WorkflowID, def *workflows.Definition, trigger domain.NodeID, trader domain.WalletAddress) ([]workflows.TestTrade, error)) *MockWorkflowService_TestTrades_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Update provides a mock function for the type MockWorkflowService
 func (_mock *MockWorkflowService) Update(ctx context.Context, p auth.Principal, id domain.WorkflowID, version int, def workflows.Definition) (domain.Workflow, error) {
 	ret := _mock.Called(ctx, p, id, version, def)

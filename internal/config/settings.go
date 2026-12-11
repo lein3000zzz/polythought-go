@@ -37,6 +37,7 @@ const (
 	KeyMaxNodes            = "workflows.max_nodes"
 	KeyScheduleMinInterval = "workflows.schedule_min_interval"
 	KeyMaxRunsPerHour      = "workflows.max_runs_per_hour"
+	KeyMaxTestRuns         = "workflows.max_test_runs_per_hour"
 	KeyMaxHTTPRequests     = "workflows.max_http_requests"
 	KeyMaxMarkets          = "workflows.max_markets"
 	KeyHooksEnabled        = "workflows.inbound_webhooks"
@@ -45,6 +46,7 @@ const (
 	KeyPnLSampleEvery      = "workflows.pnl_sample_every"
 	KeyExecutionRetention  = "executions.retention"
 	KeyHistoryRetention    = "executions.history_retention"
+	KeyTestRunRetention    = "executions.test_run_retention"
 	KeyMaxWaiting          = "executions.max_waiting_per_user"
 	KeyMaxWait             = "executions.max_wait"
 	KeyCodeAccess          = "code.access"
@@ -294,6 +296,13 @@ func Settings() (*settings.Registry, error) {
 			Kind: settings.KindInt, Default: 1000, Check: between(0, 1_000_000),
 		},
 		settings.Spec{
+			Key: KeyMaxTestRuns, Group: groupWorkflows, Label: "Test runs per user per hour",
+			Description: "The most test runs one user, with their agents and tokens, may start in an hour. A test run " +
+				"changes nothing real, but it reads markets and may call a model. The one past it is refused, saying " +
+				"so. 0 for no limit.",
+			Kind: settings.KindInt, Default: 60, Check: between(0, 10_000),
+		},
+		settings.Spec{
 			Key: KeyMaxHTTPRequests, Group: groupWorkflows, Label: "HTTP requests per node per run",
 			Description: "The most requests an HTTP request node makes in a run, one an item. The items past it fail, " +
 				"saying why.",
@@ -340,6 +349,12 @@ func Settings() (*settings.Registry, error) {
 			Description: "Who switched each workflow on or off, to paper or live, reset its paper account or turned the kill switch, " +
 				"and why: kept this long, then deleted daily. A workflow's history goes with it.",
 			Kind: settings.KindDuration, Default: 90 * 24 * time.Hour, Check: atLeast(24 * time.Hour),
+		},
+		settings.Spec{
+			Key: KeyTestRunRetention, Group: groupExecutions, Label: "Keep test runs for",
+			Description: "Test runs older than this are deleted, checked every hour, or sooner by Keep executions for " +
+				"when that is shorter. They are kept apart from other executions.",
+			Kind: settings.KindDuration, Default: 3 * 24 * time.Hour, Check: within(time.Hour, 90*24*time.Hour),
 		},
 		settings.Spec{
 			Key: KeyMaxWaiting, Group: groupExecutions, Label: "Waiting executions per user",

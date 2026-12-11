@@ -62,12 +62,17 @@ type ExecutionNotifier interface {
 type ExecutionRepository interface {
 	ExecutionRecorder
 	// List and Get see only executions of the given workflow; callers check ownership
-	// of the workflow first.
+	// of the workflow first. List leaves test runs out, and ListTests lists only them,
+	// each the newest first; Get gets either.
 	List(ctx context.Context, workflowID domain.WorkflowID, f PageFilter) (Page[domain.Execution], error)
+	ListTests(ctx context.Context, workflowID domain.WorkflowID, f PageFilter) (Page[domain.Execution], error)
 	Get(ctx context.Context, workflowID domain.WorkflowID, id domain.ExecutionID) (domain.Execution, error)
 	DeleteFinishedBefore(ctx context.Context, before time.Time) (int64, error)
+	// DeleteTestsBefore deletes the test runs that finished before then.
+	DeleteTestsBefore(ctx context.Context, before time.Time) (int64, error)
 	// RunStats are the runs of an owner's workflows started since hour, since day and since
 	// week, and the latest of each, for each workflow that has any (D429, D435).
+	// Test runs are not counted.
 	RunStats(ctx context.Context, owner domain.UserID, hour, day, week time.Time) ([]domain.RunStats, error)
 }
 

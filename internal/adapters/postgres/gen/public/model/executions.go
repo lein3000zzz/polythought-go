@@ -29,4 +29,5 @@ type Executions struct {
 	ByToken         string
 	ByName          string
 	ByConfirmed     bool
+	Test            *string
 }

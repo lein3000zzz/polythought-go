@@ -249,6 +249,8 @@ type executionDTO struct {
 	WaitingUntil *time.Time `json:"waitingUntil,omitempty" validate:"optional" format:"date-time"`
 	// By is the agent or token behind it (D407): absent for you.
 	By *actorDTO `json:"by,omitempty" validate:"optional"`
+	// Test is what a test run did instead of acting; absent for a real run.
+	Test *testRunDTO `json:"test,omitempty" validate:"optional"`
 } // @name Execution
 
 // toExecutionDTO describes e, with the runs' item samples and logs when withSamples is set.
@@ -258,6 +260,7 @@ func toExecutionDTO(e domain.Execution, withSamples bool) executionDTO {
 		StartedAt: e.StartedAt, FinishedAt: optionalTime(e.FinishedAt), DurationMs: e.Duration().Milliseconds(),
 		Error: e.Error, Runs: make([]nodeRunDTO, len(e.Runs)),
 		WaitingOn: string(e.WaitingOn), WaitingUntil: optionalTime(e.WaitingUntil), By: toActorDTO(e.By),
+		Test: toTestRunDTO(e.Test),
 	}
 
 	for i, r := range e.Runs {

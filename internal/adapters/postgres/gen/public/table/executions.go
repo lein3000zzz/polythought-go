@@ -33,6 +33,7 @@ type executionsTable struct {
 	ByToken         postgres.ColumnString
 	ByName          postgres.ColumnString
 	ByConfirmed     postgres.ColumnBool
+	Test            postgres.ColumnString
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -90,8 +91,9 @@ func newExecutionsTableImpl(schemaName, tableName, alias string) executionsTable
 		ByTokenColumn         = postgres.StringColumn("by_token")
 		ByNameColumn          = postgres.StringColumn("by_name")
 		ByConfirmedColumn     = postgres.BoolColumn("by_confirmed")
-		allColumns            = postgres.ColumnList{IDColumn, WorkflowIDColumn, WorkflowVersionColumn, TriggeredByColumn, StatusColumn, StartedAtColumn, FinishedAtColumn, ErrorColumn, RunsColumn, WaitingOnColumn, WaitingUntilColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn}
-		mutableColumns        = postgres.ColumnList{WorkflowIDColumn, WorkflowVersionColumn, TriggeredByColumn, StatusColumn, StartedAtColumn, FinishedAtColumn, ErrorColumn, RunsColumn, WaitingOnColumn, WaitingUntilColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn}
+		TestColumn            = postgres.StringColumn("test")
+		allColumns            = postgres.ColumnList{IDColumn, WorkflowIDColumn, WorkflowVersionColumn, TriggeredByColumn, StatusColumn, StartedAtColumn, FinishedAtColumn, ErrorColumn, RunsColumn, WaitingOnColumn, WaitingUntilColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn, TestColumn}
+		mutableColumns        = postgres.ColumnList{WorkflowIDColumn, WorkflowVersionColumn, TriggeredByColumn, StatusColumn, StartedAtColumn, FinishedAtColumn, ErrorColumn, RunsColumn, WaitingOnColumn, WaitingUntilColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn, TestColumn}
 		defaultColumns        = postgres.ColumnList{ErrorColumn, WaitingOnColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn}
 	)
 
@@ -115,6 +117,7 @@ func newExecutionsTableImpl(schemaName, tableName, alias string) executionsTable
 		ByToken:         ByTokenColumn,
 		ByName:          ByNameColumn,
 		ByConfirmed:     ByConfirmedColumn,
+		Test:            TestColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

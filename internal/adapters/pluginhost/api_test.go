@@ -21,6 +21,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/lein3000zzz/polythought-go/internal/adapters/pluginhost"
+	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/engine"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 )
@@ -125,6 +126,29 @@ func TestFetch(t *testing.T) {
 
 		_, err := run(t, r, "plugin.echo.fetch", map[string]any{"url": srv.URL + "/", "times": 5}, items(map[string]any{}))
 		require.EqualError(t, err, "plugin echo asked the host more than the 3 times a run may")
+	})
+
+	t.Run("in a test run, only what reads goes out; the rest is kept without its secrets", func(t *testing.T) {
+		n, _ := r.Node("plugin.echo.fetch")
+		sb := &keeper{}
+		ctx := ports.WithSandbox(context.Background(), sb)
+
+		out, err := runWith(ctx, n, engine.LiteralParams(n.Type(), map[string]any{"url": srv.URL + "/"}), items(map[string]any{}))
+		require.NoError(t, err)
+		assert.Equal(t, "GET", out[engine.DefaultPort][0].JSON["body"], "a GET goes out")
+		assert.Empty(t, sb.sent)
+
+		secretURL := strings.Replace(srv.URL, "http://", "http://user:pass@", 1) + "/bot123:secret/send?token=abc"
+		out, err = runWith(ctx, n, engine.LiteralParams(n.Type(), map[string]any{"url": secretURL, "method": "POST"}), items(map[string]any{}))
+		require.NoError(t, err)
+		assert.Equal(t, json.Number("204"), out[engine.DefaultPort][0].JSON["status"], "a POST is answered 204, not sent")
+
+		require.Len(t, sb.sent, 1)
+		kept := sb.sent[0]
+		assert.Equal(t, "POST", kept.Method)
+		assert.Equal(t, srv.URL, kept.To, "the host alone: no path, query or user")
+		assert.NotContains(t, string(kept.Payload), "POST", "nor its body")
+		assert.Contains(t, kept.Headers, "X-Echo", "its headers by name")
 	})
 
 	t.Run("never inside the server's network unless an admin allows it", func(t *testing.T) {
@@ -447,3 +471,14 @@ func TestRunSettings(t *testing.T) {
 	_, none := start(t)
 	assert.Equal(t, map[string]any{"greeting": nil, "token": nil}, kept(t, none, "plugin.echo.greet", nil), "none given, none had")
 }
+
+// keeper is a test run's sandbox that keeps what it is given.
+type keeper struct {
+	ports.Sandbox
+	sent  []domain.Sent
+	notes []string
+}
+
+func (k *keeper) Capture(s domain.Sent) { k.sent = append(k.sent, s) }
+
+func (k *keeper) Note(_ domain.NodeID, text string) { k.notes = append(k.notes, text) }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 )
 
 // samplesPerPort and sampleBudget bound what an execution keeps of a node's output:
@@ -22,12 +23,21 @@ type ExecuteOption func(*executeOptions)
 type executeOptions struct {
 	samples bool
 	by      *domain.Actor
+	sandbox ports.Sandbox
 }
 
 // By names who is behind this run (D407), the user's zero Actor included; without it, the
 // run is its workflow's, named as the workflow names who switched it on or changed it.
 func By(a domain.Actor) ExecuteOption {
 	return func(o *executeOptions) { o.by = &a }
+}
+
+// InSandbox runs the execution in sb, as a test run: the ports its nodes act through act
+// on sb instead, and nothing real changes. It never waits: a wait for a time ends at once,
+// one for an answer takes the answer sb was given, or stops the run there. Its record
+// keeps what sb says it did, and its listeners are not told of it.
+func InSandbox(sb ports.Sandbox) ExecuteOption {
+	return func(o *executeOptions) { o.sandbox = sb }
 }
 
 // KeepSamples keeps the first items each node emits, for inspecting the execution later.

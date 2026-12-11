@@ -589,6 +589,8 @@ func (s *Service) Ask(ctx context.Context, owner domain.UserID, name string, ite
 	now := s.deps.Now()
 
 	switch {
+	case ports.SandboxOf(ctx) != nil:
+		// A test run changes nothing of the model's: its last answer and error stay.
 	case err == nil:
 		if err := s.deps.Repo.Answered(ctx, m.ID, now); err != nil {
 			s.log.Warn(ctx, "Model's last answer not kept", "model", m.Name, logging.Err(err))

@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -23,6 +24,9 @@ type HTTPRequest struct {
 	// Timeout bounds the whole request, its redirects and its body; zero for the
 	// requester's own.
 	Timeout time.Duration
+	// Secret names the headers and query parameters a credential added: what a test run
+	// keeps of the request hides their values.
+	Secret []string
 }
 
 // HTTPResponse is any answer, whatever its status: one not 2xx is no error here.
@@ -30,4 +34,15 @@ type HTTPResponse struct {
 	Status int
 	Header map[string][]string
 	Body   []byte
+}
+
+// OnlyReads says whether a request of the method only reads, as HTTP defines it: GET,
+// HEAD and OPTIONS. A test run sends nothing else.
+func OnlyReads(method string) bool {
+	switch strings.ToUpper(method) {
+	case "GET", "HEAD", "OPTIONS", "":
+		return true
+	}
+
+	return false
 }

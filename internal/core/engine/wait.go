@@ -197,3 +197,60 @@ func decodeSnapshot(raw json.RawMessage) (snapshot, error) {
 
 	return snap, nil
 }
+
+// maxEndedWaits bounds how often one node may wait again in a sandbox, as a question
+// that reminds does once: past it, the run fails rather than go round.
+const maxEndedWaits = 5
+
+// endWait ends at once a wait in a run in a sandbox, which never waits: one for an answer
+// with what the sandbox was given for the node, or else the run stops there; one for a
+// time as if its time had come. The node then finishes its run, as it would on resuming.
+func (x *execution) endWait(ctx context.Context, p *pause) error {
+	for range maxEndedWaits {
+		r := Resumption{State: p.wait.State}
+
+		if p.wait.Key == "" {
+			r.TimedOut = true
+			x.sandbox.Note(p.node, fmt.Sprintf("It would have waited until %s. A test run does not wait: it went on at once.",
+				p.wait.Until.UTC().Format(time.RFC3339)))
+		} else {
+			payload, given, err := x.sandbox.Answer(p.node, p.wait.Question, p.wait.Task)
+			if err != nil {
+				err = fmt.Errorf("node %q: %w", p.node, err)
+				x.failWait(p.node, err)
+
+				return err
+			}
+
+			if !given {
+				x.stopWait(p.node)
+
+				return fmt.Errorf("%w at node %q: it asks, and the test run was given no answer for it", ErrStopped, p.node)
+			}
+
+			r.Payload = payload
+		}
+
+		err := x.resumeNode(ctx, p.node, p.in, r)
+
+		var again *pause
+		if !errors.As(err, &again) {
+			return err
+		}
+
+		p = again
+	}
+
+	err := fmt.Errorf("node %q: it waited %d times over in a test run", p.node, maxEndedWaits)
+	x.failWait(p.node, err)
+
+	return err
+}
+
+// stopWait marks the run that waited, where a run in a sandbox stopped, as cancelled.
+func (x *execution) stopWait(id domain.NodeID) {
+	if run, ok := x.waitingRun(id); ok {
+		run.Status, run.FinishedAt = domain.NodeRunCancelled, x.executor.now()
+		_ = x.exec.UpdateRun(run)
+	}
+}
