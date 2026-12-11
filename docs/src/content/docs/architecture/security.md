@@ -69,7 +69,8 @@ A confirmed action is carried out only as the user saw it: a call that would now
 otherwise, or reach another action that waits, is refused. An admin can switch agents off for the whole instance. What an
 agent or an API token reads of a workflow, over MCP or the API, leaves its personal settings
 out, such as a webhook's URL, which can be a secret, unless its owner lets them see those, at
-a browser; a workflow they save keeps those as they were. Nor do they delete workflows,
+a browser; a workflow they save keeps those as they were. An Inbound webhook trigger's secret
+address goes by the same switch, and only the user renews one, at a browser. Nor do they delete workflows,
 custom nodes or credentials, or share workflows to the library, unless the user lets them, at
 a browser, each switch on its own. A credential's secret never comes back to them, but a
 workflow they build could send it wherever its nodes call: they save, switch on or run a

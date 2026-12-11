@@ -52,7 +52,9 @@ type workflowOut struct {
 	Code     string `json:"code,omitempty" jsonschema:"its workflow code, for typescript"`
 	// Hidden are the personal settings left out (D401).
 	Hidden []string `json:"hidden,omitempty" jsonschema:"personal settings shown as {\"$personal\": \"hidden\"}, as node.setting: the user has not let agents see them"`
-	Notice string   `json:"notice,omitempty"`
+	// Hooks are its Inbound webhook triggers' addresses.
+	Hooks  []hookOut `json:"hooks,omitempty" jsonschema:"each Inbound webhook trigger's secret address, as saved, which a service calls to start the workflow: hidden as personal settings are, unless the user lets agents see them"`
+	Notice string    `json:"notice,omitempty"`
 }
 
 type idIn struct {
@@ -183,7 +185,10 @@ func (s *Server) addWorkflowTools(srv *mcp.Server) {
 		Name: "get_workflow", Title: "Get a workflow", Scope: domain.ScopeRead, ReadOnly: true,
 		Description: "One of the user's workflows: its graph as JSON, or its workflow code as TypeScript, the form the editor's " +
 			"Code view shows and that builds the same graph. Personal settings such as webhook URLs show as " +
-			`{"$personal": "hidden"} unless the user lets agents see them.`,
+			`{"$personal": "hidden"} unless the user lets agents see them. Under hooks, each Inbound webhook trigger's ` +
+			"secret address, the URL a service calls with a POST to start the workflow, made the first time it is asked for: " +
+			"hidden the same way, with how the user lets you see it. Whoever has it can start the workflow, so give it only " +
+			"where the user says. Only the user renews one, at a browser.",
 		Handle: s.getWorkflow,
 	})
 
@@ -330,6 +335,8 @@ func (s *Server) getWorkflow(ctx context.Context, p auth.Principal, in workflowI
 	if out.Untrusted != nil {
 		out.Notice = Notice
 	}
+
+	out.Hooks = s.hooksOf(ctx, p, w)
 
 	if format == formatTypeScript {
 		out.Code = workflowcode.Print(summary.Name, nodes, w.Connections, types.printer())

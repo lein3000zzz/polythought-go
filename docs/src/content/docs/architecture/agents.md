@@ -98,7 +98,8 @@ and notes, until the user changes it at a browser: where it was, the agent sees
 agents and workflows ask of Polymarket takes its budgets in turn, user by user, and orders,
 cancels and heartbeats have a budget of their own, apart from reads. A workflow's
 personal settings, such as a webhook's URL, show only as set unless the user lets agents see
-them.
+them. The same switch decides whether `get_workflow` gives each Inbound webhook trigger's
+secret address; renewing one is the user's alone, at a browser.
 
 Agents read the markets with the AI agent node's own five tools, the same code answering
 both, and one market's details beside them; and the user's money: their wallets and the pUSD

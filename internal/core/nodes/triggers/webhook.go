@@ -34,7 +34,8 @@ func (*Webhook) Type() engine.NodeType {
 		Name:  WebhookType,
 		Label: "Inbound webhook",
 		Description: "Starts the workflow when a service calls its secret address with a POST, the call's body and " +
-			"query on the item. The address is in the node's settings once the workflow is saved.",
+			"query on the item. The address is in the node's settings once the workflow is saved. Agents and API tokens " +
+			"read it too, where you let them see personal settings.",
 		Outputs: []string{engine.DefaultPort},
 		Items: shape.Own(
 			engine.Field{Name: "body", Kind: engine.FieldAny, Description: "The call's body: what its JSON holds, read, or else its text; null for none."},

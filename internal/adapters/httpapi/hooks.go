@@ -9,14 +9,15 @@ import (
 	"github.com/cloudwego/hertz/pkg/app"
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/hooks"
 )
 
 // HookService is inbound webhooks (D439): each trigger's secret address for its owner,
 // and the calls to them.
 type HookService interface {
-	Address(ctx context.Context, owner domain.UserID, workflow domain.WorkflowID, node domain.NodeID) (hooks.Address, error)
-	Renew(ctx context.Context, owner domain.UserID, workflow domain.WorkflowID, node domain.NodeID) (hooks.Address, error)
+	Address(ctx context.Context, p auth.Principal, workflow domain.WorkflowID, node domain.NodeID) (hooks.Address, error)
+	Renew(ctx context.Context, p auth.Principal, workflow domain.WorkflowID, node domain.NodeID) (hooks.Address, error)
 	Call(ctx context.Context, secret, address string, body []byte, query map[string][]string) (domain.ExecutionID, error)
 }
 
@@ -40,23 +41,27 @@ func toHookDTO(a hooks.Address) hookDTO {
 	return hookDTO{URL: a.URL, CreatedAt: a.CreatedAt, Enabled: a.Enabled, Listening: a.Listening}
 }
 
-// getHook is an Inbound webhook trigger's secret address, made the first time (D439). Its
-// owner's alone, in the browser: no token or agent gets it.
+// getHook is an Inbound webhook trigger's secret address, made the first time it is asked
+// for. Its owner's, at a browser; an API token's where the user lets tokens and agents see
+// personal settings.
 //
-//	@Summary	Inbound webhook address
-//	@ID			getHook
-//	@Tags		workflows
-//	@Param		id		path		string	true	"Workflow ID"
-//	@Param		node	path		string	true	"Node ID of an Inbound webhook trigger, as saved"
-//	@Success	200		{object}	hookDTO
-//	@Failure	401		{object}	errorBody	"unauthenticated"
-//	@Failure	404		{object}	errorBody	"not_found"
-//	@Security	SessionCookie
-//	@Router		/workflows/{id}/hooks/{node} [get]
+//	@Summary		Inbound webhook address
+//	@Description	The secret address a service calls to start the workflow, made the first time it is asked for. An API token reads it only where the user lets agents and tokens see personal settings; else 403.
+//	@ID				getHook
+//	@Tags			workflows
+//	@Param			id		path		string	true	"Workflow ID"
+//	@Param			node	path		string	true	"Node ID of an Inbound webhook trigger, as saved"
+//	@Success		200		{object}	hookDTO
+//	@Failure		401		{object}	errorBody	"unauthenticated"
+//	@Failure		403		{object}	errorBody	"forbidden: a token whose user does not let it see personal settings"
+//	@Failure		404		{object}	errorBody	"not_found"
+//	@Security		SessionCookie
+//	@Security		APIToken
+//	@Router			/workflows/{id}/hooks/{node} [get]
 func (s *Server) getHook(ctx context.Context, c *app.RequestContext) {
 	p, _ := principal(c)
 
-	a, err := s.hooks.Address(ctx, p.User.ID, domain.WorkflowID(c.Param("id")), domain.NodeID(c.Param("node")))
+	a, err := s.hooks.Address(ctx, p, domain.WorkflowID(c.Param("id")), domain.NodeID(c.Param("node")))
 	if err != nil {
 		s.fail(ctx, c, err)
 		return
@@ -65,7 +70,8 @@ func (s *Server) getHook(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, toHookDTO(a))
 }
 
-// renewHook gives the trigger a new secret address; the old one answers 404 from now.
+// renewHook gives the trigger a new secret address; the old one answers 404 from now. Its
+// owner's alone, at a browser: no token or agent renews it.
 //
 //	@Summary	Renew an inbound webhook address
 //	@ID			renewHook
@@ -80,7 +86,7 @@ func (s *Server) getHook(ctx context.Context, c *app.RequestContext) {
 func (s *Server) renewHook(ctx context.Context, c *app.RequestContext) {
 	p, _ := principal(c)
 
-	a, err := s.hooks.Renew(ctx, p.User.ID, domain.WorkflowID(c.Param("id")), domain.NodeID(c.Param("node")))
+	a, err := s.hooks.Renew(ctx, p, domain.WorkflowID(c.Param("id")), domain.NodeID(c.Param("node")))
 	if err != nil {
 		s.fail(ctx, c, err)
 		return
