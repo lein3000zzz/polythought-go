@@ -50,7 +50,7 @@ export function ConnectedSection() {
       <AccessSwitch
         id="agents-see-personal"
         label="Agents and tokens see personal settings"
-        hint="Settings such as a webhook's URL, which can be a secret. Off, agents and API tokens see that they are set, never what they are, as sharing a workflow leaves them out; a workflow they save keeps them as they were."
+        hint="Settings such as a webhook's URL, which can be a secret, and your inbound webhooks' addresses, which start your workflows. Off, agents and API tokens see that they are set, never what they are, as sharing a workflow leaves them out; a workflow they save keeps them as they were. Only you renew an address."
         checked={me.data?.agentsSeePersonal}
         change={(on) => ({ seePersonal: on })}
         said={(on) =>

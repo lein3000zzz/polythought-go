@@ -13,6 +13,7 @@ import (
 
 	"github.com/lein3000zzz/polythought-go/internal/adapters/httpapi"
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/hooks"
 	httpapimocks "github.com/lein3000zzz/polythought-go/internal/mocks/httpapi"
 )
@@ -78,11 +79,11 @@ func TestHooks(t *testing.T) {
 		withSession(authSvc, alice)
 
 		svc := httpapimocks.NewMockHookService(t)
-		svc.EXPECT().Address(mock.Anything, alice.ID, domain.WorkflowID("wf-1"), domain.NodeID("hook")).Return(address, nil).Once()
+		svc.EXPECT().Address(mock.Anything, byUser(alice), domain.WorkflowID("wf-1"), domain.NodeID("hook")).Return(address, nil).Once()
 
 		renewed := address
 		renewed.URL = publicURL + "/hooks/n3w"
-		svc.EXPECT().Renew(mock.Anything, alice.ID, domain.WorkflowID("wf-1"), domain.NodeID("hook")).Return(renewed, nil).Once()
+		svc.EXPECT().Renew(mock.Anything, byUser(alice), domain.WorkflowID("wf-1"), domain.NodeID("hook")).Return(renewed, nil).Once()
 
 		srv := server(t, authSvc, svc)
 
@@ -95,11 +96,60 @@ func TestHooks(t *testing.T) {
 		assert.Contains(t, w.Body.String(), `/hooks/n3w"`)
 	})
 
-	t.Run("no token reads it, whatever its scopes", func(t *testing.T) {
+	// A token reads it with read, the hooks service saying whether its user lets it see
+	// personal settings.
+	t.Run("a token reads it where its user lets it see personal settings", func(t *testing.T) {
+		sees := alice
+		sees.Agents.SeePersonal = true
+
 		authSvc := httpapimocks.NewMockAuthService(t)
-		scoped(authSvc, alice, domain.ScopeRead, domain.ScopeBuild, domain.ScopeSettings)
+		scoped(authSvc, sees, domain.ScopeRead)
+
+		svc := httpapimocks.NewMockHookService(t)
+		svc.EXPECT().Address(mock.Anything, mock.MatchedBy(func(p auth.Principal) bool { return p.TokenID == "t-1" && p.SeesPersonal() }),
+			domain.WorkflowID("wf-1"), domain.NodeID("hook")).Return(address, nil).Once()
+
+		w := request{method: "GET", path: "/api/v1/workflows/wf-1/hooks/hook", headers: bearer}.do(t, server(t, authSvc, svc))
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		assert.Contains(t, w.Body.String(), `"url":"`+publicURL+`/hooks/s3cr3t"`)
+	})
+
+	t.Run("a token whose user does not let it is refused", func(t *testing.T) {
+		authSvc := httpapimocks.NewMockAuthService(t)
+		scoped(authSvc, alice, domain.ScopeRead)
+
+		svc := httpapimocks.NewMockHookService(t)
+		svc.EXPECT().Address(mock.Anything, mock.Anything, domain.WorkflowID("wf-1"), domain.NodeID("hook")).
+			Return(hooks.Address{}, auth.Principal{User: alice, TokenID: "t-1"}.NeedPersonal()).Once()
+
+		w := request{method: "GET", path: "/api/v1/workflows/wf-1/hooks/hook", headers: bearer}.do(t, server(t, authSvc, svc))
+		assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+		assert.Contains(t, w.Body.String(), "Connected agents")
+	})
+
+	t.Run("a token with no scopes left reads nothing", func(t *testing.T) {
+		authSvc := httpapimocks.NewMockAuthService(t)
+		scoped(authSvc, alice, []domain.Scope{}...) // none: nil would be a token from before scopes
 
 		w := request{method: "GET", path: "/api/v1/workflows/wf-1/hooks/hook", headers: bearer}.do(t, server(t, authSvc, httpapimocks.NewMockHookService(t)))
 		assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+		assert.Contains(t, w.Body.String(), `"code":"insufficient_scope"`)
 	})
+
+	t.Run("no token renews it, whatever its scopes or its user lets it see", func(t *testing.T) {
+		sees := alice
+		sees.Agents.SeePersonal = true
+
+		authSvc := httpapimocks.NewMockAuthService(t)
+		scoped(authSvc, sees, domain.Scopes...)
+
+		w := request{method: "POST", path: "/api/v1/workflows/wf-1/hooks/hook/renew", headers: bearer}.do(t, server(t, authSvc, httpapimocks.NewMockHookService(t)))
+		assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+		assert.Contains(t, w.Body.String(), `"code":"forbidden"`)
+	})
+}
+
+// byUser matches the user themself, at a browser.
+func byUser(u domain.User) any {
+	return mock.MatchedBy(func(p auth.Principal) bool { return p.Itself() && p.User.ID == u.ID })
 }

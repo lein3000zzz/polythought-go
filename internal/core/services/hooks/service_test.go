@@ -17,6 +17,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/engine"
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/triggers"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/hooks"
 )
 
@@ -25,6 +26,9 @@ const (
 	flow    = domain.WorkflowID("wf-1")
 	trigger = domain.NodeID("hook")
 )
+
+// user is the owner themself, at a browser.
+var user = auth.Principal{User: domain.User{ID: owner}, SessionID: "s-1"}
 
 // repo keeps hooks in memory, by trigger and by hash.
 type repo struct {
@@ -162,25 +166,25 @@ func TestAddress(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 100, 100)
 
-	a, err := f.svc.Address(ctx, owner, flow, trigger)
+	a, err := f.svc.Address(ctx, user, flow, trigger)
 	require.NoError(t, err)
 	secret := secretOf(t, a.URL)
 	assert.Equal(t, f.now, a.CreatedAt)
 	assert.True(t, a.Enabled)
 	assert.False(t, a.Listening, "the workflow is not on")
 
-	again, err := f.svc.Address(ctx, owner, flow, trigger)
+	again, err := f.svc.Address(ctx, user, flow, trigger)
 	require.NoError(t, err)
 	assert.Equal(t, a.URL, again.URL, "the same address, opened again")
 
 	_, cancel := f.svc.Listen(flow, trigger)
 	defer cancel()
 
-	again, err = f.svc.Address(ctx, owner, flow, trigger)
+	again, err = f.svc.Address(ctx, user, flow, trigger)
 	require.NoError(t, err)
 	assert.True(t, again.Listening)
 
-	renewed, err := f.svc.Renew(ctx, owner, flow, trigger)
+	renewed, err := f.svc.Renew(ctx, user, flow, trigger)
 	require.NoError(t, err)
 	assert.NotEqual(t, secret, secretOf(t, renewed.URL))
 
@@ -200,13 +204,113 @@ func TestAddress(t *testing.T) {
 		{name: "a node not saved", owner: owner, node: "new"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := f.svc.Address(ctx, tc.owner, flow, tc.node)
+			p := auth.Principal{User: domain.User{ID: tc.owner}}
+
+			_, err := f.svc.Address(ctx, p, flow, tc.node)
 			require.ErrorIs(t, err, domain.ErrNotFound)
 
-			_, err = f.svc.Renew(ctx, tc.owner, flow, tc.node)
+			_, err = f.svc.Renew(ctx, p, flow, tc.node)
 			require.ErrorIs(t, err, domain.ErrNotFound)
 		})
 	}
+}
+
+// Tokens and agents read the address where the user lets them see personal settings, and
+// never renew it.
+func TestAddressForAgents(t *testing.T) {
+	ctx := context.Background()
+
+	sees := domain.User{ID: owner}
+	sees.Agents.SeePersonal = true
+
+	agent := auth.Principal{User: domain.User{ID: owner}, GrantID: "g-1", Agent: "Claude Code", Scopes: domain.Scopes}
+	token := auth.Principal{User: domain.User{ID: owner}, TokenID: "t-1", Scopes: domain.Scopes}
+
+	t.Run("hidden until the user lets them see personal settings", func(t *testing.T) {
+		f := newFixture(t, 100, 100)
+
+		for _, p := range []auth.Principal{agent, token} {
+			_, err := f.svc.Address(ctx, p, flow, trigger)
+			require.ErrorIs(t, err, domain.ErrForbidden)
+			assert.ErrorContains(t, err, "Settings, Connected agents")
+		}
+
+		mine, err := f.svc.Address(ctx, user, flow, trigger)
+		require.NoError(t, err)
+		secretOf(t, mine.URL)
+	})
+
+	t.Run("read where the user lets them: the user's own address, made the first time", func(t *testing.T) {
+		f := newFixture(t, 100, 100)
+		agent, token := agent, token
+		agent.User, token.User = sees, sees
+
+		a, err := f.svc.Address(ctx, agent, flow, trigger)
+		require.NoError(t, err)
+		secretOf(t, a.URL)
+		assert.True(t, a.Enabled)
+
+		again, err := f.svc.Address(ctx, token, flow, trigger)
+		require.NoError(t, err)
+		assert.Equal(t, a.URL, again.URL)
+
+		mine, err := f.svc.Address(ctx, user, flow, trigger)
+		require.NoError(t, err)
+		assert.Equal(t, a.URL, mine.URL, "the one the user sees in the editor")
+	})
+
+	t.Run("never renewed by them, whatever the user lets them see", func(t *testing.T) {
+		f := newFixture(t, 100, 100)
+
+		a, err := f.svc.Address(ctx, user, flow, trigger)
+		require.NoError(t, err)
+
+		for _, p := range []auth.Principal{agent, token} {
+			p.User = sees
+
+			_, err := f.svc.Renew(ctx, p, flow, trigger)
+			require.ErrorIs(t, err, domain.ErrForbidden)
+		}
+
+		still, err := f.svc.Address(ctx, user, flow, trigger)
+		require.NoError(t, err)
+		assert.Equal(t, a.URL, still.URL, "the address stays")
+	})
+
+	t.Run("asked at once, one address", func(t *testing.T) {
+		f := newFixture(t, 100, 100)
+		reader := agent
+		reader.User = sees
+
+		urls := make(chan string, 20)
+
+		var wg sync.WaitGroup
+		for i := range 20 {
+			wg.Go(func() {
+				p := user
+				if i%2 == 0 {
+					p = reader
+				}
+
+				a, err := f.svc.Address(ctx, p, flow, trigger)
+				assert.NoError(t, err)
+
+				urls <- a.URL
+			})
+		}
+
+		wg.Wait()
+		close(urls)
+
+		var first string
+		for u := range urls {
+			if first == "" {
+				first = u
+			}
+
+			assert.Equal(t, first, u)
+		}
+	})
 }
 
 func TestCall(t *testing.T) {
@@ -214,7 +318,7 @@ func TestCall(t *testing.T) {
 
 	t.Run("a call is handed to the trigger, body and query read, the run's ID given", func(t *testing.T) {
 		f := newFixture(t, 100, 100)
-		a, err := f.svc.Address(ctx, owner, flow, trigger)
+		a, err := f.svc.Address(ctx, user, flow, trigger)
 		require.NoError(t, err)
 
 		calls, cancel := f.svc.Listen(flow, trigger)
@@ -234,7 +338,7 @@ func TestCall(t *testing.T) {
 
 	t.Run("bodies", func(t *testing.T) {
 		f := newFixture(t, 100, 100)
-		a, err := f.svc.Address(ctx, owner, flow, trigger)
+		a, err := f.svc.Address(ctx, user, flow, trigger)
 		require.NoError(t, err)
 
 		calls, cancel := f.svc.Listen(flow, trigger)
@@ -264,7 +368,7 @@ func TestCall(t *testing.T) {
 
 	t.Run("refused while an admin keeps them off", func(t *testing.T) {
 		f := newFixture(t, 100, 100)
-		a, err := f.svc.Address(ctx, owner, flow, trigger)
+		a, err := f.svc.Address(ctx, user, flow, trigger)
 		require.NoError(t, err)
 		assert.True(t, a.Enabled)
 
@@ -273,14 +377,14 @@ func TestCall(t *testing.T) {
 		_, err = f.svc.Call(ctx, secretOf(t, a.URL), "1.2.3.4", nil, nil)
 		require.ErrorIs(t, err, domain.ErrHooksOff)
 
-		a, err = f.svc.Address(ctx, owner, flow, trigger)
+		a, err = f.svc.Address(ctx, user, flow, trigger)
 		require.NoError(t, err)
 		assert.False(t, a.Enabled, "its owner is told")
 	})
 
 	t.Run("refused while its workflow is off, and once too many calls wait", func(t *testing.T) {
 		f := newFixture(t, 1000, 100)
-		a, err := f.svc.Address(ctx, owner, flow, trigger)
+		a, err := f.svc.Address(ctx, user, flow, trigger)
 		require.NoError(t, err)
 		secret := secretOf(t, a.URL)
 
@@ -306,7 +410,7 @@ func TestCall(t *testing.T) {
 
 	t.Run("a trigger started again takes the calls; the old one's cancel leaves it be", func(t *testing.T) {
 		f := newFixture(t, 100, 100)
-		a, err := f.svc.Address(ctx, owner, flow, trigger)
+		a, err := f.svc.Address(ctx, user, flow, trigger)
 		require.NoError(t, err)
 
 		_, cancelOld := f.svc.Listen(flow, trigger)
@@ -322,7 +426,7 @@ func TestCall(t *testing.T) {
 
 	t.Run("each hook's calls limited", func(t *testing.T) {
 		f := newFixture(t, 2, 100)
-		a, err := f.svc.Address(ctx, owner, flow, trigger)
+		a, err := f.svc.Address(ctx, user, flow, trigger)
 		require.NoError(t, err)
 
 		_, cancel := f.svc.Listen(flow, trigger)
@@ -339,7 +443,7 @@ func TestCall(t *testing.T) {
 
 	t.Run("an address guessing wrong too often is refused a minute, even a right secret", func(t *testing.T) {
 		f := newFixture(t, 100, 3)
-		a, err := f.svc.Address(ctx, owner, flow, trigger)
+		a, err := f.svc.Address(ctx, user, flow, trigger)
 		require.NoError(t, err)
 
 		_, cancel := f.svc.Listen(flow, trigger)
@@ -380,7 +484,7 @@ func (r recorder) Save(_ context.Context, e domain.Execution) error {
 // under the ID its caller was given.
 func TestRunsTakeTheirIDs(t *testing.T) {
 	f := newFixture(t, 100, 100)
-	a, err := f.svc.Address(context.Background(), owner, flow, trigger)
+	a, err := f.svc.Address(context.Background(), user, flow, trigger)
 	require.NoError(t, err)
 
 	registry := engine.NewRegistry()

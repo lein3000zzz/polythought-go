@@ -123,7 +123,8 @@ func (s *Server) addEditTools(srv *mcp.Server) {
 		Name: "create_workflow", Title: "Create a workflow", Scope: domain.ScopeBuild,
 		Description: "Make a workflow from workflow code in TypeScript, the Code view's, or from its graph as JSON. It is made " +
 			"off, its nodes laid out as the editor would. check_workflow says what it lacks; one that places orders needs paper or live too. " +
-			"A node's retry, beside its params, says how many more times it tries what failed, 0 to 5.",
+			"A node's retry, beside its params, says how many more times it tries what failed, 0 to 5. get_workflow then " +
+			"gives an Inbound webhook trigger's address, where the user lets you see it.",
 		Handle: s.createWorkflow,
 	})
 
