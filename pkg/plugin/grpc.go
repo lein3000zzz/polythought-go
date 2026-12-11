@@ -381,7 +381,7 @@ func (s *server) runOf(r *pluginv1.RunContext) Run {
 
 	return Run{
 		ExecutionID: r.GetExecutionId(), WorkflowID: r.GetWorkflowId(), OwnerID: r.GetOwnerId(), NodeID: r.GetNodeId(),
-		StartedAt: at, Host: host, Log: slog.New(&logHandler{host: host}), Settings: settings,
+		StartedAt: at, Test: r.GetTest(), Host: host, Log: slog.New(&logHandler{host: host}), Settings: settings,
 	}
 }
 

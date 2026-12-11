@@ -550,6 +550,78 @@ describe('running and inspecting', () => {
     expect(settings().getByLabelText(/Value/)).toHaveValue('0.02')
   })
 
+  it('tests the draft, unsaved changes included, and shows what it did instead', async () => {
+    editing(branching())
+    const asked: Schemas['TestRunRequest'][] = []
+    server.use(
+      http.post('/api/v1/workflows/wf-1/test-runs', async ({ request }) => {
+        asked.push((await request.json()) as Schemas['TestRunRequest'])
+
+        return HttpResponse.json({
+          ...ran,
+          id: 'ex-7',
+          test: {
+            draft: true,
+            account: {
+              startedWith: '1000',
+              cash: '995.75',
+              holdings: [],
+              orders: [
+                {
+                  id: 'o1',
+                  nodeId: 'tight',
+                  mode: 'paper',
+                  tokenId: 't1',
+                  side: 'buy',
+                  type: 'FAK',
+                  postOnly: false,
+                  price: '0.45',
+                  shares: '10',
+                  status: 'filled',
+                  fills: [{ price: '0.42', shares: '10', dollars: '4.25', fee: '0' }],
+                  at: '2026-10-09T12:00:00Z',
+                },
+              ],
+            },
+            sent: [
+              {
+                nodeId: 'log',
+                kind: 'webhook',
+                to: 'https://example.com/hook',
+                method: 'POST',
+                payload: { text: 'Bought' },
+                at: '2026-10-09T12:00:01Z',
+              },
+            ],
+            notes: [{ nodeId: 'log', text: 'It would have waited. A test run goes on at once.' }],
+          },
+        } satisfies Schemas['Execution'])
+      }),
+    )
+    const { user } = renderApp('/workflows/wf-1')
+
+    await user.type(await screen.findByLabelText('Workflow name'), '!')
+    await user.click(screen.getByRole('button', { name: 'Test run' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Test run' }))
+    expect(dialog.getByText(/needs no item/)).toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: 'Run test' }))
+
+    await waitFor(() => expect(asked).toHaveLength(1))
+    expect(asked[0].trigger).toBe('manual')
+    expect(asked[0].workflow?.name).toMatch(/!$/) // the draft, not saved
+    expect(screen.getByText(/Unsaved changes/)).toBeInTheDocument()
+
+    expect(await screen.findByText(/Test run at/)).toBeInTheDocument()
+    expect(settings().getByText(/nothing real changed/)).toBeInTheDocument()
+    expect(settings().getByText(/ended with \$995\.75/)).toBeInTheDocument()
+    expect(settings().getByText('to https://example.com/hook')).toBeInTheDocument()
+    expect(settings().getByText(/goes on at once/)).toBeInTheDocument()
+
+    await selectNode('log')
+    expect(settings().getByText('In this test run')).toBeInTheDocument()
+  })
+
   it('saves unsaved changes before running', async () => {
     const calls: string[] = []
     const saves = editing(branching())

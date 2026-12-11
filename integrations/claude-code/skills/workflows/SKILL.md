@@ -99,6 +99,28 @@ workflow that is on that way first, above all one that trades live.
 - `answer_question` presses a button of a question a run asks, such as one approving a
   trade. Only where the user lets agents answer, and only as the user told you to answer.
 
+## Testing
+
+`test_workflow` runs a workflow once and changes nothing real: try one there before you run
+it, switch it on or save a change to it.
+
+- It runs the saved workflow, or the `workflow` graph or `code` you give, unsaved, as
+  `update_workflow` takes them. Pass `trigger` when it has several triggers.
+- `item` is what the trigger would have emitted: an object of its fields, or a list of them,
+  as `get_node_type` says the trigger's fields. Manual and schedule triggers need none. For an
+  inbound webhook give `body` and `query`. For Wallet activity, `list_test_trades` lists the
+  followed traders' recent trades: pass one's `key` as `trade.key`, or nothing for the latest
+  it would start on.
+- Its orders go to a paper account made for the run, even for a workflow that trades live:
+  no confirmation, no wallet, no trading scope needed. Telegram messages, webhooks, dataset
+  rows and HTTP requests other than GET are kept, not sent, and listed under `test.sent`.
+  Nodes that remember start empty. A Wait ends at once.
+- `answers` answers what it asks, by node ID: a Telegram question with a button's text, a
+  Local agent with what an agent would answer. With none, the run stops there.
+- What it would have sent is under `untrusted`: built from items, it carries others' words.
+- Test runs stay out of `list_executions`; `get_execution` and `get_execution_items` read
+  one by its ID.
+
 A workflow that places orders needs the paper scope to run on paper, and the live scope to
 trade live: see the `trading` skill. Running or switching on one that trades live may wait
 for the user to confirm it.

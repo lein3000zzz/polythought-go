@@ -34,6 +34,10 @@ var (
 	ErrItemsFailed = errors.New("items failed")
 
 	ErrNodePanicked = errors.New("node panicked")
+
+	// ErrStopped ends a run in a sandbox at a node that asks, when nothing was given to
+	// answer it: the execution is cancelled there, saying so.
+	ErrStopped = errors.New("stopped")
 )
 
 // Result is a finished execution and every node's output, for inspection and tests.
@@ -180,7 +184,14 @@ func (e *Executor) Execute(
 		exec.By = *o.by
 	}
 
+	// Its nodes act on the sandbox through the ports they use, which look for it here.
+	if o.sandbox != nil {
+		ctx = ports.WithSandbox(ctx, o.sandbox)
+		exec.Test = &domain.TestRun{}
+	}
+
 	x := e.newExecution(w, &exec, o.samples, reg)
+	x.sandbox = o.sandbox
 
 	return e.drive(ctx, x, func(ctx context.Context) error {
 		// Saving checked it, but the node types may have changed since.
@@ -320,7 +331,11 @@ func (e *Executor) drive(ctx context.Context, x *execution, body func(context.Co
 	})
 
 	done(x.exec.Status == domain.ExecutionSucceeded || x.exec.Status == domain.ExecutionWaiting)
-	e.notify(x.workflow.OwnerID, *x.exec)
+
+	// A run in a sandbox is kept apart from what real runs feed: nobody is told of it.
+	if x.sandbox == nil {
+		e.notify(x.workflow.OwnerID, *x.exec)
+	}
 
 	return result
 }
@@ -329,7 +344,7 @@ func (e *Executor) drive(ctx context.Context, x *execution, body func(context.Co
 // returns what the execution ended with: nil when it succeeded or waits.
 func (e *Executor) settle(ctx context.Context, x *execution, cause error) error {
 	var p *pause
-	if errors.As(cause, &p) {
+	if errors.As(cause, &p) && x.sandbox == nil { // a run in a sandbox never waits
 		if cause = e.park(ctx, x, p); cause == nil {
 			e.log.Info(ctx, "Execution waiting",
 				"workflow_id", x.workflow.ID, "execution_id", x.exec.ID, "node_id", p.node, "until", p.wait.Until)
@@ -342,6 +357,10 @@ func (e *Executor) settle(ctx context.Context, x *execution, cause error) error 
 
 	status := statusOf(ctx, cause)
 	_ = x.exec.Finish(status, e.now(), cause) // running or waiting, so this cannot fail
+
+	if x.sandbox != nil {
+		x.exec.Test = x.sandbox.Report(context.WithoutCancel(ctx))
+	}
 
 	e.logFinished(ctx, *x.exec, cause)
 	e.record(ctx, *x.exec)
@@ -428,7 +447,7 @@ func statusOf(ctx context.Context, cause error) domain.ExecutionStatus {
 	switch {
 	case cause == nil:
 		return domain.ExecutionSucceeded
-	case ctx.Err() != nil:
+	case ctx.Err() != nil, errors.Is(cause, ErrStopped):
 		return domain.ExecutionCancelled
 	default:
 		return domain.ExecutionFailed
@@ -442,6 +461,10 @@ func (e *Executor) logFinished(ctx context.Context, exec domain.Execution, cause
 		"status", exec.Status,
 		"duration", exec.Duration(),
 		"nodes", len(exec.Runs),
+	}
+
+	if exec.Test != nil {
+		attrs = append(attrs, "test", true)
 	}
 
 	switch exec.Status {
@@ -463,6 +486,9 @@ type execution struct {
 	samples  bool // keep the first items of each node's output
 	inputs   map[domain.NodeID]Ports
 	outputs  map[domain.NodeID]Ports
+
+	// sandbox, for a test run, is where its nodes act instead; nil for a real run.
+	sandbox ports.Sandbox
 }
 
 // start records the trigger's run and hands its output on.
@@ -495,7 +521,15 @@ func (x *execution) runFrom(ctx context.Context, order []domain.NodeID) error {
 
 		if err := x.runNode(ctx, id, in); err != nil {
 			var p *pause
-			if errors.As(err, &p) {
+			if errors.As(err, &p) && x.sandbox != nil {
+				if err := x.endWait(ctx, p); err != nil {
+					return err
+				}
+
+				continue
+			}
+
+			if p != nil {
 				p.remaining = order[i+1:]
 			}
 
@@ -537,6 +571,10 @@ func (x *execution) step(
 	spec, _ := x.workflow.Node(id)
 	node, _ := x.registry.Node(spec.Type) // Validate guarantees non-trigger types are nodes
 	typ := node.Type()
+
+	if x.sandbox != nil {
+		ctx = ports.AtNode(ctx, id) // what its sandbox keeps of it says it was this node's
+	}
 
 	run := domain.NodeRun{NodeID: id, StartedAt: x.executor.now(), Input: in.Counts()}
 	logs := &runLogs{}

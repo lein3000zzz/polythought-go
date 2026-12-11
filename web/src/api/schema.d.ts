@@ -2913,6 +2913,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/{id}/test-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List test runs */
+        get: operations["listTestRuns"];
+        put?: never;
+        /**
+         * Test a workflow
+         * @description Runs it once from one of its triggers with the item given, changing nothing real. Its orders
+         *     go to a paper account made for the run, filled against the live book, even where the workflow
+         *     trades live. Telegram messages, webhooks, HTTP requests other than GET, HEAD and OPTIONS, and
+         *     dataset rows are kept on the run instead of sent. What its nodes remember is the run's own. A
+         *     Wait ends at once, and a question takes the answer given, or stops the run there. It is kept
+         *     apart from the workflow's executions, a short while.
+         */
+        post: operations["testWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/test-runs/trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recent trades to test with */
+        post: operations["listTestTrades"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/{id}/trading": {
         parameters: {
             query?: never;
@@ -3680,6 +3723,8 @@ export interface components {
             startedAt: string;
             /** @enum {string} */
             status: "running" | "waiting" | "succeeded" | "failed" | "cancelled";
+            /** @description Test is what a test run did instead of acting; absent for a real run. */
+            test?: components["schemas"]["TestRun"];
             triggeredBy: string;
             /**
              * @description WaitingOn is the node a waiting execution paused at, and WaitingUntil when the wait
@@ -4904,6 +4949,25 @@ export interface components {
             last?: components["schemas"]["LastRun"];
             week: components["schemas"]["RunCounts"];
         };
+        SentItem: {
+            /** Format: date-time */
+            at: string;
+            /** @description Headers name the headers it would have sent; their values are not kept. */
+            headers?: string[];
+            /**
+             * @description Kind is what it is: a Telegram message or question, a webhook's POST, an HTTP
+             *     request that could change something, rows for a dataset, or a task for your agents.
+             * @enum {string}
+             */
+            kind: "telegram" | "question" | "webhook" | "http" | "dataset" | "agentTask";
+            /** @description Method is an HTTP request's. */
+            method?: string;
+            nodeId: string;
+            /** @description Payload is all it would have sent: a message, a body, rows. */
+            payload?: unknown;
+            /** @description To is where it would have gone: an address, a dataset, your Telegram. */
+            to: string;
+        };
         ServerVersion: {
             /** @description Commit is the full hash it was built from; empty where unknown. */
             commit: string;
@@ -5163,9 +5227,109 @@ export interface components {
             nextCursor?: string;
             templates: components["schemas"]["Template"][];
         };
+        TestAccount: {
+            cash: string;
+            holdings: components["schemas"]["Holding"][];
+            orders: components["schemas"]["Order"][];
+            startedWith: string;
+        };
         TestMailRequest: {
             /** @description To is the address the test email goes to. */
             to: string;
+        };
+        TestNote: {
+            nodeId: string;
+            text: string;
+        };
+        TestRun: {
+            /**
+             * @description Account is the paper account made for it, thrown away after: its orders, and the
+             *     cash and holdings they left.
+             */
+            account: components["schemas"]["TestAccount"];
+            /** @description Draft says it ran a graph not saved. */
+            draft?: boolean;
+            /** @description Notes say where it went otherwise than a real run would, node by node. */
+            notes: components["schemas"]["TestNote"][];
+            /** @description Sent is what it would have sent, in order, kept instead. */
+            sent: components["schemas"]["SentItem"][];
+        };
+        TestRunRequest: {
+            /**
+             * @description Answers are what to answer the nodes that ask, by node ID: a Telegram question with
+             *     a button's text, or its index from 0; a Local agent with what your agents would
+             *     answer. A node that asks with no answer here stops the run there.
+             */
+            answers?: {
+                [key: string]: unknown;
+            };
+            /** @description Body and Query are the call an inbound webhook trigger runs as if it had. */
+            body?: unknown;
+            /**
+             * @description Item is what the trigger would have emitted: one item's fields, or a list of items,
+             *     held to the fields the trigger emits. Manual and schedule triggers need none, an
+             *     inbound webhook takes body and query instead, and a Wallet activity trigger may pick
+             *     a trade instead.
+             */
+            item?: unknown;
+            /** @description Port is the trigger's output the item goes out of; left out, its first. */
+            port?: string;
+            query?: {
+                [key: string]: string[];
+            };
+            /**
+             * @description Trade picks one of the followed traders' recent trades for a Wallet activity trigger
+             *     to replay; left out with no item, it replays the latest the trigger would start on.
+             */
+            trade?: components["schemas"]["TradePick"];
+            /** @description Trigger is the trigger node to start from; left out means the only one. */
+            trigger?: string;
+            /**
+             * @description Workflow is the graph to test, not saved, such as the editor's draft; left out tests
+             *     the workflow as saved. Its name may be left empty.
+             */
+            workflow?: components["schemas"]["WorkflowDefinition"];
+        };
+        TestTrade: {
+            /** Format: date-time */
+            at: string;
+            dollars: string;
+            /** @description Item is the item the trigger would have started the workflow with. */
+            item: {
+                [key: string]: unknown;
+            };
+            /** @description Key picks it for a test run. */
+            key: string;
+            marketId?: string;
+            outcome?: string;
+            price: string;
+            question?: string;
+            shares: string;
+            /** @enum {string} */
+            side: "buy" | "sell";
+            /** @description Skip says why the trigger would have skipped it; a test run replays it all the same. */
+            skip?: string;
+            tokenId: string;
+            trader: string;
+            traderLabel: string;
+            traderName?: string;
+        };
+        TestTradeList: {
+            trades: components["schemas"]["TestTrade"][];
+        };
+        TestTradesRequest: {
+            /** @description Trader narrows them to one followed trader's, by address. */
+            trader?: string;
+            /** @description Trigger is the Wallet activity trigger; left out means the only trigger. */
+            trigger?: string;
+            /** @description Workflow is the graph, not saved, whose trigger to read; left out, the saved one's. */
+            workflow?: components["schemas"]["WorkflowDefinition"];
+        };
+        TradePick: {
+            /** @description Key is the trade's, as the trades list gives it; left out, their latest. */
+            key?: string;
+            /** @description Trader is their address; left out, any trader the trigger follows. */
+            trader?: string;
         };
         TraderResult: {
             closed: number;
@@ -15010,6 +15174,189 @@ export interface operations {
                 };
             };
             /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listTestRuns: {
+        parameters: {
+            query?: {
+                /** @description Page size */
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionPage"];
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    testWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description What to test, from which trigger, with what */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestRunRequest"];
+            };
+        };
+        responses: {
+            /** @description The run, with what it did instead of acting under test */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Execution"];
+                };
+            };
+            /** @description invalid_input or invalid_workflow */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited: past the test runs a user may start in an hour */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listTestTrades: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Which trigger, of which graph */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestTradesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestTradeList"];
+                };
+            };
+            /** @description invalid_input or invalid_workflow */
             400: {
                 headers: {
                     [name: string]: unknown;

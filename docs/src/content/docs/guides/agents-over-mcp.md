@@ -83,6 +83,10 @@ started by an [inbound webhook](/docs/guides/inbound-webhooks/) too: `run_workfl
 `body` and a `query` runs it as if its address were called with them, so it never needs the
 address.
 
+`test_workflow` goes further and changes nothing real: it runs the workflow, or a graph not
+saved yet, from any trigger with an item the agent gives, its orders on a paper account of
+its own and what it would send kept, not sent. See [Test runs](/docs/guides/test-runs/).
+
 ## Who switched it
 
 Each workflow keeps who switched it and when: on and off, paper or live and from which

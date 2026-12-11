@@ -211,7 +211,7 @@ func (w *WalletActivity) items(ctx context.Context, tc engine.TriggerContext, cf
 
 		j := tradeItem(tr, t)
 		if w.memory != nil {
-			j["tradeKey"] = tradeKey(t) // for unseen, which takes it off
+			j["tradeKey"] = TradeKey(t) // for unseen, which takes it off
 		}
 
 		items = append(items, engine.Item{JSON: j})
@@ -254,9 +254,9 @@ func (w *WalletActivity) unseen(ctx context.Context, tc engine.TriggerContext, i
 	return out
 }
 
-// tradeKey tells a trade apart as the trader feed does: its wallet, transaction, token
+// TradeKey tells a trade apart as the trader feed does: its wallet, transaction, token
 // and side.
-func tradeKey(t domain.TraderTrade) string {
+func TradeKey(t domain.TraderTrade) string {
 	return strings.ToLower(string(t.Wallet)) + "/" + strings.ToLower(t.TxHash) + "/" + string(t.TokenID) + "/" + string(t.Side)
 }
 
@@ -288,6 +288,54 @@ func tradeItem(tr followed, t domain.TraderTrade) map[string]any {
 		"shares": t.Shares, "price": t.Price, "dollars": t.Dollars, "fills": t.Fills,
 		"txHash": t.TxHash, "at": t.At,
 	}
+}
+
+// Followed are the wallets a Wallet activity trigger with these settings follows: its
+// rows that are on, in their order.
+func Followed(p engine.Params) ([]domain.WalletAddress, error) {
+	cfg, err := readWalletConfig(p)
+	if err != nil {
+		return nil, err
+	}
+
+	var out []domain.WalletAddress
+
+	rows, _ := p.Table("traders", traderColumns)
+	for _, row := range rows {
+		raw, _ := row.String("address")
+		if t, ok := cfg.traders[strings.ToLower(raw)]; ok && !slices.Contains(out, t.address) {
+			out = append(out, t.address)
+		}
+	}
+
+	return out, nil
+}
+
+// WalletItem is the item a Wallet activity trigger with these settings starts the
+// workflow with on trade t, for a test run to replay it, and why the trigger would have
+// skipped it, if it would. Its age is not held against it. A trade of a wallet it does
+// not follow is an error.
+func WalletItem(p engine.Params, t domain.TraderTrade) (map[string]any, string, error) {
+	cfg, err := readWalletConfig(p)
+	if err != nil {
+		return nil, "", err
+	}
+
+	tr, ok := cfg.traders[strings.ToLower(string(t.Wallet))]
+	if !ok {
+		return nil, "", fmt.Errorf("%w: the trigger follows no trader at %s, or their row is off", domain.ErrInvalidInput, t.Wallet)
+	}
+
+	var skip string
+
+	switch {
+	case !cfg.sides[t.Side]:
+		skip = fmt.Sprintf("it follows no %ss", t.Side)
+	case t.Dollars.LessThan(cfg.least):
+		skip = fmt.Sprintf("it skips trades under $%s", cfg.least)
+	}
+
+	return tradeItem(tr, t), skip, nil
 }
 
 func readWalletConfig(p engine.Params) (walletConfig, error) {

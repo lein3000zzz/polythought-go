@@ -264,6 +264,10 @@ When a market resolves, what the workflow holds in it settles on its own within 
 minutes, at what a share pays: $1 for the outcome that won, nothing for the others. The
 cash goes to the paper account, and the order list shows it as settled.
 
+To see what a copy workflow would do with one trade, before you switch it on, use a
+[test run](/docs/guides/test-runs/): pick one of a trader's recent trades and replay it. Its
+orders go to a paper account of its own, never the workflow's, even where it trades live.
+
 ## Trading live
 
 Live, a workflow's orders are real: Polymarket fills them from one of your wallets, with

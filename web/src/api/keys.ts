@@ -68,6 +68,15 @@ export const keys = {
   workflow: (id: string) => ['workflows', 'detail', id],
   workflowProblems: (id: string) => ['workflows', 'problems', id],
   executions: (workflowId: string) => ['workflows', 'executions', workflowId],
+  testRuns: (workflowId: string) => ['workflows', 'test-runs', workflowId],
+  testTrades: (workflowId: string, trigger: string, settings: string) => [
+    'workflows',
+    'test-runs',
+    workflowId,
+    'trades',
+    trigger,
+    settings,
+  ],
   execution: (workflowId: string, id: string) => ['workflows', 'execution', workflowId, id],
   executionTask: (workflowId: string, id: string) => [
     'workflows',
