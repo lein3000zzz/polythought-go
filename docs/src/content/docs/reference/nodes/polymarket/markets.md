@@ -22,7 +22,7 @@ Items that fail stop the execution, unless **Continue on failure** is on: then t
 
 | Setting | Kind | Required | Default | Description |
 |---|---|---|---|---|
-| Limit (`limit`) | whole number | no | `20` | Most markets to return. |
+| Limit (`limit`) | whole number | no | `20` | Most markets to return, fetched from Polymarket a hundred at a time, up to the instance's most: 1,000 unless an admin says otherwise. |
 | Include closed (`closed`) | true or false | no | `false` |  |
 | Slugs (`slugs`) | list of text | no |  | Only these markets. |
 | Tag IDs (`tagIds`) | list of text | no |  | Only markets with these tags. |

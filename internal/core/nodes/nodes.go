@@ -27,8 +27,11 @@ import (
 
 // Deps are the ports and services the built-in nodes need.
 type Deps struct {
+	// Markets and Events read market data: with them the Markets and Search markets nodes
+	// fetch at most MaxMarkets markets a run (nil, or 0, for the default).
 	Markets      ports.MarketReader
 	Events       ports.EventReader
+	MaxMarkets   func() int
 	OrderBooks   ports.OrderBookReader
 	PriceHistory ports.PriceHistoryReader
 	Trades       ports.TradeReader
@@ -258,8 +261,8 @@ func Register(r *engine.Registry, d Deps) error {
 		request,
 		r.RegisterTrigger(triggers.Manual{}),
 		r.RegisterTrigger(schedule),
-		r.RegisterNode(markets2.NewMarkets(d.Markets)),
-		r.RegisterNode(markets2.NewSearch(d.Events)),
+		r.RegisterNode(markets2.NewMarkets(d.Markets, d.MaxMarkets)),
+		r.RegisterNode(markets2.NewSearch(d.Events, d.MaxMarkets)),
 		r.RegisterNode(markets2.NewOrderBooks(d.OrderBooks)),
 		r.RegisterNode(markets2.NewEventPrices(d.Events, d.OrderBooks)),
 		r.RegisterNode(markets2.NewPriceChange(d.PriceHistory)),

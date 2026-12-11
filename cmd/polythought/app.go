@@ -1225,6 +1225,9 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		MaxHTTPRequests: func() int {
 			return a.settings.Current().Int(config.KeyMaxHTTPRequests)
 		},
+		MaxMarkets: func() int {
+			return a.settings.Current().Int(config.KeyMaxMarkets)
+		},
 		Credentials:   a.credentials,
 		Messenger:     a.telegram,
 		TelegramInbox: a.telegram,

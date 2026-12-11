@@ -114,7 +114,7 @@ func TestMarketsNode(t *testing.T) {
 			reader := portsmocks.NewMockMarketReader(t)
 			tt.setup(reader)
 
-			node := NewMarkets(reader)
+			node := NewMarkets(reader, nil)
 			out, err := node.Run(context.Background(), runContext(node.Type(), tt.params), tt.in)
 
 			if tt.wantErr != nil {
@@ -136,8 +136,65 @@ func TestMarketsNode(t *testing.T) {
 	}
 }
 
+// The Markets and Search markets nodes fetch at most so many markets a run, 1,000 unless an
+// admin sets another: a limit within it reaches the reader whole, which pages for it, and
+// one above it fails the node, naming both.
+func TestMarketsNodesMostMarkets(t *testing.T) {
+	most := func(n int) func() int { return func() int { return n } }
+
+	tests := []struct {
+		name    string
+		max     func() int
+		limit   int
+		wantErr string
+	}{
+		{name: "a limit past a page reaches the reader as it is", limit: 250},
+		{name: "no most set allows 1000", limit: 1000},
+		{name: "no most set refuses 1001", limit: 1001, wantErr: "limit 1001: at most 1000 markets a node fetches a run, as an admin sets"},
+		{name: "a most of 0 is the default", max: most(0), limit: 1001, wantErr: "at most 1000 markets"},
+		{name: "an admin's most", max: most(5000), limit: 5000},
+		{name: "a limit over an admin's most", max: most(200), limit: 250, wantErr: "limit 250: at most 200 markets"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			open := false
+
+			reader := portsmocks.NewMockMarketReader(t)
+			events := portsmocks.NewMockEventReader(t)
+
+			if tt.wantErr == "" {
+				reader.EXPECT().ListMarkets(mock.Anything, ports.MarketFilter{Limit: tt.limit, Closed: &open}).
+					Return(ports.Page[domain.Market]{Items: []domain.Market{market("0xa")}}, nil).Twice()
+				events.EXPECT().ListEvents(mock.Anything, ports.EventFilter{Title: "rain", Limit: tt.limit, Closed: &open}).
+					Return(ports.Page[domain.Event]{}, nil).Twice()
+			}
+
+			for _, run := range []struct {
+				node   engine.Node
+				params map[string]any
+			}{
+				{NewMarkets(reader, tt.max), map[string]any{"limit": tt.limit}},
+				{NewSearch(events, tt.max), map[string]any{"query": "rain", "limit": tt.limit}},
+			} {
+				out, err := run.node.Run(context.Background(), runContext(run.node.Type(), run.params), inputs(2))
+
+				if tt.wantErr != "" {
+					require.ErrorIs(t, err, engine.ErrInvalidParam, run.node.Type().Name)
+					require.ErrorContains(t, err, tt.wantErr, run.node.Type().Name)
+
+					continue
+				}
+
+				require.NoError(t, err, run.node.Type().Name)
+				assert.Empty(t, out[engine.ErrorPort], run.node.Type().Name)
+			}
+		})
+	}
+}
+
 func TestMarketsNodeStopsWhenCancelled(t *testing.T) {
-	node := NewMarkets(portsmocks.NewMockMarketReader(t))
+	node := NewMarkets(portsmocks.NewMockMarketReader(t), nil)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

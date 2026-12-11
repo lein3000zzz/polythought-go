@@ -23,7 +23,7 @@ Items that fail stop the execution, unless **Continue on failure** is on: then t
 | Setting | Kind | Required | Default | Description |
 |---|---|---|---|---|
 | Search for (`query`) | text | yes |  | Words in the event title. |
-| Limit (`limit`) | whole number | no | `10` | Most markets to return. |
+| Limit (`limit`) | whole number | no | `10` | Most markets to return, fetched from Polymarket a hundred at a time, up to the instance's most: 1,000 unless an admin says otherwise. |
 | Closed markets (`closed`) | true or false | no | `false` | Search closed markets instead of open ones. |
 
 ## Items
