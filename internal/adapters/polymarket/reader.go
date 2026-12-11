@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -30,10 +31,11 @@ type Reader struct {
 	gamma pm.GammaClient
 	clob  pm.ClobClient
 	data  pm.DataClient
+	now   func() time.Time
 }
 
 func NewReader(gamma pm.GammaClient, clob pm.ClobClient, data pm.DataClient) *Reader {
-	return &Reader{gamma: gamma, clob: clob, data: data}
+	return &Reader{gamma: gamma, clob: clob, data: data, now: time.Now}
 }
 
 // ListMarkets gives as many markets as the filter's Limit asks, a page of Gamma's at a time:
@@ -138,23 +140,31 @@ func (r *Reader) OrderBooks(ctx context.Context, tokenIDs ...domain.TokenID) ([]
 	return mapSlice(books, toOrderBook), nil
 }
 
+// Trades reads the Data API's trades. Its start and end bind a wallet's trades only: a
+// market's are served over a fixed three years, newest first, whatever they say, so a
+// window without a wallet is found by paging back to it (windowTrades).
 func (r *Reader) Trades(ctx context.Context, f ports.TradeFilter) (ports.Page[domain.Trade], error) {
 	var takerOnly *bool
 	if f.Makers {
 		takerOnly = new(false)
 	}
 
+	q := pm.TradesQuery{
+		TakerOnly:  takerOnly,
+		User:       string(f.Wallet),
+		Conditions: toStrings(f.MarketIDs),
+		Side:       fromSide(f.Side),
+	}
+
+	if f.Wallet == "" && (!f.Since.IsZero() || !f.Until.IsZero()) {
+		return r.windowTrades(ctx, q, f)
+	}
+
+	q.Start, q.End = unixOrZero(f.Since), unixOrZero(f.Until)
+
 	page, err := filled(ctx, f.Limit, f.Cursor, func(cursor string, n int) (pm.Page[pm.Trade], error) {
-		return r.data.Trades(ctx, pm.TradesQuery{
-			TakerOnly:  takerOnly,
-			User:       string(f.Wallet),
-			Conditions: toStrings(f.MarketIDs),
-			Side:       fromSide(f.Side),
-			Start:      unixOrZero(f.Since),
-			End:        unixOrZero(f.Until),
-			Limit:      n,
-			Cursor:     cursor,
-		})
+		q.Limit, q.Cursor = n, cursor
+		return r.data.Trades(ctx, q)
 	})
 	if err != nil {
 		return ports.Page[domain.Trade]{}, err
@@ -179,30 +189,31 @@ func (r *Reader) Positions(ctx context.Context, f ports.PositionFilter) (ports.P
 	return mapPage(page, toPosition), nil
 }
 
-// PriceHistory maps a time range onto the Data API, which takes either an interval or
-// both ends of a range, never one end alone.
+// PriceHistory maps a time range onto the Data API. A range with a start is read 15 days
+// at a time, the most the API serves from start to end (historyWindow). One without asks
+// for the whole history, and drops what comes from Until on.
 func (r *Reader) PriceHistory(ctx context.Context, f ports.PriceHistoryFilter) (ports.Page[domain.PricePoint], error) {
 	q := pm.PriceHistoryQuery{
 		TokenID:       string(f.TokenID),
 		BucketSeconds: int(f.Bucket / time.Second),
-		Limit:         f.Limit,
-		Cursor:        f.Cursor,
 	}
 
-	switch {
-	case f.Since.IsZero() && f.Until.IsZero():
-		q.Interval = historyIntervalAll
-	case f.Until.IsZero():
-		q.Start, q.End = f.Since.Unix(), time.Now().Unix()
-	case f.Since.IsZero():
-		q.Start, q.End = 1, f.Until.Unix() // 0 would be dropped as unset
-	default:
-		q.Start, q.End = f.Since.Unix(), f.Until.Unix()
+	if !f.Since.IsZero() {
+		return r.historyWindow(ctx, q, f)
 	}
+
+	q.Interval, q.Limit, q.Cursor = historyIntervalAll, f.Limit, f.Cursor
 
 	page, err := r.data.PriceHistory(ctx, q)
 	if err != nil {
 		return ports.Page[domain.PricePoint]{}, err
+	}
+
+	if !f.Until.IsZero() {
+		// Oldest first: a point from Until on ends the range, and the pages after it.
+		if i := slices.IndexFunc(page.Items, func(p pm.PricePoint) bool { return !time.Unix(p.Timestamp, 0).Before(f.Until) }); i >= 0 {
+			page.Items, page.NextCursor = page.Items[:i], ""
+		}
 	}
 
 	return mapPage(page, toPricePoint), nil

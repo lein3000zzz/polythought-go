@@ -119,6 +119,17 @@ func TestLiveAdapter(t *testing.T) {
 				assert.False(t, tr.At.IsZero())
 			}
 		}},
+		{"a market's trades inside a window", func(t *testing.T) {
+			since, until := time.Now().Add(-30*24*time.Hour), time.Now().Add(-24*time.Hour)
+
+			trades, err := reader.Trades(ctx, ports.TradeFilter{MarketIDs: []domain.MarketID{open.ID}, Since: since, Until: until, Limit: 20})
+			require.NoError(t, err)
+
+			for _, tr := range trades.Items {
+				assert.False(t, tr.At.Before(since.Truncate(time.Second)), "%s before the window", tr.At)
+				assert.False(t, tr.At.After(until), "%s after the window", tr.At)
+			}
+		}},
 		{"price history for the last day", func(t *testing.T) {
 			history, err := reader.PriceHistory(ctx, ports.PriceHistoryFilter{
 				TokenID: open.Outcomes[0].TokenID,
@@ -127,6 +138,20 @@ func TestLiveAdapter(t *testing.T) {
 			})
 			require.NoError(t, err)
 			assert.NotEmpty(t, history.Items)
+		}},
+		{"price history over a month, past the API's 15 days a request", func(t *testing.T) {
+			since := time.Now().Add(-30 * 24 * time.Hour)
+
+			history, err := reader.PriceHistory(ctx, ports.PriceHistoryFilter{TokenID: open.Outcomes[0].TokenID, Since: since, Bucket: 6 * time.Hour})
+			require.NoError(t, err)
+
+			for i, p := range history.Items {
+				assert.False(t, p.At.Before(since.Truncate(time.Second)), "%s before the window", p.At)
+
+				if i > 0 {
+					assert.True(t, p.At.After(history.Items[i-1].At), "in time order, each once")
+				}
+			}
 		}},
 	}
 

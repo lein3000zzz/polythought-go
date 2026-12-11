@@ -52,7 +52,7 @@ class Market:
         return cast(OrderBookList, got)["books"]
 
     def history(self, token: str, *, window: str = "1d", limit: int | None = None) -> PriceHistory:
-        """An outcome token's prices over a window, like 1h, 1d, 1w or max."""
+        """An outcome token's prices over a window: 1h, 6h, 1d, 1w or 1m."""
         got = self._client.get(
             f"/market-data/history/{quote(token, safe='')}", window=window, limit=limit
         )
