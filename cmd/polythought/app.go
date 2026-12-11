@@ -1064,6 +1064,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 
 	a.code = code.New(compiler, runner, code.Data{
 		Markets: pmc.reader, Events: pmc.reader, OrderBooks: pmc.reader, Wallets: a.wallets, Positions: pmc.reader,
+		History: pmc.reader,
 	})
 
 	// One market stream for the whole process; serve runs it.

@@ -128,7 +128,7 @@ func (s *Server) addEditTools(srv *mcp.Server) {
 	add(s, srv, Tool[runIn, executionOut]{
 		Name: "run_workflow", Title: "Run a workflow", Scope: domain.ScopeBuild,
 		Description: "Run a workflow once, now, from its manual trigger or schedule, and wait for it to end: each node's " +
-			"status and counts, as get_execution has them; get_execution_items gives the items it kept. One that trades " +
+			"status, counts and logged lines, as get_execution has them; get_execution_items gives the items it kept. One that trades " +
 			"live may wait for the user to confirm it, as get_confirmation then says.",
 		Handle: s.runWorkflow,
 	})
