@@ -535,6 +535,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/trade-archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the trade archive holds */
+        get: operations["getTradeArchiveStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/updates": {
         parameters: {
             query?: never;
@@ -1407,6 +1424,26 @@ export interface paths {
         };
         /** Get a market */
         get: operations["getMarketData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/market-data/markets/{market}/archived-trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A market's past trades
+         * @description A market's trades from since to until, the oldest first, a page at a time, from the trade archive. What the archive does not hold yet it reads from Polymarket in the background: the answer comes at once, or after wait seconds, with what it holds, complete saying whether that is all of them. Page through once complete is true.
+         */
+        get: operations["getArchivedTrades"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3233,6 +3270,42 @@ export interface components {
              *     those, or the approval is refused.
              */
             permissions: string[];
+        };
+        ArchivedTrades: {
+            /**
+             * @description Complete says every trade of the window is held. Until it is, the pages may miss
+             *     trades still being filled: ask again, or wait.
+             */
+            complete: boolean;
+            /**
+             * @description Failed says why the market's last fill stopped short, if it did: asking again tries
+             *     again.
+             */
+            failed?: string;
+            /**
+             * @description Filling says the archive is reading the market from Polymarket, or waiting for its
+             *     turn to.
+             */
+            filling: boolean;
+            /**
+             * Format: date-time
+             * @description HeldFrom is where the trades held without a gap up to until start: how far back the
+             *     fill has got. Absent while none are held.
+             */
+            heldFrom?: string;
+            /** @description NextCursor is where the next page starts; absent on the last. */
+            nextCursor?: string;
+            /**
+             * Format: date-time
+             * @description Since and Until are the window served: since no further back than the archive
+             *     goes, until no later than a minute ago, as Polymarket takes some seconds to list a
+             *     trade. Sent back as they are, they keep the window put while asking again or paging.
+             */
+            since: string;
+            /** @description Trades are the oldest first. Trades of the same second come in no particular order. */
+            trades: components["schemas"]["MarketTrade"][];
+            /** Format: date-time */
+            until: string;
         };
         AskModelRequest: {
             /** @description Items are JSON objects, one per answer wanted. */
@@ -5154,6 +5227,23 @@ export interface components {
         TestMailRequest: {
             /** @description To is the address the test email goes to. */
             to: string;
+        };
+        TradeArchiveStatus: {
+            /**
+             * @description Bytes is what the trades take as the cap counts them; Disk what the archive's
+             *     tables take on disk, space freed but not yet reused included.
+             */
+            bytes: number;
+            cap: number;
+            disk: number;
+            markets: number;
+            queued: number;
+            /**
+             * @description Running and Queued are the markets being read from Polymarket now, and those waiting
+             *     for their turn.
+             */
+            running: number;
+            trades: number;
         };
         TraderResult: {
             closed: number;
@@ -7433,6 +7523,44 @@ export interface operations {
             };
             /** @description no such user */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getTradeArchiveStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeArchiveStatus"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: not an admin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10310,6 +10438,67 @@ export interface operations {
             };
             /** @description upstream_unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getArchivedTrades: {
+        parameters: {
+            query: {
+                /** @description From when, RFC 3339: no further back than the archive goes, 12 months unless an admin set otherwise */
+                since: string;
+                /** @description To when, RFC 3339: a minute ago unless said, and no later */
+                until?: string;
+                /** @description At most this many: 1000 unless said, 10000 at most */
+                limit?: number;
+                /** @description Where a page before ended, its nextCursor */
+                cursor?: string;
+                /** @description Seconds to wait for trades not held yet, 30 at most: 0 unless said */
+                wait?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Its condition ID, 0x… */
+                market: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchivedTrades"];
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description trade_archive_off: an admin has not turned the archive on */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

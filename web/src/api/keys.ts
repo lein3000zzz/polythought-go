@@ -29,6 +29,7 @@ export const keys = {
   settingList: ['admin', 'settings', 'list'],
   settingHistory: ['admin', 'settings', 'history'],
   codeRunners: ['admin', 'code-runners'],
+  tradeArchive: ['admin', 'trade-archive'],
   instanceStats: ['admin', 'stats'],
   // Every user's workflows (D435): an admin's work on one refreshes them all.
   adminWorkflows: ['admin', 'workflows'],

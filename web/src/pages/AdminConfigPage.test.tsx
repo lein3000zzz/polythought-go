@@ -192,6 +192,16 @@ function runners(status: Partial<Schemas['CodeRunners']>) {
   )
 }
 
+const archiveOn = setting({
+  key: 'archive.trades',
+  group: 'Trade archive',
+  label: 'Trade archive',
+  kind: 'bool',
+  value: true,
+  default: false,
+  source: 'database',
+})
+
 describe('admin config page', () => {
   it('is for admins only', async () => {
     server.use(
@@ -574,6 +584,33 @@ describe('admin config page', () => {
       await screen.findByText(
         'The runner processes would not start, so code does not run: coderunner: its engine: the prelude does not compile',
       ),
+    ).toBeInTheDocument()
+  })
+
+  it('says what the trade archive holds against its cap, and what it is reading', async () => {
+    config([archiveOn])
+    server.use(
+      http.get('/api/v1/admin/trade-archive', () =>
+        HttpResponse.json({
+          markets: 3,
+          trades: 412_000,
+          bytes: 107_120_000,
+          disk: 130 * 2 ** 20,
+          cap: 2 * 2 ** 30,
+          running: 1,
+          queued: 2,
+        } satisfies Schemas['TradeArchiveStatus']),
+      ),
+    )
+    renderApp('/admin/config/trade-archive')
+
+    expect(
+      await screen.findByText(
+        /It holds 412,000 trades of 3 markets: 102 MiB of its 2 GiB cap, 130 MiB on disk\./,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Reading 1 market from Polymarket now, 2 waiting for their turn.'),
     ).toBeInTheDocument()
   })
 
