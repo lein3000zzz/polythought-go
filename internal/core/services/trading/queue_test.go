@@ -172,6 +172,7 @@ func TestPaperQueue(t *testing.T) {
 		eager, err := svc.Place(ctx, rest(domain.OrderGTC, domain.SideBuy, "0.42", "5"))
 		require.NoError(t, err)
 		require.Equal(t, domain.OrderOpen, eager.Status)
+		heldSoon(t, l, first.ID, second.ID, eager.ID)
 
 		// The trade went through the 0.42 bid first: 43 of it came to 0.40, where 30 were
 		// ahead of both orders. The first placed is ahead of the second.
@@ -194,6 +195,7 @@ func TestPaperQueue(t *testing.T) {
 		require.NoError(t, err)
 		marker, err := svc.Place(ctx, rest(domain.OrderGTC, domain.SideSell, "0.70", "10"))
 		require.NoError(t, err)
+		heldSoon(t, l, o.ID, other.ID, marker.ID)
 
 		// mark waits until the watcher has had all sent before: the marker fills by one.
 		marked := 0
