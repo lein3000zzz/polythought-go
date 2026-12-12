@@ -24,6 +24,11 @@ const (
 	OrderedFor = 7 * 24 * time.Hour
 )
 
+// RewriteEvery is how often a recorded token's quote is written though it did not change:
+// a backtest takes a quote with no row for longer than this, and some slack, as a gap in
+// recording rather than a quiet market.
+const RewriteEvery = time.Hour
+
 const (
 	defaultChunk = 50  // tokens a feed subscription
 	booksChunk   = 100 // tokens a book read, for the first quotes
@@ -58,7 +63,8 @@ type Deps struct {
 }
 
 // Recorder follows the tokens workflows use and keeps their best bid and ask, a row a
-// token a minute at most: the minute's last quote, where it changed.
+// token a minute at most: the minute's last quote, where it changed, and at least one an
+// hour while it records the token.
 type Recorder struct {
 	d    Deps
 	log  logging.Logger
@@ -80,11 +86,12 @@ type use struct {
 
 // quote is a recorded token's quote: the latest, and the one written last.
 type quote struct {
-	cur     domain.Quote
-	seen    bool // cur came from the market
-	saved   domain.Quote
-	written bool
-	gone    bool // no longer recorded: written once more if it changed, then dropped
+	cur       domain.Quote
+	seen      bool // cur came from the market
+	saved     domain.Quote
+	written   bool
+	writtenAt time.Time // when it was last written
+	gone      bool      // no longer recorded: written once more if it changed, then dropped
 }
 
 type chunk struct {
@@ -545,8 +552,11 @@ func (r *Recorder) set(q domain.Quote) {
 }
 
 // Flush writes each recorded token's latest quote where it changed since the last one
-// written, as its minute's.
+// written, as its minute's; and one that did not change for RewriteEvery again, as now's,
+// to say it still held.
 func (r *Recorder) Flush(ctx context.Context) {
+	now := r.d.Now().UTC()
+
 	r.mu.Lock()
 
 	var batch []domain.Quote
@@ -555,6 +565,10 @@ func (r *Recorder) Flush(ctx context.Context) {
 		switch {
 		case st.seen && (!st.written || !same(st.cur, st.saved)):
 			batch = append(batch, st.cur)
+		case st.seen && !st.gone && now.Sub(st.writtenAt) >= RewriteEvery:
+			still := st.cur
+			still.At = now
+			batch = append(batch, still)
 		case st.gone:
 			delete(r.quotes, t)
 		}
@@ -579,7 +593,7 @@ func (r *Recorder) Flush(ctx context.Context) {
 		case st.gone:
 			delete(r.quotes, q.TokenID) // written or not, it is no longer recorded
 		case err == nil:
-			st.saved, st.written = q, true
+			st.saved, st.written, st.writtenAt = q, true, now
 		}
 	}
 

@@ -31,8 +31,8 @@ type TestRun struct {
 	Personal []string
 
 	// Backtest is the backtest it is a run of; empty for a test run. A backtest's runs
-	// share one paper account: Account is it as the run left it, and its orders those the
-	// run placed or changed.
+	// share one paper account: Account is it as the run left it, and its orders those
+	// placed or changed since the run before, the past's fills between runs included.
 	Backtest BacktestID
 }
 

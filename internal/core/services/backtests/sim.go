@@ -17,6 +17,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/triggers"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/testruns"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/trading"
 )
 
 // sim is one backtest as it runs: its clock, its sandbox, what it read of Polymarket, and
@@ -31,10 +32,17 @@ type sim struct {
 	sb    *testruns.Sandbox
 	plan  plan
 
+	// replay fills its resting orders as past trades come.
+	replay *trading.Replay
+
 	mu      sync.Mutex
 	markets map[domain.MarketID]domain.Market // as Polymarket has them now
 	byToken map[domain.TokenID]domain.MarketID
 	worths  map[domain.WalletAddress]decimal.Decimal
+	archive map[domain.MarketID]*archived
+	used    map[string]decimal.Decimal // what of each past trade its orders took
+	pending []domain.OrderEvent        // what happened to its orders, for Order activity
+	inRun   bool                       // a run is going: the clock moves only by its Waits
 
 	// progress is told after each run and each step of the clock, to keep how far it has
 	// come every so often.
@@ -257,21 +265,24 @@ func (s *sim) nextDue() time.Time {
 	return next
 }
 
-// advance moves the clock on to t, doing what falls due on the way.
+// advance moves the clock on to t, doing what falls due on the way, and running the
+// workflow's Order activity at each time something happens to its orders.
 func (s *sim) advance(ctx context.Context, t time.Time) error {
-	if err := s.clock.move(ctx, t); err != nil {
-		return err
+	for {
+		if err := s.clock.move(ctx, t); err != nil {
+			return err
+		}
+
+		s.progress()
+
+		if err := s.events(ctx); err != nil {
+			return err
+		}
+
+		if !s.clock.Now().Before(t) || s.capped() {
+			return nil
+		}
 	}
-
-	s.progress()
-
-	return s.events(ctx)
-}
-
-// events runs the workflow's Order activity triggers on what happened to its orders.
-// Nothing happens to orders between runs until fills come from the past.
-func (s *sim) events(context.Context) error {
-	return nil
 }
 
 // fire runs a schedule at due, when the clock came to it; and says when it fires next.
@@ -302,9 +313,13 @@ func (s *sim) fire(ctx context.Context, tr *trigger, due time.Time) error {
 // execute runs the workflow once from a trigger, at the clock, in the backtest's sandbox.
 func (s *sim) execute(ctx context.Context, node domain.NodeID, out engine.Ports) error {
 	s.sb.BeginRun()
+	s.running(true)
 
 	res, err := s.d.deps.Executor.Execute(ctx, s.b.Workflow, node, out,
 		engine.KeepSamples(), engine.By(domain.Actor{}), engine.InSandbox(s.sb), engine.Skip(s.plan.skip...))
+
+	s.running(false)
+
 	if err != nil {
 		return err
 	}
@@ -318,6 +333,14 @@ func (s *sim) execute(ctx context.Context, node domain.NodeID, out engine.Ports)
 	s.progress()
 
 	return ctx.Err()
+}
+
+// running says a run is going, or no longer.
+func (s *sim) running(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.inRun = on
 }
 
 // capped says the backtest's runs reached the most it may have, noting it once.

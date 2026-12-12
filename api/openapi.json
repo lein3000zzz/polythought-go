@@ -6470,7 +6470,7 @@
                         "description": "Account is the paper account made for it, thrown away after: its orders, and the\ncash and holdings they left."
                     },
                     "backtestId": {
-                        "description": "BacktestID is the backtest it is a run of; absent for a test run. A backtest's runs\nshare one paper account: account is it as this run left it, its orders those this\nrun placed or changed.",
+                        "description": "BacktestID is the backtest it is a run of; absent for a test run. A backtest's runs\nshare one paper account: account is it as this run left it, its orders those placed\nor changed since the run before, the past's fills between runs included.",
                         "type": "string"
                     },
                     "draft": {

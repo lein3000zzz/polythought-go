@@ -50,6 +50,12 @@ func (s *Service) OrderEvents(ctx context.Context, w domain.WorkflowID) <-chan d
 func (s *Service) publish(ctx context.Context, events ...domain.OrderEvent) {
 	s.tell(events...)
 
+	if s.d.Listen != nil {
+		for _, e := range events {
+			s.d.Listen(e)
+		}
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

@@ -52,6 +52,8 @@ type BacktestRun struct {
 	Market  trading.PaperMarket
 	Markets ports.MarketReader
 	Rules   ports.TradingRulesReader
+	// Listen hears what happens to its orders after the runs that placed them.
+	Listen func(domain.OrderEvent)
 	// Personal are the values of its personal settings, hidden from those who may not see
 	// them in its runs' records.
 	Personal []string
@@ -68,6 +70,8 @@ type backtest struct {
 func (m *Maker) NewBacktest(b BacktestRun) *Sandbox {
 	l, mem := newLedger(), newMemory()
 
+	l.mark() // its first run's record has what changed from its start
+
 	return &Sandbox{
 		run: Run{Workflow: b.Workflow, Personal: b.Personal}, now: b.Clock.Now, balance: b.Cash,
 		ledger: l, memory: mem, store: newStore(), past: &backtest{id: b.Backtest, past: b.Past},
@@ -76,7 +80,7 @@ func (m *Maker) NewBacktest(b BacktestRun) *Sandbox {
 		trading: trading.New(trading.Deps{
 			Ledger: l, Books: b.Past.Books, Rules: b.Rules, Markets: b.Markets, Logger: m.reads.Logger,
 			PaperBalance: func() decimal.Decimal { return b.Cash }, Now: b.Clock.Now,
-			LiveOn: func() bool { return false }, Claims: mem, Market: b.Market,
+			LiveOn: func() bool { return false }, Claims: mem, Market: b.Market, Listen: b.Listen,
 		}),
 	}
 }
@@ -87,15 +91,14 @@ func (s *Sandbox) Trading() *trading.Service {
 	return s.trading
 }
 
-// BeginRun starts a run of the backtest: what its record keeps is what this run sends,
-// notes and does to orders. What earlier runs sent is let go of: each kept it in its own
-// record.
+// BeginRun starts a run of the backtest: what its record keeps is what this run sends and
+// notes, and the orders placed or changed since the run before, as the past filled them
+// between runs too. What earlier runs sent is let go of: each kept it in its own record.
 func (s *Sandbox) BeginRun() {
 	s.mu.Lock()
-	s.sent, s.notes, s.kept = nil, nil, 0
-	s.mu.Unlock()
+	defer s.mu.Unlock()
 
-	s.ledger.mark()
+	s.sent, s.notes, s.kept = nil, nil, 0
 }
 
 // Account is the backtest's paper account now: its cash, and its holdings with shares.
@@ -122,8 +125,8 @@ func (s *Sandbox) Sent() []domain.Sent {
 }
 
 // backtestReport is what one run of a backtest did instead of acting: the account as it
-// left it, the orders it placed or that changed in it, what it would have sent and its
-// notes.
+// left it, the orders placed or changed since the run before, what it would have sent and
+// its notes.
 func (s *Sandbox) backtestReport(ctx context.Context) *domain.TestRun {
 	cash, holdings := s.Account(ctx)
 
@@ -131,6 +134,8 @@ func (s *Sandbox) backtestReport(ctx context.Context) *domain.TestRun {
 		StartedWith: s.balance, Cash: cash, Holdings: holdings,
 		Orders: s.ledger.touchedOrders(),
 	}
+
+	s.ledger.mark() // the next run's record starts here
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

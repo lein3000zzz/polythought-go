@@ -671,7 +671,7 @@ The Polygon JSON-RPC endpoint the server reads approvals from before it grants a
 
 ### Record quotes
 
-Record the best bid and ask, and the shares at them, of the outcome tokens workflows use, from the live market: Polymarket keeps no history of its order books, and backtests need to know whether a fill was there to be had. A token is in use while a market trigger watches it, for 2 days after a node last read its book or one watched it, and for 7 days after a workflow last placed an order on it. A row a token a minute at most, only for a minute its quote changed in. Applies at once.
+Record the best bid and ask, and the shares at them, of the outcome tokens workflows use, from the live market: Polymarket keeps no history of its order books, and backtests need to know whether a fill was there to be had. A token is in use while a market trigger watches it, for 2 days after a node last read its book or one watched it, and for 7 days after a workflow last placed an order on it. A row a token a minute at most, for a minute its quote changed in, and one an hour while it holds, so a backtest can tell a quiet market from a gap in recording. Applies at once.
 
 | | |
 |---|---|
@@ -683,7 +683,7 @@ Record the best bid and ask, and the shares at them, of the outcome tokens workf
 
 ### Keep quotes for
 
-Recorded quotes older than this are deleted, hourly. A token whose quote changes every minute takes about 180 KB a day; most change far less often.
+Recorded quotes older than this are deleted, hourly. A token whose quote changes every minute takes about 180 KB a day; one that holds all day, about 3 KB, a row an hour.
 
 | | |
 |---|---|

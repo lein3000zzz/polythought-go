@@ -20,11 +20,24 @@ type market struct{ s *sim }
 // shareDecimals is what the CLOB takes of shares.
 const shareDecimals = 2
 
-// Take fills a marketable order at its time. Against the best bid or ask Polythought
-// recorded then, where it did, no more than the shares recorded there; else at the
-// historical price plus the assumed spread for a buy, or less it for a sell, flagged.
+// Take fills a marketable order at its time. Against the real trades that came within the
+// fill window after it, where the trade archive holds them: only those at or better than
+// its price, each no further than its size, and none another order took. Without them,
+// against the best bid or ask Polythought recorded then, where it did, no more than the
+// shares recorded there; else at the historical price plus the assumed spread for a buy,
+// or less it for a sell. Those two are flagged.
 func (m *market) Take(ctx context.Context, o domain.PlacedOrder, fees domain.FeeSchedule) ([]domain.OrderFill, domain.OrderStatus, string, error) {
 	t := o.CreatedAt
+
+	trades, held, err := m.s.tradesIn(ctx, o.MarketID, t, t.Add(m.s.set.FillWindow))
+	if err != nil {
+		return nil, "", "", err
+	}
+
+	if held {
+		fills, status, reason := m.againstTrades(ctx, o, trades, fees)
+		return fills, status, reason, nil
+	}
 
 	q, ok, err := m.s.quote(ctx, o.TokenID, t)
 	if err != nil {
@@ -143,4 +156,83 @@ func takeAt(o domain.PlacedOrder, price, most decimal.Decimal, fees domain.FeeSc
 	}
 
 	return []domain.OrderFill{fill}, domain.OrderFilled, "", nil
+}
+
+// againstTrades fills a marketable order against the real trades that came after it, in the
+// order they came: each one whose taker was on the order's side, a buy lifting asks or a
+// sell hitting bids, at or better than its price, at that trade's price, no further than
+// what of the trade no other order took. A FOK fills wholly or not at all. Each fill pays
+// the taker fee.
+func (m *market) againstTrades(ctx context.Context, o domain.PlacedOrder, trades []domain.Trade, fees domain.FeeSchedule) ([]domain.OrderFill, domain.OrderStatus, string) {
+	other := m.s.otherToken(ctx, o.MarketID, o.TokenID)
+
+	shares, dollars := o.Shares, o.Dollars
+
+	var (
+		fills []domain.OrderFill
+		took  []domain.Trade
+		last  decimal.Decimal
+	)
+
+	for _, tr := range trades {
+		if shares.IsZero() && dollars.IsZero() {
+			break
+		}
+
+		price, side, ok := asOn(o.TokenID, other, tr)
+		within := price.LessThanOrEqual(o.Price)
+
+		if o.Side == domain.SideSell {
+			within = price.GreaterThanOrEqual(o.Price)
+		}
+
+		if !ok || side != o.Side || !within || tr.At.Before(o.CreatedAt) {
+			continue
+		}
+
+		want := shares
+		if want.IsZero() { // a buy of dollars: the shares they buy here
+			want = dollars.Div(price).RoundDown(shareDecimals)
+		}
+
+		take := decimal.Min(want, m.s.left(tr)).RoundDown(shareDecimals)
+		if !take.IsPositive() {
+			continue
+		}
+
+		cost := take.Mul(price)
+		fills = append(fills, domain.OrderFill{Price: price, Shares: take, Dollars: cost, Fee: trading.TakerFee(take, price, fees), At: tr.At})
+		took = append(took, tr)
+		last = price
+
+		if o.Shares.IsPositive() {
+			shares = shares.Sub(take)
+		} else {
+			dollars = dollars.Sub(cost)
+		}
+	}
+
+	whole := o.Shares.IsPositive() && shares.IsZero() ||
+		o.Dollars.IsPositive() && last.IsPositive() && dollars.LessThan(last.Mul(hundredth))
+
+	none := fmt.Sprintf("no trade at or better than its price came within %s after it", m.s.set.FillWindow)
+
+	switch {
+	case whole:
+	case o.Type == domain.OrderFOK && len(fills) > 0:
+		return nil, domain.OrderUnfilled, "the trades within " + m.s.set.FillWindow.String() + " after it could not fill it wholly"
+	case len(fills) == 0:
+		return nil, domain.OrderUnfilled, none
+	}
+
+	// Taken, the trades' sizes are no longer there for another order.
+	for i, tr := range took {
+		m.s.take(tr, fills[i].Shares)
+	}
+
+	if !whole {
+		return fills, domain.OrderPartial, "the trades within " + m.s.set.FillWindow.String() + " after it filled part of it; the rest was cancelled"
+	}
+
+	return fills, domain.OrderFilled, ""
 }

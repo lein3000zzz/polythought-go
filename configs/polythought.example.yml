@@ -367,12 +367,14 @@ quotes:
   # backtests need to know whether a fill was there to be had. A token is in use while a
   # market trigger watches it, for 2 days after a node last read its book or one watched
   # it, and for 7 days after a workflow last placed an order on it. A row a token a
-  # minute at most, only for a minute its quote changed in. Applies at once.
+  # minute at most, for a minute its quote changed in, and one an hour while it holds,
+  # so a backtest can tell a quiet market from a gap in recording. Applies at once.
   # Environment: POLYTHOUGHT_QUOTES_RECORD.
   # record: true
 
   # Recorded quotes older than this are deleted, hourly. A token whose quote changes
-  # every minute takes about 180 KB a day; most change far less often.
+  # every minute takes about 180 KB a day; one that holds all day, about 3 KB, a row an
+  # hour.
   # Environment: POLYTHOUGHT_QUOTES_KEEP.
   # keep: "2160h"
 

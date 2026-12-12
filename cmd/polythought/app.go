@@ -1503,6 +1503,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		Executor: executor, Sandboxes: sandboxes,
 		Markets: pmc.reader, Events: pmc.reader, History: pmc.reader, Trades: pmc.reader, Portfolios: pmc.reader,
 		Rules: pmc.reader, Prices: backtests.NewPrices(pmc.reader, nil), Quotes: postgres.NewQuotes(a.db),
+		Archive:  a.tradeArchive,
 		Datasets: postgres.NewDatasets(a.db), Owned: ownWallets(postgres.NewWallets(a.db)),
 		Settings:     func() backtests.Settings { return backtestSettings(a.settings.Current()) },
 		PaperBalance: paperBalance,
