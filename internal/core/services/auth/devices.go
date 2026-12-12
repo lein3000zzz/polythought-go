@@ -245,6 +245,10 @@ func (s *Service) deviceTokens(d domain.Device, now time.Time) (DeviceTokens, []
 // RefreshDevice gives a phone new tokens for its refresh token, which works once: used a
 // second time, one of the two uses was a copy, which cannot be told apart, and the phone
 // is signed out.
+//
+// Taking the token and keeping the new ones are one transaction. A rotation that fails, or
+// a phone that goes away before the commit, which ends ctx, leaves the token unused, so
+// the phone's retry is not taken for a copy.
 func (s *Service) RefreshDevice(ctx context.Context, refresh string) (DeviceTokens, error) {
 	if s.repos.Devices == nil {
 		return DeviceTokens{}, errNoDevices
@@ -256,52 +260,67 @@ func (s *Service) RefreshDevice(ctx context.Context, refresh string) (DeviceToke
 
 	now := s.now()
 
-	old, err := s.repos.Devices.TakeRefresh(ctx, hashSecret(refresh), now)
-	if errors.Is(err, domain.ErrNotFound) {
-		return DeviceTokens{}, domain.ErrUnauthenticated
-	}
+	var (
+		out    DeviceTokens
+		copied domain.Device // the phone, when its token was used before
+	)
 
+	err := s.repos.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		old, err := s.repos.Devices.TakeRefresh(ctx, hashSecret(refresh), now)
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.ErrUnauthenticated
+		}
+
+		if err != nil {
+			return err
+		}
+
+		d, err := s.repos.Devices.Get(ctx, old.DeviceID)
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.ErrUnauthenticated
+		}
+
+		if err != nil {
+			return err
+		}
+
+		if !old.UsedAt.IsZero() {
+			copied = d // signed out once this ends, as a failure here would undo it
+			return nil
+		}
+
+		if !now.Before(old.ExpiresAt) || !d.SignedIn(now, s.config().DeviceIdleTTL) {
+			return domain.ErrUnauthenticated
+		}
+
+		if _, err := s.activeUser(ctx, d.UserID); err != nil {
+			return err
+		}
+
+		var tokens []ports.HashedDeviceToken
+
+		out, tokens, err = s.deviceTokens(d, now)
+		if err != nil {
+			return err
+		}
+
+		err = s.repos.Devices.Rotate(ctx, d.ID, now, tokens)
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.ErrUnauthenticated // revoked meanwhile
+		}
+
+		return err
+	})
 	if err != nil {
 		return DeviceTokens{}, err
 	}
 
-	d, err := s.repos.Devices.Get(ctx, old.DeviceID)
-	if errors.Is(err, domain.ErrNotFound) {
-		return DeviceTokens{}, domain.ErrUnauthenticated
-	}
-
-	if err != nil {
-		return DeviceTokens{}, err
-	}
-
-	if !old.UsedAt.IsZero() {
-		s.log.Warn(ctx, "Phone signed out: a refresh token used twice", "user_id", d.UserID, "device_id", d.ID)
-		s.revokeDevice(ctx, d.UserID, d.ID)
+	if copied.ID != "" {
+		s.log.Warn(ctx, "Phone signed out: a refresh token used twice", "user_id", copied.UserID, "device_id", copied.ID)
+		s.revokeDevice(ctx, copied.UserID, copied.ID)
 
 		return DeviceTokens{}, fmt.Errorf("%w: the refresh token was used already, so the phone was signed out: sign in again",
 			domain.ErrUnauthenticated)
-	}
-
-	if !now.Before(old.ExpiresAt) || !d.SignedIn(now, s.config().DeviceIdleTTL) {
-		return DeviceTokens{}, domain.ErrUnauthenticated
-	}
-
-	if _, err := s.activeUser(ctx, d.UserID); err != nil {
-		return DeviceTokens{}, err
-	}
-
-	out, tokens, err := s.deviceTokens(d, now)
-	if err != nil {
-		return DeviceTokens{}, err
-	}
-
-	err = s.repos.Devices.Rotate(ctx, d.ID, now, tokens)
-	if errors.Is(err, domain.ErrNotFound) {
-		return DeviceTokens{}, domain.ErrUnauthenticated // revoked meanwhile
-	}
-
-	if err != nil {
-		return DeviceTokens{}, err
 	}
 
 	out.Device.RefreshedAt, out.Device.LastSeenAt = now, now

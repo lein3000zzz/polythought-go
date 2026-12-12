@@ -5,6 +5,7 @@ package postgres_test
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -138,6 +139,52 @@ func TestDevices(t *testing.T) {
 		got, err = repo.Get(ctx, pixel.ID)
 		require.NoError(t, err)
 		assert.Equal(t, later.Add(time.Minute), got.LastSeenAt)
+	})
+
+	t.Run("a refresh token taken in a transaction that fails is not used", func(t *testing.T) {
+		gina := seedUser(t, db, "gina@x.io", domain.RoleUser)
+		g := phoneOf(gina.ID, "G", at)
+		require.NoError(t, repo.Create(ctx, g, 5, idle, phoneTokens(g, "pd_g", "pdr_g", at)))
+
+		failed := errors.New("rotation failed")
+
+		err := db.WithinTx(ctx, func(ctx context.Context) error {
+			took, err := repo.TakeRefresh(ctx, hashOf("pdr_g"), at)
+			require.NoError(t, err)
+			assert.True(t, took.UsedAt.IsZero())
+
+			return failed
+		})
+		require.ErrorIs(t, err, failed)
+
+		again, err := repo.TakeRefresh(ctx, hashOf("pdr_g"), at.Add(time.Minute))
+		require.NoError(t, err)
+		assert.True(t, again.UsedAt.IsZero(), "the failed take was undone")
+	})
+
+	t.Run("a refresh in a transaction and a revocation wait for each other in turn", func(t *testing.T) {
+		hal := seedUser(t, db, "hal@x.io", domain.RoleUser)
+		h := phoneOf(hal.ID, "H", at)
+		require.NoError(t, repo.Create(ctx, h, 5, idle, phoneTokens(h, "pd_h", "pdr_h", at)))
+
+		revoked := make(chan error, 1)
+
+		err := db.WithinTx(ctx, func(ctx context.Context) error {
+			if _, err := repo.TakeRefresh(ctx, hashOf("pdr_h"), at); err != nil {
+				return err
+			}
+
+			go func() { revoked <- repo.Revoke(context.Background(), hal.ID, h.ID, at) }()
+
+			time.Sleep(300 * time.Millisecond) // the revocation waits for the device's row
+
+			return repo.Rotate(ctx, h.ID, at, phoneTokens(h, "pd_h2", "pdr_h2", at))
+		})
+		require.NoError(t, err, "no deadlock")
+		require.NoError(t, <-revoked)
+
+		_, err = repo.Access(ctx, hashOf("pd_h2"))
+		require.ErrorIs(t, err, domain.ErrNotFound, "revoked after the rotation: its tokens gone too")
 	})
 
 	t.Run("nonces, once, its phone's alone, for a while", func(t *testing.T) {

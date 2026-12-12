@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -135,7 +136,7 @@ func newPhonesWith(t *testing.T, d deps, cfg func(*auth.Config), extra ...auth.O
 	d.users.EXPECT().ByID(mock.Anything, p.user.ID).Return(p.user, nil).Maybe()
 
 	svc, err := auth.New(c, auth.Repositories{
-		Users: d.users, Sessions: d.sessions, Tokens: d.tokens, Invites: d.invites, EmailTokens: d.links, Tx: d.tx,
+		Users: d.users, Sessions: d.sessions, Tokens: d.tokens, Invites: d.invites, EmailTokens: d.links, Tx: fakeTx{p.repo},
 		JoinRequests: d.joins, Devices: p.repo,
 	}, d.hasher, d.limiter, logging.Noop(), append([]auth.Option{
 		auth.WithClock(p.clock.now), auth.WithLater(func(f func()) { f() }),
@@ -347,6 +348,23 @@ func TestDeviceRefresh(t *testing.T) {
 		require.ErrorIs(t, err, domain.ErrUnauthenticated, "the copy's too")
 
 		assert.Equal(t, []domain.DeviceID{first.Device.ID}, p.told.ended, "its streams end")
+	})
+
+	t.Run("a rotation that fails leaves the token to try again with", func(t *testing.T) {
+		p := newPhones(t, nil)
+		first := p.login(t)
+
+		p.repo.rotateFails = errors.New("connection reset")
+
+		_, err := p.svc.RefreshDevice(ctx, first.Refresh)
+		require.Error(t, err)
+
+		second, err := p.svc.RefreshDevice(ctx, first.Refresh)
+		require.NoError(t, err, "the phone's retry is not taken for a copy")
+
+		_, err = p.svc.AuthenticateDevice(ctx, second.Access)
+		require.NoError(t, err)
+		assert.Empty(t, p.told.ended, "still signed in")
 	})
 
 	t.Run("signed in while used within the window", func(t *testing.T) {

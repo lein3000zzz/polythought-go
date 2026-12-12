@@ -292,30 +292,45 @@ func (r *Devices) Rotate(ctx context.Context, id domain.DeviceID, at time.Time, 
 
 // TakeRefresh marks a refresh token used only if it was not, in one statement, as the
 // OAuth tokens' does: a token raced by two refreshes is rotated once, and the other finds
-// it used.
+// it used. It locks the token's device first, as Revoke does before it drops the tokens,
+// so a refresh in a transaction and a revocation never each wait for the other.
 func (r *Devices) TakeRefresh(ctx context.Context, hash []byte, at time.Time) (domain.DeviceToken, error) {
-	t := table.DeviceTokens
+	t, d := table.DeviceTokens, table.Devices
 	refresh := t.Hash.EQ(jet.Bytea(hash)).AND(t.Kind.EQ(jet.String(string(domain.DeviceRefresh))))
 
 	var m model.DeviceTokens
 
-	err := t.UPDATE(t.UsedAt).SET(jet.TimestampzT(at)).
-		WHERE(refresh.AND(t.UsedAt.IS_NULL())).
-		RETURNING(t.AllColumns).
-		QueryContext(ctx, r.db.conn(ctx), &m)
-	if err == nil {
-		m.UsedAt = nil // unused until now
+	err := r.db.WithinTx(ctx, func(ctx context.Context) error {
+		var locked []model.Devices
 
-		return toDeviceToken(m), nil
-	}
+		err := jet.SELECT(d.ID).FROM(d.INNER_JOIN(t, t.DeviceID.EQ(d.ID))).WHERE(refresh).
+			FOR(jet.UPDATE().OF(d)).QueryContext(ctx, r.db.conn(ctx), &locked)
+		if err != nil {
+			return err
+		}
 
-	if !errors.Is(err, qrm.ErrNoRows) {
-		return domain.DeviceToken{}, err
-	}
+		if len(locked) == 0 {
+			return domain.ErrNotFound
+		}
 
-	err = jet.SELECT(t.AllColumns).FROM(t).WHERE(refresh).QueryContext(ctx, r.db.conn(ctx), &m)
+		err = t.UPDATE(t.UsedAt).SET(jet.TimestampzT(at)).
+			WHERE(refresh.AND(t.UsedAt.IS_NULL())).
+			RETURNING(t.AllColumns).
+			QueryContext(ctx, r.db.conn(ctx), &m)
+		if err == nil {
+			m.UsedAt = nil // unused until now
+
+			return nil
+		}
+
+		if !errors.Is(err, qrm.ErrNoRows) {
+			return err
+		}
+
+		return notFound(jet.SELECT(t.AllColumns).FROM(t).WHERE(refresh).QueryContext(ctx, r.db.conn(ctx), &m))
+	})
 	if err != nil {
-		return domain.DeviceToken{}, notFound(err)
+		return domain.DeviceToken{}, err
 	}
 
 	return toDeviceToken(m), nil

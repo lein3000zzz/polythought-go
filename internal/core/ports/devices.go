@@ -32,7 +32,8 @@ type DeviceRepository interface {
 	// Rotate keeps new tokens for a device that refreshed at at, and notes the refresh.
 	Rotate(ctx context.Context, id domain.DeviceID, at time.Time, tokens []HashedDeviceToken) error
 	// TakeRefresh marks a refresh token used at at and gives it as it was, used before or
-	// not; domain.ErrNotFound when there is none.
+	// not; domain.ErrNotFound when there is none. Within a transaction, the mark is undone
+	// when it rolls back.
 	TakeRefresh(ctx context.Context, hash []byte, at time.Time) (domain.DeviceToken, error)
 	// Access is the access token of hash; domain.ErrNotFound when there is none.
 	Access(ctx context.Context, hash []byte) (domain.DeviceToken, error)

@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -17,6 +18,43 @@ type fakeDevices struct {
 	tokens   map[string]domain.DeviceToken // by hash
 	pairings map[string]pairing            // by hash
 	nonces   map[string]nonce              // by hash
+
+	rotateFails error // the next Rotate says this, keeping nothing
+}
+
+// fakeTx is the database's transactions over a fakeDevices: what a failed one did to the
+// devices is undone.
+type fakeTx struct {
+	devices *fakeDevices
+}
+
+var _ ports.Transactor = fakeTx{}
+
+func (x fakeTx) WithinTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	saved := x.devices.save()
+
+	err := fn(ctx)
+	if err != nil {
+		x.devices.restore(saved)
+	}
+
+	return err
+}
+
+func (f *fakeDevices) save() *fakeDevices {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return &fakeDevices{
+		devices: maps.Clone(f.devices), tokens: maps.Clone(f.tokens), pairings: maps.Clone(f.pairings), nonces: maps.Clone(f.nonces),
+	}
+}
+
+func (f *fakeDevices) restore(saved *fakeDevices) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.devices, f.tokens, f.pairings, f.nonces = saved.devices, saved.tokens, saved.pairings, saved.nonces
 }
 
 type pairing struct {
@@ -166,6 +204,11 @@ func (f *fakeDevices) Touch(_ context.Context, id domain.DeviceID, at time.Time)
 func (f *fakeDevices) Rotate(_ context.Context, id domain.DeviceID, at time.Time, tokens []ports.HashedDeviceToken) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	if err := f.rotateFails; err != nil {
+		f.rotateFails = nil
+		return err
+	}
 
 	d, ok := f.devices[id]
 	if !ok || d.Revoked() {
