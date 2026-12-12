@@ -70,6 +70,15 @@ export const keys = {
   workflowProblems: (id: string) => ['workflows', 'problems', id],
   executions: (workflowId: string) => ['workflows', 'executions', workflowId],
   testRuns: (workflowId: string) => ['workflows', 'test-runs', workflowId],
+  backtests: (workflowId: string) => ['workflows', 'backtests', workflowId],
+  backtest: (workflowId: string, id: string) => ['workflows', 'backtests', workflowId, id],
+  backtestRuns: (workflowId: string, id: string) => [
+    'workflows',
+    'backtests',
+    workflowId,
+    id,
+    'runs',
+  ],
   testTrades: (workflowId: string, trigger: string, settings: string) => [
     'workflows',
     'test-runs',
