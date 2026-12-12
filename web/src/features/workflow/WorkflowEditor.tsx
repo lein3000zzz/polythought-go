@@ -16,6 +16,7 @@ import {
 } from '@xyflow/react'
 import { cn } from 'cn'
 import {
+  ChartCandlestick,
   ChevronLeft,
   EllipsisVertical,
   FlaskConical,
@@ -122,6 +123,7 @@ import { localAgentType, TaskStatus } from './TaskStatus'
 import { RunsContext } from './runs'
 import { receivedPorts } from './shapes'
 import { ShareDialog } from './ShareDialog'
+import { BacktestDialog } from './BacktestDialog'
 import { TestRunDialog } from './TestRunDialog'
 import { NodeTestOutput, TestRunOutput } from './TestRunOutput'
 import { nodeLabel } from './testRun'
@@ -227,6 +229,7 @@ function Editor({ workflow, types, onReload }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [testing, setTesting] = useState(false) // asking for a test run
+  const [backtesting, setBacktesting] = useState(false) // the Backtest dialog is open
   const [nodeListOpen, setNodeListOpen] = useStoredFlag('polythought.nodeList', true)
   const [settingsOpen, setSettingsOpen] = useStoredFlag('polythought.settingsPanel', true)
   const leaving = useRef(false) // set before navigating away on purpose
@@ -488,7 +491,8 @@ function Editor({ workflow, types, onReload }: Props) {
   }
 
   /** Shows a test run's result: on the canvas, with what it did instead in the panel. */
-  function showTest(e: Schemas['Execution']) {
+  // Shows a test run, or a backtest's run, on the canvas.
+  function showTest(e: { id: string }) {
     setFollow(false)
     setInspectedId(e.id)
     setPanelTab('output')
@@ -844,6 +848,7 @@ function Editor({ workflow, types, onReload }: Props) {
             running={run.isPending}
             onRun={() => void runNow()}
             onTest={() => setTesting(true)}
+            onBacktest={() => setBacktesting(true)}
             showExecutions={showExecutions}
             onToggleExecutions={() => setShowExecutions((s) => !s)}
             onShare={() => setSharing(true)}
@@ -1203,6 +1208,17 @@ function Editor({ workflow, types, onReload }: Props) {
             />
           )}
 
+          {workflow && backtesting && (
+            <BacktestDialog
+              workflowId={workflow.id}
+              version={version}
+              dirty={unsaved}
+              nameOf={nameOf}
+              onClose={() => setBacktesting(false)}
+              onOpenRun={(id) => showTest({ id })}
+            />
+          )}
+
           {workflow && (
             <ShareDialog
               workflow={workflow}
@@ -1282,6 +1298,7 @@ type HeaderProps = {
   running: boolean
   onRun: () => void
   onTest: () => void
+  onBacktest: () => void
   showExecutions: boolean
   onToggleExecutions: () => void
   onShare: () => void
@@ -1308,6 +1325,7 @@ function Header({
   running,
   onRun,
   onTest,
+  onBacktest,
   showExecutions,
   onToggleExecutions,
   onShare,
@@ -1444,6 +1462,20 @@ function Header({
           </Tooltip>
         )}
 
+        {workflow && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="outline" onClick={onBacktest} disabled={saving}>
+                <ChartCandlestick />
+                Backtest
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              Replay the saved workflow over a past period, changing nothing real
+            </TooltipContent>
+          </Tooltip>
+        )}
+
         <Tooltip>
           <TooltipTrigger asChild>
             <Button onClick={onSave} disabled={saving || (workflow !== undefined && !dirty)}>
@@ -1500,12 +1532,13 @@ function InspectBar({ workflowId, execution: e, version, onTask, onClose }: Insp
       <ExecutionStatus status={e.status} />
       {e.test && (
         <Badge variant="outline">
-          <FlaskConical />
-          Test run
+          {e.test.backtestId ? <ChartCandlestick /> : <FlaskConical />}
+          {e.test.backtestId ? 'Backtest run' : 'Test run'}
         </Badge>
       )}
       <span>
-        {e.test ? 'Test run' : 'Execution'} at {formatTime(e.startedAt)}
+        {e.test?.backtestId ? 'Backtest run' : e.test ? 'Test run' : 'Execution'} at{' '}
+        {e.test?.backtestId ? formatDateTime(e.startedAt) : formatTime(e.startedAt)}
         {e.finishedAt && ` · ${formatDuration(e.durationMs)}`} · started by {e.triggeredBy}
       </span>
       {e.status === 'waiting' && (

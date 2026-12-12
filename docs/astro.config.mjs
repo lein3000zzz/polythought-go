@@ -25,6 +25,7 @@ export default defineConfig({
             'guides/concepts',
             'guides/editor',
             'guides/test-runs',
+            'guides/backtests',
             'guides/expressions',
             'guides/code',
             'guides/custom-nodes',

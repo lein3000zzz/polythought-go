@@ -57,7 +57,7 @@ export async function signIn(page: Page, account: Account) {
   await expect(page.getByRole('button', { name: 'Account' })).toBeVisible()
 }
 
-type NodeSpec = { id: string; type: string; params?: Record<string, unknown> }
+type NodeSpec = { id: string; type: string; name?: string; params?: Record<string, unknown> }
 
 /**
  * Creates a workflow through the API as the page's signed-in user: a chain of nodes,

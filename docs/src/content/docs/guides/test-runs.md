@@ -11,6 +11,8 @@ account of its own, and everything it would have sent.
 Any workflow you own can be tested: on or off, on paper or live. In the editor, the test
 runs your draft as it is on the canvas, unsaved changes included. Nothing is saved.
 
+To replay a workflow over a past period instead, see [Backtests](/docs/guides/backtests/).
+
 ## In the editor
 
 Press **Test run** at the top of the editor.
