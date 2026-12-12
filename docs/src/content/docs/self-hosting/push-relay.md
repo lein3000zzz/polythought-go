@@ -104,12 +104,16 @@ volume: back it up. If it is lost, every server registers again by itself as it 
 | `PUSHRELAY_SENDS_PER_MINUTE` | Alerts one server may send a minute. | `120` |
 | `PUSHRELAY_SEND_BURST` | And at once. | `60` |
 | `PUSHRELAY_REGISTRATIONS_PER_IP` | Registrations one address may make an hour, an IPv6 address counted by its /64. | `10` |
-| `PUSHRELAY_REGISTRATIONS_PER_HOUR` | Registrations of all addresses together, an hour. | `600` |
+| `PUSHRELAY_REGISTRATIONS_PER_NETWORK` | Registrations one IPv6 /48 may make an hour, all its /64s together. | `30` |
+| `PUSHRELAY_REGISTRATIONS_PER_HOUR` | Registrations of all addresses together, an hour. With a limit, someone holding many addresses can use it up and keep new servers out. | none |
 | `PUSHRELAY_TRUSTED_PROXIES` | Address ranges of proxies whose `X-Forwarded-For` is trusted. | none; `172.16.0.0/12` in the Compose file |
 | `PUSHRELAY_METRICS_TOKEN` | The Bearer token `/metrics` asks for. | none: open |
 | `PUSHRELAY_ADDR` | Where it listens. | `:8080` |
 | `PUSHRELAY_DATA` | Its file. | `/data/pushrelay.db` |
 | `PUSHRELAY_LOG_FORMAT` | `text` or `json`. | `text` |
+
+A server that never sends is dropped a day after it registers, and one that sends nothing
+for 90 days is dropped then. A server registers again by itself as it next sends.
 
 `GET /healthz` says whether it is well. `GET /metrics` gives Prometheus metrics:
 registrations, sends by result, refused requests by reason, how long FCM takes to answer,
@@ -117,8 +121,8 @@ and how many installations there are. They never hold a token or an alert.
 
 ### How servers talk to it
 
-A server registers with `POST /v1/register` and gets an installation ID and a 32-byte key,
-shown once. Each alert is then a `POST /v1/push` with the phone's token, the sealed alert,
+A server registers with `POST /v1/register`, sent as `application/json`, and gets an
+installation ID and a 32-byte key, shown once. Each alert is then a `POST /v1/push` with the phone's token, the sealed alert,
 and how long it may wait, signed with the key: HMAC-SHA256 over the request, its time and a
 random nonce, in `X-Relay-*` headers. The relay refuses a request whose signature is wrong,
 whose time is more than 5 minutes from its own, or whose nonce it has seen before, and it

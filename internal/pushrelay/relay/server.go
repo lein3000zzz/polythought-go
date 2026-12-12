@@ -13,6 +13,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"mime"
 	"net"
 	"net/http"
 	"net/netip"
@@ -37,6 +38,13 @@ const (
 	defaultTTL      = 24 * time.Hour
 	// maxReplays bounds the nonces remembered: past it, sends wait until some expire.
 	maxReplays = 1 << 20
+
+	// An installation that never sends is dropped a day after it registers, one that
+	// stops sending after 90 days; looked for each hour. Its use is kept once a day.
+	neverUsedFor = 24 * time.Hour
+	idleFor      = 90 * 24 * time.Hour
+	expireEvery  = time.Hour
+	useEvery     = 24 * time.Hour
 )
 
 // Sender sends one sealed alert to one phone: FCM, or a fake in tests.
@@ -50,11 +58,15 @@ type Config struct {
 	// of SendBurst; 120 and 60 unless set.
 	SendsPerMinute int
 	SendBurst      int
-	// RegistrationsPerIP is how many installations one address may register an hour (an
-	// IPv6 address by its /64); RegistrationsPerHour, all addresses together. 10 and 600
-	// unless set.
-	RegistrationsPerIP   int
-	RegistrationsPerHour int
+	// RegistrationsPerIP is how many installations one address may register an hour, an
+	// IPv6 address by its /64, 10 unless set; RegistrationsPerNetwork, one IPv6 /48, which
+	// holds many /64s, 30 unless set. RegistrationsPerHour, where set, limits all addresses
+	// together: none unless set, as one holder of many addresses could use it all up and
+	// keep everyone else from registering. Installations that never send are dropped after
+	// a day instead, so registering many costs the relay a little storage for a while.
+	RegistrationsPerIP      int
+	RegistrationsPerNetwork int
+	RegistrationsPerHour    int
 	// TrustedProxies may say the client's address in X-Forwarded-For.
 	TrustedProxies []netip.Prefix
 	// MetricsToken, where set, is the Bearer token /metrics asks for.
@@ -74,7 +86,8 @@ type Server struct {
 
 	sends         *ratelimit.Memory // by installation
 	perIP         *ratelimit.Memory // registrations, by address
-	registrations *ratelimit.Memory // registrations, all together
+	perNetwork    *ratelimit.Memory // registrations, by IPv6 /48
+	registrations *ratelimit.Memory // registrations, all together; nil for no limit
 	sendEvery     time.Duration
 	registerEvery time.Duration
 	replays       *replays
@@ -85,7 +98,7 @@ func NewServer(store *Store, fcm Sender, cfg Config, log logging.Logger) *Server
 	cfg.SendsPerMinute = positive(cfg.SendsPerMinute, 120)
 	cfg.SendBurst = positive(cfg.SendBurst, 60)
 	cfg.RegistrationsPerIP = positive(cfg.RegistrationsPerIP, 10)
-	cfg.RegistrationsPerHour = positive(cfg.RegistrationsPerHour, 600)
+	cfg.RegistrationsPerNetwork = positive(cfg.RegistrationsPerNetwork, 30)
 
 	now := cfg.Now
 	if now == nil {
@@ -95,14 +108,44 @@ func NewServer(store *Store, fcm Sender, cfg Config, log logging.Logger) *Server
 	sendEvery := time.Minute / time.Duration(cfg.SendsPerMinute)
 	registerEvery := time.Hour / time.Duration(cfg.RegistrationsPerIP)
 
-	return &Server{
+	s := &Server{
 		store: store, fcm: fcm, cfg: cfg, now: now, log: log, metrics: newMetrics(store),
 		sends:         ratelimit.NewMemory(sendEvery, cfg.SendBurst),
 		perIP:         ratelimit.NewMemory(registerEvery, cfg.RegistrationsPerIP),
-		registrations: ratelimit.NewMemory(time.Hour/time.Duration(cfg.RegistrationsPerHour), max(1, cfg.RegistrationsPerHour/10)),
+		perNetwork:    ratelimit.NewMemory(time.Hour/time.Duration(cfg.RegistrationsPerNetwork), cfg.RegistrationsPerNetwork),
 		sendEvery:     sendEvery,
 		registerEvery: registerEvery,
 		replays:       &replays{seen: make(map[[sha256.Size]byte]time.Time)},
+	}
+
+	if cfg.RegistrationsPerHour > 0 {
+		s.registrations = ratelimit.NewMemory(time.Hour/time.Duration(cfg.RegistrationsPerHour), max(1, cfg.RegistrationsPerHour/10))
+	}
+
+	return s
+}
+
+// Run drops installations that went unused, until ctx is done: those that never sent a
+// day after they registered, and those that sent nothing for 90 days. An instance whose
+// installation is gone registers again by itself as it next sends.
+func (s *Server) Run(ctx context.Context) {
+	t := time.NewTicker(expireEvery)
+	defer t.Stop()
+
+	for {
+		now := s.now()
+
+		if n, err := s.store.Expire(now.Add(-neverUsedFor), now.Add(-idleFor)); err != nil {
+			s.log.Warn(ctx, "Unused installations not dropped", logging.Err(err))
+		} else if n > 0 {
+			s.log.Info(ctx, "Unused installations dropped", "count", n)
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
 	}
 }
 
@@ -160,7 +203,16 @@ func (s *Server) metricsHandler() http.Handler {
 func (s *Server) serveRegister(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, maxRegisterBody))
 
-	if !s.perIP.Allow(s.clientKey(r)) || !s.registrations.Allow("all") {
+	// JSON alone, which a web page cannot send to another site without asking first, and
+	// the relay never says yes: so no page can register through its visitors' browsers.
+	if media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || media != "application/json" {
+		s.metrics.registrations.WithLabelValues("bad_request").Inc()
+		writeJSON(w, http.StatusUnsupportedMediaType, pushrelay.ErrorBody{Error: pushrelay.CodeBadRequest, Message: "a registration is sent as application/json"})
+
+		return
+	}
+
+	if !s.allowRegistration(r) {
 		s.metrics.registrations.WithLabelValues("limited").Inc()
 		w.Header().Set("Retry-After", seconds(s.registerEvery))
 		writeJSON(w, http.StatusTooManyRequests, pushrelay.ErrorBody{Error: pushrelay.CodeRateLimited, Message: "too many registrations: try again later"})
@@ -189,6 +241,25 @@ func (s *Server) serveRegister(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, pushrelay.Registration{InstallationID: in.ID, Key: base64.RawURLEncoding.EncodeToString(key)})
 }
 
+// allowRegistration takes a registration from r's address, its IPv6 /48 and all
+// together, where there is room for one in each.
+func (s *Server) allowRegistration(r *http.Request) bool {
+	addr := s.clientAddr(r)
+
+	if addr.Is6() {
+		host, _ := addr.Prefix(64)
+		network, _ := addr.Prefix(48)
+
+		if !s.perIP.Allow(host.String()) || !s.perNetwork.Allow(network.String()) {
+			return false
+		}
+	} else if !s.perIP.Allow(addr.String()) {
+		return false
+	}
+
+	return s.registrations == nil || s.registrations.Allow("all")
+}
+
 // servePush sends one alert, for a request its installation signed.
 func (s *Server) servePush(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPushBody))
@@ -201,6 +272,8 @@ func (s *Server) servePush(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+
+	s.used(r.Context(), in)
 
 	// Limited before the nonce is kept, so what one installation sends bounds what is kept.
 	if !s.sends.Allow(in.ID) {
@@ -314,6 +387,18 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request, body []byt
 	return in, nonce, true
 }
 
+// used keeps that in sent now, at most once a day, so it is not dropped as unused.
+func (s *Server) used(ctx context.Context, in Installation) {
+	now := s.now()
+	if !in.UsedAt.IsZero() && now.Sub(in.UsedAt) < useEvery {
+		return
+	}
+
+	if err := s.store.Used(in.ID, now); err != nil {
+		s.log.Warn(ctx, "Installation's use not kept", "installation", in.ID, logging.Err(err))
+	}
+}
+
 func (s *Server) refused(w http.ResponseWriter, code, message string) {
 	s.metrics.refused.WithLabelValues(code).Inc()
 	writeJSON(w, http.StatusUnauthorized, pushrelay.ErrorBody{Error: code, Message: message})
@@ -364,18 +449,7 @@ func tokenLike(s string) bool {
 	return strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:_-") == ""
 }
 
-// clientKey is who registers, for their limit: the client's address, by the trusted
-// proxies; an IPv6 address by its /64, which one user holds.
-func (s *Server) clientKey(r *http.Request) string {
-	addr := s.clientAddr(r)
-	if addr.Is6() {
-		p, _ := addr.Prefix(64)
-		return p.String()
-	}
-
-	return addr.String()
-}
-
+// clientAddr is who asks: the client's address, by the trusted proxies.
 func (s *Server) clientAddr(r *http.Request) netip.Addr {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

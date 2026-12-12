@@ -22,6 +22,7 @@ services:
       PUSHRELAY_SENDS_PER_MINUTE: ${PUSHRELAY_SENDS_PER_MINUTE:-}
       PUSHRELAY_SEND_BURST: ${PUSHRELAY_SEND_BURST:-}
       PUSHRELAY_REGISTRATIONS_PER_IP: ${PUSHRELAY_REGISTRATIONS_PER_IP:-}
+      PUSHRELAY_REGISTRATIONS_PER_NETWORK: ${PUSHRELAY_REGISTRATIONS_PER_NETWORK:-}
       PUSHRELAY_REGISTRATIONS_PER_HOUR: ${PUSHRELAY_REGISTRATIONS_PER_HOUR:-}
       # Only Caddy, or a proxy on this machine, reaches the relay, from the compose
       # network, so its X-Forwarded-For is trusted for client addresses.

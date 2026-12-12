@@ -47,7 +47,7 @@ func TestReadSettings(t *testing.T) {
 		s, err := readSettings(env(map[string]string{
 			"PUSHRELAY_ADDR": ":9000", "PUSHRELAY_DATA": "/tmp/r.db", "PUSHRELAY_FCM_CREDENTIALS_FILE": "/run/secrets/fcm.json",
 			"PUSHRELAY_FCM_PROJECT": "the-app", "PUSHRELAY_SENDS_PER_MINUTE": "30", "PUSHRELAY_SEND_BURST": "5",
-			"PUSHRELAY_REGISTRATIONS_PER_IP": "3", "PUSHRELAY_REGISTRATIONS_PER_HOUR": "100",
+			"PUSHRELAY_REGISTRATIONS_PER_IP": "3", "PUSHRELAY_REGISTRATIONS_PER_NETWORK": "9", "PUSHRELAY_REGISTRATIONS_PER_HOUR": "100",
 			"PUSHRELAY_TRUSTED_PROXIES": "10.0.0.0/8, 172.16.0.1/12", "PUSHRELAY_METRICS_TOKEN": "m", "PUSHRELAY_LOG_FORMAT": "json",
 		}), noFiles)
 		require.NoError(t, err)
@@ -56,6 +56,7 @@ func TestReadSettings(t *testing.T) {
 		assert.Equal(t, 30, s.server.SendsPerMinute)
 		assert.Equal(t, 5, s.server.SendBurst)
 		assert.Equal(t, 3, s.server.RegistrationsPerIP)
+		assert.Equal(t, 9, s.server.RegistrationsPerNetwork)
 		assert.Equal(t, 100, s.server.RegistrationsPerHour)
 		assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12")}, s.server.TrustedProxies)
 		assert.Equal(t, "m", s.server.MetricsToken)

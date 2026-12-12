@@ -20,6 +20,9 @@ type Installation struct {
 	ID        string    `json:"-"`
 	Key       []byte    `json:"key"`
 	CreatedAt time.Time `json:"createdAt"`
+	// UsedAt is about when it last sent, zero until it first does: kept at most once a
+	// day, so a send rarely writes.
+	UsedAt time.Time `json:"usedAt,omitzero"`
 }
 
 // Store keeps installations.
@@ -92,6 +95,73 @@ func (s *Store) Get(id string) (Installation, bool, error) {
 	in.ID = id
 
 	return in, true, nil
+}
+
+// Used notes that the installation of id sent at at. One gone since is no error.
+func (s *Store) Used(id string, at time.Time) error {
+	return s.db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket(bucketInstallations)
+
+		value := b.Get([]byte(id))
+		if value == nil {
+			return nil
+		}
+
+		var in Installation
+		if err := json.Unmarshal(value, &in); err != nil {
+			return err
+		}
+
+		in.UsedAt = at.UTC()
+
+		value, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+
+		return b.Put([]byte(id), value)
+	})
+}
+
+// Expire drops the installations that never sent and were made before unused, and those
+// that last sent before idle. It says how many it dropped.
+func (s *Store) Expire(unused, idle time.Time) (int, error) {
+	var n int
+
+	err := s.db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket(bucketInstallations)
+
+		// Gathered first: deleting under a cursor would skip the key after each one.
+		var stale [][]byte
+
+		err := b.ForEach(func(k, v []byte) error {
+			var in Installation
+			if err := json.Unmarshal(v, &in); err != nil {
+				return fmt.Errorf("pushrelay: installation %s: %w", k, err)
+			}
+
+			if in.UsedAt.IsZero() && in.CreatedAt.Before(unused) || !in.UsedAt.IsZero() && in.UsedAt.Before(idle) {
+				stale = append(stale, append([]byte(nil), k...))
+			}
+
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+
+		for _, k := range stale {
+			if err := b.Delete(k); err != nil {
+				return err
+			}
+		}
+
+		n = len(stale)
+
+		return nil
+	})
+
+	return n, err
 }
 
 // Count is how many installations there are.

@@ -65,11 +65,12 @@ func (f *fakeFCM) all() []sent {
 }
 
 type harness struct {
-	srv   *httptest.Server
-	fcm   *fakeFCM
-	store *relay.Store
-	now   *time.Time
-	mu    *sync.Mutex
+	srv    *httptest.Server
+	server *relay.Server
+	fcm    *fakeFCM
+	store  *relay.Store
+	now    *time.Time
+	mu     *sync.Mutex
 }
 
 func newRelay(t *testing.T, cfg relay.Config) harness {
@@ -88,10 +89,11 @@ func newRelay(t *testing.T, cfg relay.Config) harness {
 	}
 
 	fcm := &fakeFCM{}
-	srv := httptest.NewServer(relay.NewServer(store, fcm, cfg, logging.Noop()).Handler())
+	server := relay.NewServer(store, fcm, cfg, logging.Noop())
+	srv := httptest.NewServer(server.Handler())
 	t.Cleanup(srv.Close)
 
-	return harness{srv: srv, fcm: fcm, store: store, now: &now, mu: mu}
+	return harness{srv: srv, server: server, fcm: fcm, store: store, now: &now, mu: mu}
 }
 
 func (r harness) clock() time.Time {
@@ -99,6 +101,27 @@ func (r harness) clock() time.Time {
 	defer r.mu.Unlock()
 
 	return *r.now
+}
+
+// registerFrom registers as the client at forwarded, through a trusted proxy, with the
+// content type given: the status the relay answers.
+func (r harness) registerFrom(t *testing.T, forwarded, contentType string) int {
+	t.Helper()
+
+	req, err := http.NewRequest(http.MethodPost, r.srv.URL+pushrelay.PathRegister, strings.NewReader("{}"))
+	require.NoError(t, err)
+
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+
+	if forwarded != "" {
+		req.Header.Set("X-Forwarded-For", forwarded)
+	}
+
+	status, _, _ := answer(t, req)
+
+	return status
 }
 
 func (r harness) register(t *testing.T) pushrelay.Registration {
@@ -224,18 +247,7 @@ func TestRegister(t *testing.T) {
 
 		r := newRelay(t, relay.Config{RegistrationsPerIP: 1, TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}})
 
-		register := func(forwarded string) int {
-			req, err := http.NewRequest(http.MethodPost, r.srv.URL+pushrelay.PathRegister, strings.NewReader("{}"))
-			require.NoError(t, err)
-
-			if forwarded != "" {
-				req.Header.Set("X-Forwarded-For", forwarded)
-			}
-
-			status, _, _ := answer(t, req)
-
-			return status
-		}
+		register := func(forwarded string) int { return r.registerFrom(t, forwarded, "application/json") }
 
 		assert.Equal(t, http.StatusCreated, register("203.0.113.7"))
 		assert.Equal(t, http.StatusTooManyRequests, register("203.0.113.7"))
@@ -251,14 +263,99 @@ func TestRegister(t *testing.T) {
 		r := newRelay(t, relay.Config{RegistrationsPerIP: 1})
 
 		for i, want := range []int{http.StatusCreated, http.StatusTooManyRequests} {
-			req, err := http.NewRequest(http.MethodPost, r.srv.URL+pushrelay.PathRegister, nil)
-			require.NoError(t, err)
-			req.Header.Set("X-Forwarded-For", "203.0.113."+strconv.Itoa(i))
-
-			status, _, _ := answer(t, req)
-			assert.Equal(t, want, status)
+			assert.Equal(t, want, r.registerFrom(t, "203.0.113."+strconv.Itoa(i), "application/json"))
 		}
 	})
+
+	t.Run("only as JSON, which no web page can send through its visitors", func(t *testing.T) {
+		t.Parallel()
+
+		r := newRelay(t, relay.Config{RegistrationsPerIP: 1})
+
+		for _, contentType := range []string{"", "text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"} {
+			assert.Equal(t, http.StatusUnsupportedMediaType, r.registerFrom(t, "", contentType), contentType)
+		}
+
+		assert.Equal(t, http.StatusCreated, r.registerFrom(t, "", "application/json; charset=utf-8"), "the address's one, not used up by those")
+
+		n, err := r.store.Count()
+		require.NoError(t, err)
+		assert.Equal(t, 1, n)
+	})
+
+	t.Run("an IPv6 /48 has a limit of its own, over its /64s", func(t *testing.T) {
+		t.Parallel()
+
+		r := newRelay(t, relay.Config{
+			RegistrationsPerIP: 1, RegistrationsPerNetwork: 2, TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
+		})
+
+		register := func(forwarded string) int { return r.registerFrom(t, forwarded, "application/json") }
+
+		assert.Equal(t, http.StatusCreated, register("2001:db8:0:1::1"))
+		assert.Equal(t, http.StatusCreated, register("2001:db8:0:2::1"))
+		assert.Equal(t, http.StatusTooManyRequests, register("2001:db8:0:3::1"), "a third /64 of the same /48")
+		assert.Equal(t, http.StatusCreated, register("2001:db8:1:1::1"), "another /48")
+		assert.Equal(t, http.StatusCreated, register("203.0.113.1"), "IPv4 by its address")
+	})
+
+	t.Run("no limit for all addresses together unless set, so no one can use it up", func(t *testing.T) {
+		t.Parallel()
+
+		proxies := []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
+
+		r := newRelay(t, relay.Config{TrustedProxies: proxies})
+		for i := range 100 {
+			require.Equal(t, http.StatusCreated, r.registerFrom(t, "203.0.113."+strconv.Itoa(i), "application/json"), i)
+		}
+
+		r = newRelay(t, relay.Config{TrustedProxies: proxies, RegistrationsPerHour: 10})
+		assert.Equal(t, http.StatusCreated, r.registerFrom(t, "203.0.113.1", "application/json"))
+		assert.Equal(t, http.StatusTooManyRequests, r.registerFrom(t, "203.0.113.2", "application/json"), "set: an hour over 10, one at once")
+	})
+}
+
+func TestUnusedInstallationsDropped(t *testing.T) {
+	t.Parallel()
+
+	r := newRelay(t, relay.Config{})
+	now := r.clock()
+
+	sentNow := r.register(t)
+	_, err := pushrelay.NewClient(r.srv.Client()).Push(context.Background(), r.srv.URL, sentNow, pushrelay.PushRequest{Token: token, Payload: sealed(120)})
+	require.NoError(t, err)
+
+	in, _, err := r.store.Get(sentNow.InstallationID)
+	require.NoError(t, err)
+	assert.Equal(t, now.UTC(), in.UsedAt, "a send is its use")
+
+	for _, in := range []relay.Installation{
+		{ID: "made-today", CreatedAt: now.Add(-time.Hour)},
+		{ID: "never-sent", CreatedAt: now.Add(-25 * time.Hour)},
+		{ID: "sent-lately", CreatedAt: now.Add(-400 * 24 * time.Hour), UsedAt: now.Add(-80 * 24 * time.Hour)},
+		{ID: "long-idle", CreatedAt: now.Add(-400 * 24 * time.Hour), UsedAt: now.Add(-91 * 24 * time.Hour)},
+	} {
+		in.Key = []byte("key")
+		require.NoError(t, r.store.Add(in))
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	go r.server.Run(ctx)
+
+	require.Eventually(t, func() bool {
+		n, err := r.store.Count()
+		return err == nil && n == 3
+	}, 2*time.Second, time.Millisecond)
+
+	for id, kept := range map[string]bool{
+		sentNow.InstallationID: true, "made-today": true, "sent-lately": true, "never-sent": false, "long-idle": false,
+	} {
+		_, found, err := r.store.Get(id)
+		require.NoError(t, err)
+		assert.Equal(t, kept, found, id)
+	}
 }
 
 func TestPush(t *testing.T) {

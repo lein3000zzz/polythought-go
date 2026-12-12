@@ -10,19 +10,21 @@
 //
 // serve reads, from the environment:
 //
-//	PUSHRELAY_ADDR                    where to listen, :8080 unless set
-//	PUSHRELAY_DATA                    the installations' file, /data/pushrelay.db unless set
-//	PUSHRELAY_FCM_CREDENTIALS         the JSON key of a service account of the app's Firebase
-//	                                  project; or PUSHRELAY_FCM_CREDENTIALS_FILE, a file holding
-//	                                  it, else GOOGLE_APPLICATION_CREDENTIALS
-//	PUSHRELAY_FCM_PROJECT             the Firebase project, unless the key's
-//	PUSHRELAY_SENDS_PER_MINUTE        an installation's sends a minute, 120 unless set
-//	PUSHRELAY_SEND_BURST              and how many at once, 60 unless set
-//	PUSHRELAY_REGISTRATIONS_PER_IP    registrations an address may make an hour, 10 unless set
-//	PUSHRELAY_REGISTRATIONS_PER_HOUR  registrations of all addresses an hour, 600 unless set
-//	PUSHRELAY_TRUSTED_PROXIES         address ranges of proxies whose X-Forwarded-For is trusted
-//	PUSHRELAY_METRICS_TOKEN           the Bearer token /metrics asks for; open without one
-//	PUSHRELAY_LOG_FORMAT              text or json, text unless set
+//	PUSHRELAY_ADDR                       where to listen, :8080 unless set
+//	PUSHRELAY_DATA                       the installations' file, /data/pushrelay.db unless set
+//	PUSHRELAY_FCM_CREDENTIALS            the JSON key of a service account of the app's Firebase
+//	                                     project; or PUSHRELAY_FCM_CREDENTIALS_FILE, a file holding
+//	                                     it, else GOOGLE_APPLICATION_CREDENTIALS
+//	PUSHRELAY_FCM_PROJECT                the Firebase project, unless the key's
+//	PUSHRELAY_SENDS_PER_MINUTE           an installation's sends a minute, 120 unless set
+//	PUSHRELAY_SEND_BURST                 and how many at once, 60 unless set
+//	PUSHRELAY_REGISTRATIONS_PER_IP       registrations an address may make an hour, an IPv6
+//	                                     address by its /64, 10 unless set
+//	PUSHRELAY_REGISTRATIONS_PER_NETWORK  registrations an IPv6 /48 may make an hour, 30 unless set
+//	PUSHRELAY_REGISTRATIONS_PER_HOUR     registrations of all addresses an hour, none unless set
+//	PUSHRELAY_TRUSTED_PROXIES            address ranges of proxies whose X-Forwarded-For is trusted
+//	PUSHRELAY_METRICS_TOKEN              the Bearer token /metrics asks for; open without one
+//	PUSHRELAY_LOG_FORMAT                 text or json, text unless set
 package main
 
 import (
@@ -140,7 +142,8 @@ func readSettings(getenv func(string) string, readFile func(string) ([]byte, err
 
 	for name, into := range map[string]*int{
 		"PUSHRELAY_SENDS_PER_MINUTE": &s.server.SendsPerMinute, "PUSHRELAY_SEND_BURST": &s.server.SendBurst,
-		"PUSHRELAY_REGISTRATIONS_PER_IP": &s.server.RegistrationsPerIP, "PUSHRELAY_REGISTRATIONS_PER_HOUR": &s.server.RegistrationsPerHour,
+		"PUSHRELAY_REGISTRATIONS_PER_IP": &s.server.RegistrationsPerIP, "PUSHRELAY_REGISTRATIONS_PER_NETWORK": &s.server.RegistrationsPerNetwork,
+		"PUSHRELAY_REGISTRATIONS_PER_HOUR": &s.server.RegistrationsPerHour,
 	} {
 		raw := getenv(name)
 		if raw == "" {
@@ -209,8 +212,11 @@ func serve(ctx context.Context) error {
 	}
 	defer func() { _ = store.Close() }()
 
+	server := relay.NewServer(store, fcm, s.server, log)
+	go server.Run(ctx)
+
 	srv := &http.Server{
-		Addr: s.addr, Handler: relay.NewServer(store, fcm, s.server, log).Handler(),
+		Addr: s.addr, Handler: server.Handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second,
 		MaxHeaderBytes: 16 << 10,
 		BaseContext:    func(net.Listener) context.Context { return ctx },
