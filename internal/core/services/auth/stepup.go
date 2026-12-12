@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 )
 
 // Step-up signatures. The few actions that raise risk a phone may take (approving a held
@@ -55,7 +56,12 @@ func (s *Service) Challenge(ctx context.Context, p Principal) (Challenge, error)
 		return Challenge{}, fmt.Errorf("%w: only a phone signed in with the app signs requests", domain.ErrForbidden)
 	}
 
-	if !s.limiter.Allow("challenge:device:" + string(p.DeviceID)) {
+	limiter := s.limiter
+	if s.challenges != nil {
+		limiter = s.challenges
+	}
+
+	if !limiter.Allow("challenge:device:" + string(p.DeviceID)) {
 		return Challenge{}, domain.ErrRateLimited
 	}
 
@@ -116,6 +122,13 @@ func StepUpOrigin(publicURL string) (string, error) {
 	}
 
 	return scheme + "://" + host, nil
+}
+
+// WithChallengeLimiter limits the nonces each phone asks for, apart from sign-in
+// attempts: one goes with each approval, and a user may approve many held actions in a
+// row. Without it, the sign-in limiter does.
+func WithChallengeLimiter(l ports.RateLimiter) Option {
+	return func(s *Service) { s.challenges = l }
 }
 
 // WithStepUpOrigin is the server's origin (StepUpOrigin) that phones name in what they

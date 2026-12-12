@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"sync"
 	"testing"
 	"time"
 
@@ -190,6 +191,15 @@ func TestStepUp(t *testing.T) {
 		}
 	})
 
+	t.Run("nonces have a limit of their own", func(t *testing.T) {
+		p := newPhones(t, nil, auth.WithChallengeLimiter(limitTo(0)))
+		phone, err := p.svc.AuthenticateDevice(ctx, p.login(t).Access)
+		require.NoError(t, err)
+
+		_, err = p.svc.Challenge(ctx, phone)
+		require.ErrorIs(t, err, domain.ErrRateLimited, "the sign-in limiter allows all here")
+	})
+
 	t.Run("none verifies on a server whose origin is not set", func(t *testing.T) {
 		p := newPhones(t, nil, auth.WithStepUpOrigin(""))
 		phone, err := p.svc.AuthenticateDevice(ctx, p.login(t).Access)
@@ -211,4 +221,22 @@ func TestStepUp(t *testing.T) {
 		require.NoError(t, p.svc.RevokeDevice(ctx, sessionPrincipal(p.user), phone.DeviceID))
 		require.ErrorIs(t, p.svc.VerifyStepUp(ctx, phone, "PUT", "/api/v1/me/kill-switch", body, nonce, sig), domain.ErrStepUpInvalid)
 	})
+}
+
+// limitTo allows the first n of each key.
+func limitTo(n int) *countingLimiter { return &countingLimiter{most: n, seen: map[string]int{}} }
+
+type countingLimiter struct {
+	mu   sync.Mutex
+	most int
+	seen map[string]int
+}
+
+func (l *countingLimiter) Allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.seen[key]++
+
+	return l.seen[key] <= l.most
 }

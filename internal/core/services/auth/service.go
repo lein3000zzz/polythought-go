@@ -111,6 +111,8 @@ type Service struct {
 	deviceEnd func(ctx context.Context, id domain.DeviceID)   // optional; told of each phone signed out
 	origin    string                                          // the server's, as step-up signatures name it; without it, none verifies
 
+	challenges ports.RateLimiter // optional: the nonces each phone asks for; without it, limiter
+
 	instanceCaps func() (domain.LiveCaps, domain.AgentCaps) // optional; without it, any cap left to the instance's is a raise
 
 	// dummyHash is verified against when an email is unknown, so a miss takes as long

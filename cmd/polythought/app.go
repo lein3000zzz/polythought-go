@@ -397,6 +397,8 @@ func (a *app) init(ctx context.Context) error {
 		auth.WithDeviceNotifier(a.notify),
 		auth.WithDeviceEnded(func(_ context.Context, id domain.DeviceID) { a.events.EndDevice(id) }),
 		auth.WithStepUpOrigin(origin),
+		// A nonce per approval from a phone: 30 at once, then one every 2 s per phone.
+		auth.WithChallengeLimiter(ratelimit.NewMemory(2*time.Second, 30)),
 	)
 	if err != nil {
 		return err
