@@ -308,14 +308,6 @@ func TestPlanRefusesWhatItCannotReplay(t *testing.T) {
 			[]domain.NodeSpec{daily(), {ID: "get", Name: "Fetch", Type: httpreq.RequestType, Params: map[string]any{"url": "https://x"}}},
 			`"Fetch" cannot see the past as it was`,
 		},
-		"a Market activity trigger, for now": {
-			[]domain.NodeSpec{{ID: "m", Type: triggers.MarketType}},
-			"a later release",
-		},
-		"a Wallet activity trigger, for now": {
-			[]domain.NodeSpec{{ID: "w", Type: triggers.WalletActivityType}},
-			"a later release",
-		},
 		"an inbound webhook": {
 			[]domain.NodeSpec{{ID: "h", Type: triggers.WebhookType}},
 			"cannot be backtested",
@@ -348,6 +340,21 @@ func TestPlanRefusesWhatItCannotReplay(t *testing.T) {
 		assert.True(t, flagged(&domain.BacktestSummary{Flags: p.flags}, domain.FlagNote, "go"))
 	})
 
+	t.Run("Market activity with no tokens is refused for its settings", func(t *testing.T) {
+		_, err := planFor(w.registry, chain(domain.NodeSpec{ID: "m", Type: triggers.MarketType}), june1, time.Second)
+		require.ErrorIs(t, err, domain.ErrInvalidInput)
+		assert.Contains(t, err.Error(), "tokens")
+	})
+
+	t.Run("Wallet activity with every trader off is noted, and never fires", func(t *testing.T) {
+		p, err := planFor(w.registry, chain(domain.NodeSpec{ID: "w", Type: triggers.WalletActivityType, Params: map[string]any{
+			"traders": []any{map[string]any{"label": "Off", "address": "0x1111111111111111111111111111111111111111", "on": false}},
+		}}), june1, time.Second)
+		require.NoError(t, err)
+		require.Len(t, p.triggers, 1)
+		assert.True(t, flagged(&domain.BacktestSummary{Flags: p.flags}, domain.FlagNote, "w"))
+	})
+
 	t.Run("Ask a model set to skip", func(t *testing.T) {
 		if _, _, ok := w.registry.Type(data.AskType); !ok {
 			t.Skip("Ask a model is not registered in this world")
@@ -378,8 +385,13 @@ func TestBacktestOwnAccountAnswersForTheOwnersWallets(t *testing.T) {
 	require.Len(t, page.Items, 1, "the backtest's own holding, for the owner's wallet")
 	assert.True(t, d("10").Equal(page.Items[0].Size))
 
-	_, err = positionsOf(sbctx, "0xsomeoneelse")
-	assert.Error(t, err, "anyone else's are known only as they are now")
+	page, err = positionsOf(sbctx, "0xsomeoneelse")
+	require.NoError(t, err, "anyone else's are rebuilt from their trades")
+	assert.Empty(t, page.Items, "and they had none")
+	assert.Zero(t, w.today.read, "never read as they are now")
+
+	_, err = testruns.Positions{}.Positions(sbctx, ports.PositionFilter{MarketIDs: []domain.MarketID{"m1"}})
+	assert.ErrorIs(t, err, testruns.ErrNotInBacktest, "a market's holders are known only as they are now")
 
 	cash, err := balanceOf(sbctx)
 	require.NoError(t, err)

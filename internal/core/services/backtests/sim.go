@@ -44,6 +44,13 @@ type sim struct {
 	pending []domain.OrderEvent        // what happened to its orders, for Order activity
 	inRun   bool                       // a run is going: the clock moves only by its Waits
 
+	// rebuilt are other traders' holdings as of the clock, by wallet in lower case,
+	// rebuilt from their trades as the clock moves on.
+	rebuiltMu sync.Mutex
+	rebuilt   map[string]*rebuilt
+	// traderDays are the traders' days of fills it read.
+	traderDays map[traderDay][]domain.Trade
+
 	// progress is told after each run and each step of the clock, to keep how far it has
 	// come every so often.
 	progress func()
@@ -193,14 +200,43 @@ func (s *sim) worth(ctx context.Context, wallet domain.WalletAddress) (decimal.D
 // trigger is one of the workflow's triggers, as the backtest fires it.
 type trigger struct {
 	node   domain.NodeID
+	name   string
 	params engine.Params
 	next   func(after time.Time) time.Time // a schedule's
 	due    time.Time                       // a schedule's next time; zero for none
 	orders bool                            // Order activity
+	market *marketSpec                     // Market activity's settings
+	wallet *walletSpec                     // Wallet activity's
+	src    source                          // Market and Wallet activity's events from the past
+}
+
+// marketSpec is a Market activity trigger's settings.
+type marketSpec struct {
+	tokens []domain.TokenID
+	on     map[string]bool
+	batch  time.Duration
+}
+
+// walletSpec is a Wallet activity trigger's settings: the traders it follows.
+type walletSpec struct {
+	wallets []domain.WalletAddress
+}
+
+// sources makes the sources of the workflow's Market and Wallet activity triggers.
+func (s *sim) sources() {
+	for _, tr := range s.plan.triggers {
+		switch {
+		case tr.market != nil:
+			tr.src = &marketSource{s: s, node: tr.node, name: tr.name, tokens: tr.market.tokens, on: tr.market.on, batch: tr.market.batch}
+		case tr.wallet != nil:
+			tr.src = &walletSource{s: s, node: tr.node, params: tr.params, wallets: tr.wallet.wallets}
+		}
+	}
 }
 
 // run replays the backtest's period, its runs one after the other in its simulated time,
-// and says what it came to. It stops early as ctx is done, or at its runs' cap.
+// and says what it came to: every trigger's events merged in time order, on the one
+// clock. It stops early as ctx is done, or at its runs' cap.
 func (s *sim) run(ctx context.Context) error {
 	ctx = ports.WithClock(ctx, s.clock)
 	ctx = ports.WithUser(ctx, s.b.OwnerID)
@@ -212,57 +248,62 @@ func (s *sim) run(ctx context.Context) error {
 			return err
 		}
 
-		next := s.nextDue()
-
-		if next.IsZero() || !next.Before(s.b.To) {
-			if err := s.advance(ctx, s.b.To); err != nil {
-				return err
-			}
-
-			break
+		tr, due, err := s.nextDue(ctx)
+		if err != nil {
+			return err
 		}
 
-		if err := s.advance(ctx, next); err != nil {
+		if tr == nil || !due.Before(s.b.To) {
+			return s.advance(ctx, s.b.To)
+		}
+
+		if err := s.advance(ctx, due); err != nil {
 			return err
 		}
 
 		if s.capped() {
-			break
+			return nil
 		}
 
-		for _, tr := range s.plan.triggers {
-			if tr.next == nil || !tr.due.Equal(next) {
-				continue
-			}
-
-			if err := s.fire(ctx, tr, next); err != nil {
-				return err
-			}
-
-			if s.capped() {
-				break
-			}
+		if err := s.fire(ctx, tr, due); err != nil {
+			return err
 		}
 
 		if s.capped() {
-			break
+			return nil
 		}
 	}
-
-	return nil
 }
 
-// nextDue is when the next schedule fires: zero for none.
-func (s *sim) nextDue() time.Time {
-	var next time.Time
+// nextDue is the trigger that fires next, and when: the earliest, and of those at the same
+// time the first in the workflow. Nil for none.
+func (s *sim) nextDue(ctx context.Context) (*trigger, time.Time, error) {
+	var (
+		first *trigger
+		next  time.Time
+	)
 
 	for _, tr := range s.plan.triggers {
-		if tr.next != nil && !tr.due.IsZero() && (next.IsZero() || tr.due.Before(next)) {
-			next = tr.due
+		var due time.Time
+
+		switch {
+		case tr.next != nil:
+			due = tr.due
+		case tr.src != nil:
+			at, err := tr.src.next(ctx)
+			if err != nil {
+				return nil, time.Time{}, err
+			}
+
+			due = at
+		}
+
+		if !due.IsZero() && (first == nil || due.Before(next)) {
+			first, next = tr, due
 		}
 	}
 
-	return next
+	return first, next, nil
 }
 
 // advance moves the clock on to t, doing what falls due on the way, and running the
@@ -285,8 +326,34 @@ func (s *sim) advance(ctx context.Context, t time.Time) error {
 	}
 }
 
-// fire runs a schedule at due, when the clock came to it; and says when it fires next.
+// fire runs a trigger due then, as the clock came to it.
 func (s *sim) fire(ctx context.Context, tr *trigger, due time.Time) error {
+	if tr.src == nil {
+		return s.fireSchedule(ctx, tr, due)
+	}
+
+	out, err := tr.src.take(ctx)
+	if err != nil {
+		return err
+	}
+
+	// A run going on in a Wait carried the clock past it: live, it would have started a
+	// run at once, beside that one.
+	if s.clock.Now().After(due) {
+		s.flags.add(domain.FlagNote, tr.node, "Some of its events came while a run was still going, in a Wait, and "+
+			"started their run once that one ended: live, they would have started one at once, beside it.")
+	}
+
+	if err := s.execute(ctx, tr.node, out); err != nil {
+		return err
+	}
+
+	return s.events(ctx)
+}
+
+// fireSchedule runs a schedule at due, when the clock came to it; and says when it fires
+// next.
+func (s *sim) fireSchedule(ctx context.Context, tr *trigger, due time.Time) error {
 	at := s.clock.Now()
 
 	if err := s.execute(ctx, tr.node, triggers.ScheduleFired(at, due, false)); err != nil {

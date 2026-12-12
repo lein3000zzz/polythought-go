@@ -30,7 +30,8 @@ const (
 // archived is how far the trade archive goes for a market, for a backtest.
 type archived struct {
 	warmed bool
-	off    bool // the archive is off, or cannot read the market: fills fall back
+	off    bool   // the archive is off, or cannot read the market: fills fall back
+	why    string // why it did not hold the market's trades, the last time it did not
 }
 
 // tradesIn are a market's past trades from since to until, both included, the oldest
@@ -47,13 +48,7 @@ func (s *sim) tradesIn(ctx context.Context, market domain.MarketID, since, until
 		return nil, false, nil
 	}
 
-	s.mu.Lock()
-	st := s.archive[market]
-	if st == nil {
-		st = &archived{}
-		s.archive[market] = st
-	}
-	s.mu.Unlock()
+	st := s.archived(market)
 
 	if st.off {
 		return nil, false, nil
@@ -89,6 +84,7 @@ func (s *sim) tradesIn(ctx context.Context, market domain.MarketID, since, until
 				st.off = true
 			}
 
+			st.why = fmt.Sprintf("the trade archive did not hold all of market %s's trades over the period", market)
 			s.flags.add(domain.FlagNoTrades, "", fmt.Sprintf("The trade archive did not hold all of market %s's "+
 				"trades over the period: orders there filled against recorded quotes, or the historical price and "+
 				"the assumed spread.", market))
@@ -106,6 +102,33 @@ func (s *sim) tradesIn(ctx context.Context, market domain.MarketID, since, until
 	}
 }
 
+// archived is how far the trade archive goes for a market, for the backtest.
+func (s *sim) archived(market domain.MarketID) *archived {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	st := s.archive[market]
+	if st == nil {
+		st = &archived{}
+		s.archive[market] = st
+	}
+
+	return st
+}
+
+// archiveWhy says why the trade archive did not hold a market's trades.
+func (s *sim) archiveWhy(market domain.MarketID) string {
+	if s.d.deps.Archive == nil {
+		return "there is no trade archive here"
+	}
+
+	if why := s.archived(market).why; why != "" {
+		return why
+	}
+
+	return "the trade archive did not hold them"
+}
+
 // ceilSecond is t to the second, rounded up, as the archive serves a window's start.
 func ceilSecond(t time.Time) time.Time {
 	if c := t.Truncate(time.Second); c.Before(t) {
@@ -121,6 +144,7 @@ func (s *sim) archiveFailed(st *archived, market domain.MarketID, err error) err
 
 	switch {
 	case errors.Is(err, domain.ErrTradeArchiveOff):
+		st.why = "the trade archive is off on this server"
 		s.flags.add(domain.FlagNoTrades, "", "The trade archive is off on this server: orders filled against recorded "+
 			"quotes, or the historical price and the assumed spread, not against past trades.")
 
@@ -129,6 +153,7 @@ func (s *sim) archiveFailed(st *archived, market domain.MarketID, err error) err
 		return err
 	}
 
+	st.why = fmt.Sprintf("the trade archive could not read market %s's trades: %v", market, err)
 	s.flags.add(domain.FlagNoTrades, "", fmt.Sprintf("The trade archive could not read market %s's trades: %v", market, err))
 
 	return nil

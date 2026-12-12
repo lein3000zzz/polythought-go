@@ -12,6 +12,7 @@ import (
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/testruns"
 )
 
 // What a backtest's nodes read, as of its clock. Polymarket's data is as it is now: what was
@@ -24,6 +25,7 @@ var (
 	_ ports.PriceHistoryReader = (*past)(nil)
 	_ ports.TradeReader        = (*past)(nil)
 	_ ports.PortfolioReader    = (*past)(nil)
+	_ ports.PositionReader     = (*past)(nil)
 )
 
 // quoteFresh is how long a recorded quote counts: the recorder writes a token's quote at
@@ -561,6 +563,161 @@ func (p *past) PortfolioValue(ctx context.Context, wallet domain.WalletAddress) 
 		"whole backtest: what it was worth then is not known.", wallet, worth.StringFixed(2)))
 
 	return worth, nil
+}
+
+// Positions are a trader's positions as they were at the clock, rebuilt from their trades
+// up to then: the shares of each outcome, what they cost on average, and their value at
+// the last price known. Flagged: transfers, splits, merges and redemptions do not show in
+// trades, nor trades further back than a backtest reads. A position sold out is not there,
+// as the Data API leaves it out; the rest come the costliest first.
+func (p *past) Positions(ctx context.Context, f ports.PositionFilter) (ports.Page[domain.Position], error) {
+	t := p.s.clock.Now()
+
+	h, err := p.s.holdingsAt(ctx, f.Wallet, t)
+	if err != nil {
+		return ports.Page[domain.Position]{}, fmt.Errorf("%s's past trades: %w", f.Wallet, err)
+	}
+
+	out := []domain.Position{}
+	oversold := false
+
+	for token, x := range h.tokens {
+		if len(f.MarketIDs) > 0 && !slices.Contains(f.MarketIDs, x.market) {
+			continue
+		}
+
+		oversold = oversold || x.oversold
+
+		if !x.shares.IsPositive() {
+			continue
+		}
+
+		out = append(out, domain.Position{
+			Wallet: f.Wallet, MarketID: x.market, TokenID: token, Title: x.title, Outcome: x.outcome, Size: x.shares,
+			AvgPrice: x.cost.DivRound(x.shares, 6), RealizedPnL: x.realized.Round(6),
+		})
+	}
+
+	slices.SortFunc(out, func(a, b domain.Position) int {
+		return cmp.Or(b.Size.Mul(b.AvgPrice).Cmp(a.Size.Mul(a.AvgPrice)), strings.Compare(string(a.TokenID), string(b.TokenID)))
+	})
+
+	if f.Limit > 0 && len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+
+	for i, pos := range out {
+		pt, ok, err := p.s.d.deps.Prices.At(ctx, pos.TokenID, p.s.grain, t)
+		if err != nil {
+			return ports.Page[domain.Position]{}, err
+		}
+
+		if ok {
+			out[i].CurrentPrice, out[i].Value = pt.Price, pos.Size.Mul(pt.Price)
+			out[i].UnrealizedPnL = out[i].Value.Sub(pos.Size.Mul(pos.AvgPrice))
+		}
+	}
+
+	p.s.flag(ctx, domain.FlagReconstructed, rebuiltText(f.Wallet, h, oversold))
+
+	return ports.Page[domain.Position]{Items: out}, nil
+}
+
+// rebuiltText says what a trader's rebuilt positions miss.
+func rebuiltText(wallet domain.WalletAddress, h *holdings, oversold bool) string {
+	text := fmt.Sprintf("%s's positions were rebuilt from their trades up to then. Transfers, splits, merges and "+
+		"redemptions do not show in trades.", wallet)
+
+	if !h.complete {
+		text += fmt.Sprintf(" Nor do their trades before %s: a backtest reads at most %d of a trader's fills before "+
+			"its period.", h.since.UTC().Format(time.RFC3339), maxHeldPages*traderPage)
+	}
+
+	if oversold {
+		text += " They sold more of some outcome than their trades show them buying: what they held of it came from " +
+			"somewhere trades do not show."
+	}
+
+	return text
+}
+
+// rebuilt is a trader's holdings as of the clock, and how far their trades are gone through.
+type rebuilt struct {
+	h    *holdings
+	upto time.Time // their trades before it are in h
+}
+
+// holdingsAt is what a trader held at t, rebuilt from their trades: those before the
+// period read once and shared, then the period's as the clock comes to them. The clock
+// never goes back.
+func (s *sim) holdingsAt(ctx context.Context, wallet domain.WalletAddress, t time.Time) (*holdings, error) {
+	if s.d.deps.Traders == nil {
+		return nil, fmt.Errorf("%w: a wallet's positions", testruns.ErrNotInBacktest)
+	}
+
+	s.rebuiltMu.Lock()
+	defer s.rebuiltMu.Unlock()
+
+	key := strings.ToLower(string(wallet))
+	r := s.rebuilt[key]
+
+	if r == nil {
+		before, err := s.d.deps.Traders.Before(ctx, wallet, s.b.From)
+		if err != nil {
+			return nil, err
+		}
+
+		r = &rebuilt{h: before.clone(), upto: s.b.From}
+		s.rebuilt[key] = r
+	}
+
+	if !t.Before(r.upto) {
+		fills, err := s.fillsBetween(ctx, wallet, r.upto, t)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, f := range fills {
+			r.h.apply(f)
+		}
+
+		r.upto = t.Add(time.Nanosecond)
+	}
+
+	return r.h.clone(), nil
+}
+
+// fillsBetween are a wallet's fills from since to until, both included, the oldest first.
+// Each day is read once in the backtest, even one too recent to be shared yet.
+func (s *sim) fillsBetween(ctx context.Context, wallet domain.WalletAddress, since, until time.Time) ([]domain.Trade, error) {
+	var out []domain.Trade
+
+	for d := since.UTC().Truncate(day); !d.After(until); d = d.Add(day) {
+		key := traderDay{wallet: strings.ToLower(string(wallet)), day: d.Unix() / int64(day/time.Second)}
+
+		s.mu.Lock()
+		fills, ok := s.traderDays[key]
+		s.mu.Unlock()
+
+		if !ok {
+			var err error
+			if fills, err = s.d.deps.Traders.Day(ctx, wallet, d); err != nil {
+				return nil, err
+			}
+
+			s.mu.Lock()
+			s.traderDays[key] = fills
+			s.mu.Unlock()
+		}
+
+		for _, f := range fills {
+			if !f.At.Before(since) && !f.At.After(until) {
+				out = append(out, f)
+			}
+		}
+	}
+
+	return out, nil
 }
 
 // datasetsPast reads datasets' rows as they were at the clock: those recorded before it.
