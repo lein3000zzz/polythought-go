@@ -35,7 +35,7 @@ export function Overview({ pages }: { pages: typeof settingsPages }) {
           : 'Not set up on this instance'),
     notifications:
       kinds &&
-      `${kinds.filter((n) => n.enabled).length} on Telegram, ${kinds.filter((n) => n.email).length} by email, of ${kinds.length}`,
+      `${kinds.filter((n) => n.enabled).length} on Telegram, ${kinds.filter((n) => n.email).length} by email, ${kinds.filter((n) => n.phone).length} on phones, of ${kinds.length}`,
     agents:
       spend.data && `$${spend.data.dollars} this month · ${tokens(spend.data.totalTokens)} tokens`,
     tokens: tokenList.data && count(tokenList.data.length, 'token', 'tokens'),
