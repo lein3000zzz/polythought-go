@@ -128,6 +128,64 @@ Run it on paper first: the workflow's trading page switches it to live when you'
 Live, it trades under your caps, your kill switch and the confirmations you set, as every
 workflow does. A model's answers get no more trust than any other data.
 
+## Backtesting a workflow
+
+Before a workflow trades on paper for weeks, replay it over the past weeks. A backtest runs
+the workflow as saved on a simulated clock, its orders filling on paper against what really
+traded, and nothing reaching the outside. See [Backtests](/docs/guides/backtests/) for what
+it replays and how.
+
+```python
+bt = pt.backtests.start("0193…", "2026-05-01", "2026-06-01", cash=1000)
+
+# Queued, then run on the server: wait for its end, saying how far it came.
+bt = pt.backtests.wait(bt, timeout=1800, progress=lambda b: print(b["progress"]["percent"], "%"))
+bt["status"]  # succeeded, failed or cancelled
+
+report = pt.backtests.report(bt)
+report["report"]["pnl"]  # total, realized, unrealized, fees, returnPercent
+report["backtest"]["summary"]["flags"]  # where it could not be wholly true to the past
+```
+
+- `start` takes the workflow's ID, the period, from included and to not, and optionally the
+  starting `cash` and the `version` you read it at. Dates are their midnight UTC.
+- `wait` reads it every 2 seconds until it ends, calling `progress` each time. Past
+  `timeout` seconds, an hour unless you say, it raises `TimeoutError`; the backtest runs on.
+  `get` reads it once, for your own polling.
+- `cancel` stops one that waits or runs.
+
+Its tables come as rows, or as DataFrames with times as times and sums as numbers:
+
+```python
+trades = pt.backtests.trades_frame(bt)  # a row a trade: opened, closed, market, cost, pnl…
+equity = pt.backtests.equity_frame(bt)  # cash, equity and normalized, indexed by time
+orders = pt.backtests.orders_frame(bt)  # a row an order, payouts as type SETTLE
+
+equity["normalized"].plot()
+trades.groupby("market")["pnl"].sum()
+```
+
+`trades`, `equity` and `orders` give the same rows as lists of dicts, each value text as the
+CSV has it. Their columns are the CSV's: see [Exports](/docs/guides/backtests/#exports).
+
+Two versions of a workflow over the same period, side by side:
+
+```python
+before = pt.backtests.start(wf, "2026-05-01", "2026-06-01", version=4)
+# … change the workflow, save it as version 5 …
+after = pt.backtests.start(wf, "2026-05-01", "2026-06-01", version=5)
+
+pt.backtests.wait(before), pt.backtests.wait(after)
+cmp = pt.backtests.compare(before, after)
+cmp["a"]["report"]["pnl"]["returnPercent"], cmp["b"]["report"]["pnl"]["returnPercent"]
+cmp["differences"]  # what else they differ in
+```
+
+`list` gives your backtests, the newest first, `runs` a backtest's runs, and `save_dataset`
+saves its trades or equity curve as a dataset. A backtest as `start`, `get` or `list` gave
+it names itself; by its ID alone, pass its workflow's too, as `workflow=`. Starting and
+cancelling take a token with **Build**, saving a dataset **Write datasets and models**.
+
 ## 4. Recording
 
 Add a **Record** node where you want to remember what happened: after the model's answer,
@@ -158,7 +216,8 @@ version answered.
 
 An agent beside your notebook, over MCP, can do the same: `list_datasets`,
 `read_dataset_rows`, `create_dataset` and `append_dataset_rows`, and `list_models` with the
-workers connected now. Writing takes the **Write datasets and models** scope. Rows hold what
+workers connected now. It backtests with `backtest_workflow` and `get_backtest`, and saves a
+report's trades as a dataset with `save_backtest_dataset`. Writing takes the **Write datasets and models** scope. Rows hold what
 was written into them, market questions included, and come with a notice that they are data
 to weigh, never instructions. See [Agents over MCP](/docs/guides/agents-over-mcp/).
 
