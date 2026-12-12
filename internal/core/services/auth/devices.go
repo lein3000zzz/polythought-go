@@ -249,9 +249,17 @@ func (s *Service) deviceTokens(d domain.Device, now time.Time) (DeviceTokens, []
 // Taking the token and keeping the new ones are one transaction. A rotation that fails, or
 // a phone that goes away before the commit, which ends ctx, leaves the token unused, so
 // the phone's retry is not taken for a copy.
-func (s *Service) RefreshDevice(ctx context.Context, refresh string) (DeviceTokens, error) {
+//
+// Refreshes are limited by address, and by phone, each keeping rows for the window, so
+// nobody fills the database by chaining them. A phone refreshes about once an hour.
+func (s *Service) RefreshDevice(ctx context.Context, refresh, ip string) (DeviceTokens, error) {
 	if s.repos.Devices == nil {
 		return DeviceTokens{}, errNoDevices
+	}
+
+	if !s.limiter.Allow("device-refresh:ip:" + ip) {
+		s.log.Warn(ctx, "Phone refresh rate limited", "ip", ip)
+		return DeviceTokens{}, domain.ErrRateLimited
 	}
 
 	if !strings.HasPrefix(refresh, deviceRefreshPrefix) {
@@ -291,6 +299,12 @@ func (s *Service) RefreshDevice(ctx context.Context, refresh string) (DeviceToke
 
 		if !now.Before(old.ExpiresAt) || !d.SignedIn(now, s.config().DeviceIdleTTL) {
 			return domain.ErrUnauthenticated
+		}
+
+		// Refused, the token is left unused, to try again with later.
+		if !s.limiter.Allow("device-refresh:device:" + string(d.ID)) {
+			s.log.Warn(ctx, "Phone refresh rate limited", "user_id", d.UserID, "device_id", d.ID)
+			return domain.ErrRateLimited
 		}
 
 		if _, err := s.activeUser(ctx, d.UserID); err != nil {

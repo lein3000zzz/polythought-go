@@ -189,6 +189,7 @@ func (s *Server) pairDevice(ctx context.Context, c *app.RequestContext) {
 //	@Success		200		{object}	deviceTokensDTO
 //	@Failure		400		{object}	errorBody	"invalid_input"
 //	@Failure		401		{object}	errorBody	"unauthenticated: used, expired or signed out; sign in again"
+//	@Failure		429		{object}	errorBody	"rate_limited: the refresh token is left unused; try again later"
 //	@Router			/devices/refresh [post]
 func (s *Server) refreshDevice(ctx context.Context, c *app.RequestContext) {
 	var req deviceRefreshRequest
@@ -198,7 +199,7 @@ func (s *Server) refreshDevice(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	t, err := s.auth.RefreshDevice(ctx, strings.TrimSpace(req.RefreshToken))
+	t, err := s.auth.RefreshDevice(ctx, strings.TrimSpace(req.RefreshToken), c.ClientIP())
 	if err != nil {
 		s.fail(ctx, c, err)
 		return

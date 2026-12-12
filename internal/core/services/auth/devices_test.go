@@ -313,7 +313,7 @@ func TestDeviceRefresh(t *testing.T) {
 		_, err := p.svc.AuthenticateDevice(ctx, first.Access)
 		require.ErrorIs(t, err, domain.ErrUnauthenticated, "an access token lasts an hour")
 
-		second, err := p.svc.RefreshDevice(ctx, first.Refresh)
+		second, err := p.svc.RefreshDevice(ctx, first.Refresh, "1.2.3.4")
 		require.NoError(t, err)
 		assert.NotEqual(t, first.Refresh, second.Refresh)
 		assert.NotEqual(t, first.Access, second.Access)
@@ -323,7 +323,7 @@ func TestDeviceRefresh(t *testing.T) {
 		_, err = p.svc.AuthenticateDevice(ctx, second.Access)
 		require.NoError(t, err)
 
-		third, err := p.svc.RefreshDevice(ctx, second.Refresh)
+		third, err := p.svc.RefreshDevice(ctx, second.Refresh, "1.2.3.4")
 		require.NoError(t, err)
 
 		_, err = p.svc.AuthenticateDevice(ctx, third.Access)
@@ -334,20 +334,46 @@ func TestDeviceRefresh(t *testing.T) {
 		p := newPhones(t, nil)
 		first := p.login(t)
 
-		second, err := p.svc.RefreshDevice(ctx, first.Refresh)
+		second, err := p.svc.RefreshDevice(ctx, first.Refresh, "1.2.3.4")
 		require.NoError(t, err)
 
-		_, err = p.svc.RefreshDevice(ctx, first.Refresh)
+		_, err = p.svc.RefreshDevice(ctx, first.Refresh, "1.2.3.4")
 		require.ErrorIs(t, err, domain.ErrUnauthenticated)
 		assert.Contains(t, err.Error(), "used already")
 
 		_, err = p.svc.AuthenticateDevice(ctx, second.Access)
 		require.ErrorIs(t, err, domain.ErrUnauthenticated, "its tokens end at once")
 
-		_, err = p.svc.RefreshDevice(ctx, second.Refresh)
+		_, err = p.svc.RefreshDevice(ctx, second.Refresh, "1.2.3.4")
 		require.ErrorIs(t, err, domain.ErrUnauthenticated, "the copy's too")
 
 		assert.Equal(t, []domain.DeviceID{first.Device.ID}, p.told.ended, "its streams end")
+	})
+
+	t.Run("rate limited by address, then by phone, the token left to use", func(t *testing.T) {
+		refused := map[string]bool{}
+
+		d := newDeps(t)
+		d.limiter.EXPECT().Allow(mock.Anything).RunAndReturn(func(key string) bool { return !refused[key] })
+
+		p := newPhonesWith(t, d, nil)
+		first := p.login(t)
+
+		refused["device-refresh:ip:5.6.7.8"] = true
+
+		_, err := p.svc.RefreshDevice(ctx, first.Refresh, "5.6.7.8")
+		require.ErrorIs(t, err, domain.ErrRateLimited)
+
+		phone := "device-refresh:device:" + string(first.Device.ID)
+		refused[phone] = true
+
+		_, err = p.svc.RefreshDevice(ctx, first.Refresh, "1.2.3.4")
+		require.ErrorIs(t, err, domain.ErrRateLimited)
+
+		delete(refused, phone)
+
+		_, err = p.svc.RefreshDevice(ctx, first.Refresh, "1.2.3.4")
+		require.NoError(t, err, "a refused refresh leaves the token unused")
 	})
 
 	t.Run("a rotation that fails leaves the token to try again with", func(t *testing.T) {
@@ -356,10 +382,10 @@ func TestDeviceRefresh(t *testing.T) {
 
 		p.repo.rotateFails = errors.New("connection reset")
 
-		_, err := p.svc.RefreshDevice(ctx, first.Refresh)
+		_, err := p.svc.RefreshDevice(ctx, first.Refresh, "1.2.3.4")
 		require.Error(t, err)
 
-		second, err := p.svc.RefreshDevice(ctx, first.Refresh)
+		second, err := p.svc.RefreshDevice(ctx, first.Refresh, "1.2.3.4")
 		require.NoError(t, err, "the phone's retry is not taken for a copy")
 
 		_, err = p.svc.AuthenticateDevice(ctx, second.Access)
@@ -374,7 +400,7 @@ func TestDeviceRefresh(t *testing.T) {
 		for range 3 {
 			p.clock.add(29 * 24 * time.Hour)
 
-			next, err := p.svc.RefreshDevice(ctx, tokens.Refresh)
+			next, err := p.svc.RefreshDevice(ctx, tokens.Refresh, "1.2.3.4")
 			require.NoError(t, err)
 
 			tokens = next
@@ -382,7 +408,7 @@ func TestDeviceRefresh(t *testing.T) {
 
 		p.clock.add(31 * 24 * time.Hour)
 
-		_, err := p.svc.RefreshDevice(ctx, tokens.Refresh)
+		_, err := p.svc.RefreshDevice(ctx, tokens.Refresh, "1.2.3.4")
 		require.ErrorIs(t, err, domain.ErrUnauthenticated, "idle past the window")
 	})
 
@@ -400,7 +426,7 @@ func TestDeviceRefresh(t *testing.T) {
 		_, err = p.svc.AuthenticateDevice(ctx, tokens.Access)
 		require.ErrorIs(t, err, domain.ErrUnauthenticated)
 
-		_, err = p.svc.RefreshDevice(ctx, tokens.Refresh)
+		_, err = p.svc.RefreshDevice(ctx, tokens.Refresh, "1.2.3.4")
 		require.ErrorIs(t, err, domain.ErrUnauthenticated)
 	})
 
@@ -409,7 +435,7 @@ func TestDeviceRefresh(t *testing.T) {
 		tokens := p.login(t)
 
 		for _, tok := range []string{"", tokens.Access, "pdr_unknown", "pt_whatever"} {
-			_, err := p.svc.RefreshDevice(ctx, tok)
+			_, err := p.svc.RefreshDevice(ctx, tok, "1.2.3.4")
 			require.ErrorIs(t, err, domain.ErrUnauthenticated, tok)
 		}
 	})
@@ -430,7 +456,7 @@ func TestDeviceRefresh(t *testing.T) {
 			logging.Noop(), auth.WithClock(p.clock.now))
 		require.NoError(t, err)
 
-		_, err = svc.RefreshDevice(ctx, tokens.Refresh)
+		_, err = svc.RefreshDevice(ctx, tokens.Refresh, "1.2.3.4")
 		require.ErrorIs(t, err, domain.ErrUnauthenticated)
 
 		_, err = svc.AuthenticateDevice(ctx, tokens.Access)
@@ -577,7 +603,7 @@ func TestDeviceManagement(t *testing.T) {
 			_, err := p.svc.AuthenticateDevice(ctx, tok.Access)
 			require.ErrorIs(t, err, domain.ErrUnauthenticated, "its tokens end at once")
 
-			_, err = p.svc.RefreshDevice(ctx, tok.Refresh)
+			_, err = p.svc.RefreshDevice(ctx, tok.Refresh, "1.2.3.4")
 			require.ErrorIs(t, err, domain.ErrUnauthenticated)
 		}
 
@@ -666,7 +692,7 @@ func (p phones) signedOut(t *testing.T, phone auth.DeviceTokens, code string) {
 	_, err := p.svc.AuthenticateDevice(ctx, phone.Access)
 	require.ErrorIs(t, err, domain.ErrUnauthenticated)
 
-	_, err = p.svc.RefreshDevice(ctx, phone.Refresh)
+	_, err = p.svc.RefreshDevice(ctx, phone.Refresh, "1.2.3.4")
 	require.ErrorIs(t, err, domain.ErrUnauthenticated)
 
 	assert.Equal(t, []domain.DeviceID{phone.Device.ID}, p.told.ended)

@@ -1897,8 +1897,8 @@ func (_c *MockAuthService_PasswordReset_Call) RunAndReturn(run func() bool) *Moc
 }
 
 // RefreshDevice provides a mock function for the type MockAuthService
-func (_mock *MockAuthService) RefreshDevice(ctx context.Context, refresh string) (auth.DeviceTokens, error) {
-	ret := _mock.Called(ctx, refresh)
+func (_mock *MockAuthService) RefreshDevice(ctx context.Context, refresh string, ip string) (auth.DeviceTokens, error) {
+	ret := _mock.Called(ctx, refresh, ip)
 
 	if len(ret) == 0 {
 		panic("no return value specified for RefreshDevice")
@@ -1906,16 +1906,16 @@ func (_mock *MockAuthService) RefreshDevice(ctx context.Context, refresh string)
 
 	var r0 auth.DeviceTokens
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (auth.DeviceTokens, error)); ok {
-		return returnFunc(ctx, refresh)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (auth.DeviceTokens, error)); ok {
+		return returnFunc(ctx, refresh, ip)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) auth.DeviceTokens); ok {
-		r0 = returnFunc(ctx, refresh)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) auth.DeviceTokens); ok {
+		r0 = returnFunc(ctx, refresh, ip)
 	} else {
 		r0 = ret.Get(0).(auth.DeviceTokens)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = returnFunc(ctx, refresh)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, refresh, ip)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1930,11 +1930,12 @@ type MockAuthService_RefreshDevice_Call struct {
 // RefreshDevice is a helper method to define mock.On call
 //   - ctx context.Context
 //   - refresh string
-func (_e *MockAuthService_Expecter) RefreshDevice(ctx any, refresh any) *MockAuthService_RefreshDevice_Call {
-	return &MockAuthService_RefreshDevice_Call{Call: _e.mock.On("RefreshDevice", ctx, refresh)}
+//   - ip string
+func (_e *MockAuthService_Expecter) RefreshDevice(ctx any, refresh any, ip any) *MockAuthService_RefreshDevice_Call {
+	return &MockAuthService_RefreshDevice_Call{Call: _e.mock.On("RefreshDevice", ctx, refresh, ip)}
 }
 
-func (_c *MockAuthService_RefreshDevice_Call) Run(run func(ctx context.Context, refresh string)) *MockAuthService_RefreshDevice_Call {
+func (_c *MockAuthService_RefreshDevice_Call) Run(run func(ctx context.Context, refresh string, ip string)) *MockAuthService_RefreshDevice_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1944,9 +1945,14 @@ func (_c *MockAuthService_RefreshDevice_Call) Run(run func(ctx context.Context, 
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -1957,7 +1963,7 @@ func (_c *MockAuthService_RefreshDevice_Call) Return(deviceTokens auth.DeviceTok
 	return _c
 }
 
-func (_c *MockAuthService_RefreshDevice_Call) RunAndReturn(run func(ctx context.Context, refresh string) (auth.DeviceTokens, error)) *MockAuthService_RefreshDevice_Call {
+func (_c *MockAuthService_RefreshDevice_Call) RunAndReturn(run func(ctx context.Context, refresh string, ip string) (auth.DeviceTokens, error)) *MockAuthService_RefreshDevice_Call {
 	_c.Call.Return(run)
 	return _c
 }

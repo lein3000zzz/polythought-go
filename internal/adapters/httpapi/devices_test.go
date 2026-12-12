@@ -121,15 +121,20 @@ func TestDeviceRoutes(t *testing.T) {
 
 	t.Run("refresh", func(t *testing.T) {
 		srv, s := phoneServer(t)
-		s.auth.EXPECT().RefreshDevice(mock.Anything, "pdr_old").Return(tokens, nil)
+		s.auth.EXPECT().RefreshDevice(mock.Anything, "pdr_old", mock.Anything).Return(tokens, nil)
 
 		w := request{method: http.MethodPost, path: "/api/v1/devices/refresh", body: `{"refreshToken": " pdr_old "}`}.do(t, srv)
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
-		s.auth.EXPECT().RefreshDevice(mock.Anything, "pdr_used").Return(auth.DeviceTokens{}, domain.ErrUnauthenticated)
+		s.auth.EXPECT().RefreshDevice(mock.Anything, "pdr_used", mock.Anything).Return(auth.DeviceTokens{}, domain.ErrUnauthenticated)
 
 		w = request{method: http.MethodPost, path: "/api/v1/devices/refresh", body: `{"refreshToken": "pdr_used"}`}.do(t, srv)
 		assert.Equal(t, http.StatusUnauthorized, w.Code)
+
+		s.auth.EXPECT().RefreshDevice(mock.Anything, "pdr_fast", mock.Anything).Return(auth.DeviceTokens{}, domain.ErrRateLimited)
+
+		w = request{method: http.MethodPost, path: "/api/v1/devices/refresh", body: `{"refreshToken": "pdr_fast"}`}.do(t, srv)
+		assert.Equal(t, http.StatusTooManyRequests, w.Code)
 	})
 
 	t.Run("a pairing code at a browser, with its QR code", func(t *testing.T) {

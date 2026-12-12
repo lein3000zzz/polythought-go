@@ -15333,6 +15333,16 @@
                             }
                         },
                         "description": "unauthenticated: used, expired or signed out; sign in again"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "rate_limited: the refresh token is left unused; try again later"
                     }
                 },
                 "summary": "Refresh a phone's tokens",

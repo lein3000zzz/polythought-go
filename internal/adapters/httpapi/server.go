@@ -60,7 +60,7 @@ type AuthService interface {
 	DeviceLogin(ctx context.Context, in auth.DeviceLoginInput) (auth.DeviceTokens, error)
 	CreatePairing(ctx context.Context, p auth.Principal) (auth.Pairing, error)
 	Pair(ctx context.Context, in auth.PairInput) (auth.DeviceTokens, error)
-	RefreshDevice(ctx context.Context, refresh string) (auth.DeviceTokens, error)
+	RefreshDevice(ctx context.Context, refresh, ip string) (auth.DeviceTokens, error)
 	AuthenticateDevice(ctx context.Context, token string) (auth.Principal, error)
 	ListDevices(ctx context.Context, p auth.Principal) ([]domain.Device, error)
 	RevokeDevice(ctx context.Context, p auth.Principal, id domain.DeviceID) error
