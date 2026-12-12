@@ -117,7 +117,8 @@ func StepUpOrigin(publicURL string) (string, error) {
 		host = "[" + host + "]" // IPv6
 	}
 
-	if port != "" && !(scheme == "https" && port == "443") && !(scheme == "http" && port == "80") {
+	defaultPort := (scheme == "https" && port == "443") || (scheme == "http" && port == "80")
+	if port != "" && !defaultPort {
 		host += ":" + port
 	}
 
