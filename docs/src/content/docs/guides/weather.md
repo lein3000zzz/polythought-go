@@ -90,6 +90,20 @@ stay as they are. Hong Kong's markets go by the Observatory and drop its tenths,
 `highWhole` takes the whole degree at or below: 29.9 °C counts as 29. A station by hand
 takes the nearest, a half up.
 
+## In a backtest
+
+Both nodes read the weather as it was at the backtest's simulated time:
+
+- **Weather forecast** gives the forecast as the models' runs issued it then, from
+  Open-Meteo's earlier runs: up to a day older than the newest out then, and reaching today
+  and the 5 days after. Each day's high and low are made of its hours, in the same zone.
+- **Airport reading** gives the reports out by then, from aviationweather.gov for the last
+  30 days and the Iowa Environmental Mesonet's archive before, with `today` and its whole
+  degrees made from them as now.
+
+They need no setting for it. [Backtests](/docs/guides/backtests/#weather) says how each is
+read, and what it flags.
+
 ## When they fail
 
 Both nodes only read, so a failure is tried again 3 more times to begin with: Open-Meteo or

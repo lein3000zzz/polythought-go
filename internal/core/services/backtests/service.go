@@ -101,6 +101,9 @@ type Deps struct {
 	Datasets DatasetRows
 	// Owned says whether an address is one of the owner's linked wallets.
 	Owned func(ctx context.Context, owner domain.UserID, wallet domain.WalletAddress) (bool, error)
+	// Weather is the weather as it was, shared by every backtest; optional: without it, a
+	// backtest refuses to read the weather.
+	Weather *Weather
 
 	Settings     func() Settings
 	PaperBalance func() decimal.Decimal
@@ -559,6 +562,10 @@ func (s *Service) newSim(ctx context.Context, b domain.Backtest, set Settings) (
 
 	if s.deps.Datasets != nil {
 		pastReads.Datasets = datasetsPast{s: sm}
+	}
+
+	if s.deps.Weather != nil {
+		pastReads.Weather = pastWeather{s: sm}
 	}
 
 	sm.sb = s.deps.Sandboxes.NewBacktest(testruns.BacktestRun{

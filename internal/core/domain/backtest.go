@@ -90,6 +90,7 @@ const (
 	FlagCopySizing   = "copySizing"   // a trader's portfolio value, as it is now, held for the whole backtest
 	FlagDropped      = "dropped"      // a schedule's time passed over, as a run was still going
 	FlagAssumedBook  = "assumedBook"  // a book made of the historical price and the assumed spread
+	FlagWeather      = "weather"      // the weather as it was, read with a limit: an earlier forecast run, a station's gap
 	FlagNote         = "note"         // something else to know
 )
 

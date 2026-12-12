@@ -78,6 +78,7 @@ const flagLabels: Record<BacktestFlag['kind'], string> = {
   copySizing: 'Copy sizing',
   dropped: 'Schedule time passed over',
   assumedBook: 'Assumed book',
+  weather: 'Weather',
   note: 'Note',
 }
 

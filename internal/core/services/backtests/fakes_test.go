@@ -640,6 +640,7 @@ type world struct {
 	svc      *Service
 	workflow *domain.Workflow
 	rows     *rows
+	sky      *liveSky // the weather as it is now
 }
 
 func user() auth.Principal {
@@ -654,7 +655,7 @@ func newWorld(t *testing.T) *world {
 	util := observability.NoopUtility()
 	trades := testruns.Trading{Real: realTrading{o}, Books: realBooks{}}
 
-	w := &world{out: o, market: m, quotes: &quotes{}, repo: &repo{}, runs: &runs{}, rows: &rows{}}
+	w := &world{out: o, market: m, quotes: &quotes{}, repo: &repo{}, runs: &runs{}, rows: &rows{}, sky: &liveSky{}}
 
 	registry := engine.NewRegistry()
 	require.NoError(t, nodes.Register(registry, nodes.Deps{
@@ -667,6 +668,7 @@ func newWorld(t *testing.T) *world {
 		Webhooks:   testruns.Webhooks{Real: realWebhooks{o}},
 		HTTP:       testruns.HTTP{Real: realHTTP{o}},
 		Datasets:   testruns.Datasets{Real: realDatasets{o}},
+		Weather:    testruns.Weather{Real: w.sky},
 		Models:     models{},
 		TaskAgents: agents{},
 		Feed:       feeds{}, Traders: feeds{}, Hooks: feeds{},

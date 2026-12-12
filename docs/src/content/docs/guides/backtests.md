@@ -76,6 +76,7 @@ Polymarket's data is as it is now. A backtest hides what was not known yet:
   backtest's account, for your own wallets. Anyone else's positions are known only as they
   are now, so a backtest refuses to read them.
 - **Read dataset** sees only the rows recorded before the simulated time.
+- **The weather nodes** read the weather as it was: see **Weather** below.
 - **Code and custom nodes** read through the same rules, and their `Date` is the simulated
   time.
 
@@ -89,11 +90,54 @@ once its bucket has ended. It lags by up to one bucket, and never sees a price e
 holds wherever a backtest reads a price: markets' outcome prices, books made of the price,
 fills, resting orders reached by the price, and the value of what is held.
 
+## Weather
+
+**Weather forecast** gives the forecast as the models' runs issued it then, from
+[Open-Meteo's Previous Runs](https://open-meteo.com/en/docs/previous-runs-api). Open-Meteo
+keeps each hour as the models forecast it 0 to 7 whole days before. For each hour, a
+backtest takes the latest of those that was out by the simulated time: a run counts as out
+16 hours after it started. Most runs are out within 10 hours, and an hour between a model's
+steps may be read off the run after. So a backtest's forecast is up to a day older than the
+newest one out then, never newer.
+
+- Each day's high and low is the highest and lowest of its hours in the city's time zone,
+  or the place's own, as the node gives them live. A day missing an hour has no high or
+  low for that model.
+- It reaches today and the 5 days after, and the 6th from about 15:00 on. Later days read
+  empty.
+- Open-Meteo keeps most models' runs from January 2024, GFS's from March 2021. Some models
+  are kept fewer days before an hour: HRRR 1, Météo-France 3, CMA 4, ICON and UKMO 6. Where
+  a model has no run kept, it reads empty. With none for any model asked for, the node
+  fails, saying so.
+
+**Airport reading** reads the station's reports up to the simulated time, from
+aviationweather.gov for the last 30 days and from the
+[Iowa Environmental Mesonet's archive](https://mesonet.agron.iastate.edu/request/download.phtml)
+before. A report counts once it was out: 10 minutes after it was observed, or when
+aviationweather.gov received it, if later. The day's high and low, and their whole degrees,
+are made from them as the node makes them live.
+
+The two sources hold the same reports with the same tenths of a degree, read from each
+report's T-group, so either gives the same whole degrees. The archive does not keep whether
+a report was routine or special, so a backtest takes a report as routine when it came at
+one of the station's regular minutes that day, as every routine report does. On a day's
+reports of 16 stations on five continents, this told them apart exactly as
+aviationweather.gov does.
+
+The summary flags, under **weather**, forecasts from earlier runs, days out of reach, a
+model with hours missing, a station with more than 2 hours between routine reports, and
+reports from the archive. The weather is read once for every backtest on the server, and
+kept.
+
+Two limits remain. Open-Meteo does not say when it got a run, so a run more than 16 hours
+late would be read as if it had come on time. The archive does not say when a report came
+in, so one sent late is taken as out 10 minutes after it was observed.
+
 ## Nodes that cannot look back
 
 Some nodes call or read something outside as it is now: **HTTP request**, **AI agent**,
-**Local agent**, **Ask a model**, the **weather** nodes, and **plugins' nodes**. Each has an
-**In backtests** setting:
+**Local agent**, **Ask a model**, and **plugins' nodes**. Each has an **In backtests**
+setting:
 
 - **refuse**, the default: the backtest does not start, and names the node.
 - **live**: it runs as it would now, seeing today, and the backtest flags it. Ask a model
@@ -162,6 +206,7 @@ often:
 | noTrades | There were no past trades to fill against: the archive is off, or did not hold the market. |
 | queue | A resting order had no recorded depth at its price, and filled only on trades through it. |
 | assumedBook | A book was made of the historical price and the assumed spread. |
+| weather | The weather was read with a limit: a forecast from an earlier run, days past what is kept, a station's gap, reports from the archive. |
 | copySizing | Copy sizing took a trader's portfolio value as it is now, for the whole backtest. |
 | dropped | A schedule's time passed over, as a run was still going. |
 | note | Anything else to know. |
@@ -188,6 +233,5 @@ and the Python SDK come in a later release.
 ## Not supported yet
 
 - Market activity and Wallet activity triggers.
-- Weather as it was: weather nodes can only run live or be skipped.
 - A market's tick size, least order and fees are as they are now.
 - The full report, comparison, exports, and backtests over MCP and the SDKs.

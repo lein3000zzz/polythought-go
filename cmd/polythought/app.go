@@ -1359,7 +1359,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		HTTP:         testruns.HTTP{Real: requests},
 		Hooks:        a.hooks,
 		Fires:        postgres.NewScheduleFires(a.db),
-		Weather:      forecasts,
+		Weather:      testruns.Weather{Real: forecasts},
 		Datasets:     testruns.Datasets{Real: a.datasets, Check: a.datasets.Refused},
 		Models:       a.mlModels,
 		MaxHTTPRequests: func() int {
@@ -1505,6 +1505,9 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		Rules: pmc.reader, Prices: backtests.NewPrices(pmc.reader, nil), Quotes: postgres.NewQuotes(a.db),
 		Archive:  a.tradeArchive,
 		Datasets: postgres.NewDatasets(a.db), Owned: ownWallets(postgres.NewWallets(a.db)),
+		// The weather as it was: forecasts as the models' runs issued them, and airports'
+		// past reports, read once for every backtest.
+		Weather:      backtests.NewWeather(forecasts, nil),
 		Settings:     func() backtests.Settings { return backtestSettings(a.settings.Current()) },
 		PaperBalance: paperBalance,
 		Personal:     paramsWhere(a.registry, func(p engine.ParamSpec) bool { return p.Sensitive }),
