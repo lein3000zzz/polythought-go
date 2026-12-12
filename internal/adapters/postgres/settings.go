@@ -47,9 +47,16 @@ func (r *Settings) All(ctx context.Context) ([]ports.StoredSetting, error) {
 }
 
 func (r *Settings) Apply(ctx context.Context, changes []ports.SettingChange, actor domain.UserID, at time.Time) error {
-	aid, err := parseID(actor)
-	if err != nil {
-		return err
+	// No actor: values the server keeps for itself, which no admin changed.
+	var aid *uuid.UUID
+
+	if actor != "" {
+		id, err := parseID(actor)
+		if err != nil {
+			return err
+		}
+
+		aid = &id
 	}
 
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
@@ -58,13 +65,17 @@ func (r *Settings) Apply(ctx context.Context, changes []ports.SettingChange, act
 				return err
 			}
 
+			if aid == nil {
+				continue
+			}
+
 			audit := model.SettingsAudit{
 				ID:        uuid.Must(uuid.NewV7()),
 				Key:       c.Key,
 				OldValue:  textJSON(c.OldValue),
 				NewValue:  textJSON(c.NewValue),
 				Secret:    c.Secret,
-				ActorID:   &aid,
+				ActorID:   aid,
 				ChangedAt: at,
 			}
 
@@ -78,7 +89,7 @@ func (r *Settings) Apply(ctx context.Context, changes []ports.SettingChange, act
 	})
 }
 
-func (r *Settings) apply(ctx context.Context, c ports.SettingChange, actor uuid.UUID, at time.Time) error {
+func (r *Settings) apply(ctx context.Context, c ports.SettingChange, actor *uuid.UUID, at time.Time) error {
 	st := table.Settings
 
 	if c.Reset {
@@ -86,7 +97,7 @@ func (r *Settings) apply(ctx context.Context, c ports.SettingChange, actor uuid.
 		return err
 	}
 
-	m := model.Settings{Key: c.Key, Value: textJSON(c.Value), UpdatedAt: at, UpdatedBy: &actor}
+	m := model.Settings{Key: c.Key, Value: textJSON(c.Value), UpdatedAt: at, UpdatedBy: actor}
 	if c.Sealed != nil {
 		m.Sealed = &c.Sealed
 	}

@@ -32,6 +32,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/adapters/tscompiler"
 	weatheradapter "github.com/lein3000zzz/polythought-go/internal/adapters/weather"
 	"github.com/lein3000zzz/polythought-go/internal/adapters/webhook"
+	"github.com/lein3000zzz/polythought-go/internal/adapters/webpush"
 	"github.com/lein3000zzz/polythought-go/internal/buildinfo"
 	"github.com/lein3000zzz/polythought-go/internal/config"
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
@@ -279,9 +280,29 @@ func (a *app) init(ctx context.Context) error {
 	}, a.util.Logger), a.cfg.PublicURL, a.util.Logger,
 		mail.WithNotifications(postgres.NewUsers(a.db), func() bool { return a.settings.Current().Bool(config.KeyMailNotifications) }))
 
+	// Alerts for phones, each sealed for its phone: through the push relay to FCM, the
+	// server registering with it as it first sends, or to a UnifiedPush endpoint the phone
+	// gave, guarded as webhooks are.
+	pushSender, err := webpush.New(a.util, webpush.Config{
+		RelayURL:     func() string { return a.settings.Current().String(config.KeyPushRelayURL) },
+		Registration: func() string { return a.settings.Current().String(config.KeyPushRegistration) },
+		Save: func(ctx context.Context, saved string) error {
+			return a.settings.Keep(ctx, config.KeyPushRegistration, saved)
+		},
+		AllowPrivate: func() bool { return a.settings.Current().Bool(config.KeyWebhookAllowPrivate) },
+		Proxy:        func() string { return a.settings.Current().String(config.KeyOutboundProxy) },
+	})
+	if err != nil {
+		return err
+	}
+
 	a.notify = notify.New(a.telegram, postgres.NewNotificationPrefs(a.db), postgres.NewWorkflows(a.db), a.cfg.PublicURL, a.util.Logger,
 		notify.WithMail(a.mail), notify.WithMarkets(pmc.reader), notify.WithAdmins(postgres.NewUsers(a.db)),
-		notify.WithConfirmAsker(a.telegram))
+		notify.WithConfirmAsker(a.telegram),
+		notify.WithPhone(notify.PhoneDeps{
+			Targets: postgres.NewPushTargets(a.db, a.box), Sender: pushSender, Users: postgres.NewUsers(a.db),
+			On: func() bool { return a.settings.Current().Bool(config.KeyPushEnabled) },
+		}))
 
 	// Whether Polymarket takes orders from here (D186); serve checks it every 6 hours.
 	a.geoblock = geoblock.New(pmc.geoblock, a.util.Logger)

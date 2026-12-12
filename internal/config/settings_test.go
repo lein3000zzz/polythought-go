@@ -180,18 +180,24 @@ func TestSettingsDefaults(t *testing.T) {
 		config.KeyMailFrom:            "",
 		config.KeyMailFromName:        "Polythought",
 		config.KeyMailNotifications:   false,
+		config.KeyPushEnabled:         true,
+		config.KeyPushRelayURL:        "https://push.lein3000.dev",
+		config.KeyPushRegistration:    "",
 	} {
 		assert.Equal(t, want, spec(t, key).Default, key)
 	}
 
-	assert.Len(t, registry(t).Specs(), 132, "every setting has a default checked above")
+	assert.Len(t, registry(t).Specs(), 135, "every setting has a default checked above")
 
 	for _, key := range []string{
 		config.KeyTelegramToken, config.KeyBuilderAPIKey, config.KeyBuilderSecret, config.KeyBuilderPassphrase, config.KeyPolygonRPC,
-		config.KeyMailPassword, config.KeyUpdaterToken, config.KeyOutboundProxy,
+		config.KeyMailPassword, config.KeyUpdaterToken, config.KeyOutboundProxy, config.KeyPushRegistration,
 	} {
 		assert.True(t, spec(t, key).Secret, key)
 	}
+
+	// Where the server registers with a relay and sends to it is set at a browser alone.
+	assert.True(t, spec(t, config.KeyPushRelayURL).AtBrowser)
 }
 
 func TestSettingsEnvironmentNames(t *testing.T) {
@@ -283,6 +289,11 @@ func TestSettingsValidation(t *testing.T) {
 		{config.KeyMCPAddress, "https://user:pw@poly.example/mcp", "with a plain path"},
 		{config.KeyMCPAddress, "https://poly.example/m%63p", "with a plain path"},
 		{config.KeyMCPAddress, "ftp://poly.example/mcp", "with a plain path"},
+		{config.KeyPushRelayURL, "push.example.com", "is not an http or https address"},
+		{config.KeyPushRelayURL, "https://user:pw@push.example.com", "is not an http or https address"},
+		{config.KeyPushRelayURL, "https://push.example.com/?k=1", "is not an http or https address"},
+		{config.KeyPushRegistration, `{"relay":"https://push.example.com"}`, "has no installation ID and key"},
+		{config.KeyPushRegistration, "an ID and a key", "is not a relay registration"},
 	}
 
 	for _, tc := range tests {

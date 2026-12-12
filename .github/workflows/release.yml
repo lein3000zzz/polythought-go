@@ -1,6 +1,7 @@
 # A release (D373, D421): on a version tag v1.2.3, or by hand from a branch. The e2e tests
-# first; then the images, the API, the web and the updater (D425), for linux/amd64 and
-# arm64 on GHCR, with build provenance and an SBOM, signed once the repository is public;
+# first; then the images, the API, the web, the updater and the push relay, for
+# linux/amd64 and arm64 on GHCR, with build provenance and an SBOM, signed once the
+# repository is public;
 # then a GitHub Release with the commits since the last tag, which the update check finds
 # (D424).
 name: Release
@@ -43,6 +44,9 @@ jobs:
           - image: polythought-updater
             dockerfile: deployments/updater.Dockerfile
             description: Polythought's updater, which updates its stack in Docker Compose
+          - image: polythought-pushrelay
+            dockerfile: deployments/pushrelay.Dockerfile
+            description: The push relay, which forwards encrypted alerts for the Polythought app to Firebase Cloud Messaging
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -129,6 +133,7 @@ jobs:
             echo "- \`$IMAGES/polythought-api:${TAG#v}\`"
             echo "- \`$IMAGES/polythought-web:${TAG#v}\`"
             echo "- \`$IMAGES/polythought-updater:${TAG#v}\`"
+            echo "- \`$IMAGES/polythought-pushrelay:${TAG#v}\`"
             echo
             echo "## Changes"
             echo

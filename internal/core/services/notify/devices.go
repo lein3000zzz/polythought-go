@@ -14,7 +14,7 @@ var DeviceSignedIn = Kind{
 	Label: "A new phone signs in",
 	Description: "A phone signed in to your account with the companion app, by your password or a pairing code. " +
 		"If it was not you, sign it out in Settings, Devices, and change your password.",
-	Default: true, EmailDefault: true,
+	Default: true, EmailDefault: true, PhoneDefault: true,
 }
 
 type newDevice struct {

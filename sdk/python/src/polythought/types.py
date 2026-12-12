@@ -1960,12 +1960,16 @@ class Notification(TypedDict):
     group: str
     key: str
     label: str
+    # Phone is to the Polythought app on your phones, while PushOn.
+    phone: bool
 
 
 class NotificationList(TypedDict):
     # MailOn says notifications can go by mail now: an admin allows it, and mail is set up.
     mailOn: bool
     notifications: list[Notification]
+    # PushOn says notifications can go to phones now: an admin allows it.
+    pushOn: bool
 
 
 class OAuthApproveRequest(TypedDict):
@@ -2544,8 +2548,9 @@ class SetCredentialsRequest(TypedDict):
 
 class SetNotificationRequest(TypedDict):
     email: NotRequired[bool]
-    # Enabled switches it on Telegram, Email by mail; at least one is given.
+    # Enabled switches it on Telegram, Email by mail, Phone on your phones; at least one is given.
     enabled: NotRequired[bool]
+    phone: NotRequired[bool]
 
 
 class Setting(TypedDict):

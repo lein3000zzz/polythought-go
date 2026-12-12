@@ -18,6 +18,7 @@ import (
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/settings"
+	"github.com/lein3000zzz/polythought-go/internal/pushrelay"
 )
 
 // Keys of the settings the server itself reads.
@@ -167,7 +168,17 @@ const (
 	KeyMailFrom            = "mail.from_address"
 	KeyMailFromName        = "mail.from_name"
 	KeyMailNotifications   = "mail.notifications"
+
+	// Alerts on phones, for the Polythought app: through the push relay to FCM, or to a
+	// UnifiedPush endpoint.
+	KeyPushEnabled      = "push.enabled"
+	KeyPushRelayURL     = "push.relay_url"
+	KeyPushRegistration = "push.relay_registration"
 )
+
+// DefaultPushRelay is the official push relay, whose Firebase project the official app is
+// built with.
+const DefaultPushRelay = "https://push.lein3000.dev"
 
 // How the server connects to the mail server (D169): STARTTLS, TLS from the start, or
 // plain, for one on the same host or network. Certificates are always checked.
@@ -216,6 +227,7 @@ const (
 	groupLogging    = "Logging"
 	groupTelegram   = "Telegram"
 	groupMail       = "Mail"
+	groupPush       = "Phone alerts"
 )
 
 // Settings is the registry of the server's own settings.
@@ -1006,6 +1018,29 @@ func Settings() (*settings.Registry, error) {
 			Description: "Users may get their notifications by email too: each chooses per kind in Settings, by email off until they turn it on. Works while mail is set up.",
 			Kind:        settings.KindBool, Default: false,
 		},
+		settings.Spec{
+			Key: KeyPushEnabled, Group: groupPush, Label: "Phone alerts",
+			Description: "Send users' notifications to the Polythought app on their phones, each kind as they choose in " +
+				"Settings. Every alert is encrypted for the phone it goes to: phones with Google's push service get it " +
+				"through the push relay, which sees only ciphertext; phones with UnifiedPush, from this server straight. " +
+				"Off, nothing goes to phones.",
+			Kind: settings.KindBool, Default: true,
+		},
+		settings.Spec{
+			Key: KeyPushRelayURL, Group: groupPush, Label: "Push relay",
+			Description: "The push relay alerts for phones with Google's push service go through: the official one, " +
+				"unless you run your own for an app built with your own Firebase project. The server registers with it " +
+				"as it first sends, and again when this changes. Reached through the outbound proxy; it may be inside " +
+				"the server's network.",
+			Kind: settings.KindString, Default: DefaultPushRelay, Check: relayURL,
+			AtBrowser: true, // where the server registers, and sends users' alerts
+		},
+		settings.Spec{
+			Key: KeyPushRegistration, Group: groupPush, Label: "Relay registration",
+			Description: "The server's registration with the push relay: its installation ID and key, made as it first " +
+				"sends, and again when the relay changes. Clear it to register again.",
+			Kind: settings.KindString, Secret: true, Default: "", Check: relayRegistration,
+		},
 	)
 	if err != nil {
 		return nil, err
@@ -1178,6 +1213,30 @@ func updaterURL(v any) error {
 	}
 
 	return nil
+}
+
+// relayURL checks the push relay's address: http or https, with a host, and no sign-in,
+// query or fragment, as the paths it serves come after it.
+func relayURL(v any) error {
+	u, err := url.Parse(v.(string))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return errors.New("is not an http or https address, like " + DefaultPushRelay)
+	}
+
+	return nil
+}
+
+// relayRegistration checks a registration with the push relay: empty, or as the server
+// keeps it.
+func relayRegistration(v any) error {
+	if v.(string) == "" {
+		return nil
+	}
+
+	_, err := pushrelay.ParseSaved(v.(string))
+
+	return err
 }
 
 // outboundProxy checks the outbound proxy's address (D428): empty, or http:// or

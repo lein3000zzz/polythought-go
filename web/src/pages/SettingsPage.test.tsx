@@ -26,10 +26,11 @@ const failedPref: Schemas['Notification'] = {
   description: 'A run of one of your workflows failed.',
   enabled: true,
   email: false,
+  phone: true,
 }
 
 const notifications = http.get('/api/v1/notifications', () =>
-  HttpResponse.json({ notifications: [failedPref], mailOn: false }),
+  HttpResponse.json({ notifications: [failedPref], mailOn: false, pushOn: false }),
 )
 
 describe('settings page', () => {
@@ -251,6 +252,9 @@ describe('settings page', () => {
     // Not by email while mail cannot carry it (D184).
     expect(screen.getByRole('switch', { name: 'A workflow fails, by email' })).toBeDisabled()
     expect(screen.getByText(/Email needs an admin to allow it/)).toBeInTheDocument()
+    // Nor on phones while an admin has them off.
+    expect(screen.getByRole('switch', { name: 'A workflow fails, on your phones' })).toBeDisabled()
+    expect(screen.getByText(/Phones need an admin to allow them/)).toBeInTheDocument()
 
     await user.click(toggle)
 
@@ -280,6 +284,7 @@ describe('settings page', () => {
             pref('paper_order_filled', 'Paper orders', 'A paper order fills', false),
           ],
           mailOn: false,
+          pushOn: true,
         }),
       ),
     )
@@ -301,7 +306,7 @@ describe('settings page', () => {
       signedIn,
       noTelegram,
       http.get('/api/v1/notifications', () =>
-        HttpResponse.json({ notifications: [failedPref], mailOn: true }),
+        HttpResponse.json({ notifications: [failedPref], mailOn: true, pushOn: true }),
       ),
       http.get('/api/v1/tokens', () => HttpResponse.json({ tokens: [] })),
       http.put('/api/v1/notifications/workflow_failed', async ({ request }) => {
@@ -320,6 +325,36 @@ describe('settings page', () => {
 
     await waitFor(() => expect(email).toBeChecked())
     expect(sent).toEqual({ email: true })
+    expect(screen.getByRole('switch', { name: 'A workflow fails, on Telegram' })).toBeChecked()
+  })
+
+  it('switches a notification off on the phones, a column of its own', async () => {
+    let sent: unknown
+    server.use(
+      signedIn,
+      noTelegram,
+      http.get('/api/v1/notifications', () =>
+        HttpResponse.json({ notifications: [failedPref], mailOn: false, pushOn: true }),
+      ),
+      http.get('/api/v1/tokens', () => HttpResponse.json({ tokens: [] })),
+      http.put('/api/v1/notifications/workflow_failed', async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json({ ...failedPref, phone: false })
+      }),
+    )
+    const { user } = renderApp('/settings/notifications')
+
+    const phone = await screen.findByRole('switch', { name: 'A workflow fails, on your phones' })
+    expect(phone).toBeChecked()
+    expect(phone).toBeEnabled()
+    expect(screen.getByText('Phone')).toBeInTheDocument() // the column's heading
+    expect(screen.getByText(/on your phones, in the Polythought app/)).toBeInTheDocument()
+    expect(screen.queryByText(/Phones need an admin/)).not.toBeInTheDocument()
+
+    await user.click(phone)
+
+    await waitFor(() => expect(phone).not.toBeChecked())
+    expect(sent).toEqual({ phone: false })
     expect(screen.getByRole('switch', { name: 'A workflow fails, on Telegram' })).toBeChecked()
   })
 
@@ -399,7 +434,9 @@ describe('settings page', () => {
     expect(await card(/^Account/)).toHaveTextContent(`Signed in as ${alice.email}`)
     expect(await card(/^Account/)).toHaveAttribute('href', '/settings/account')
     expect(await card(/^Telegram/)).toHaveTextContent('Not set up on this instance')
-    expect(await card(/^Notifications/)).toHaveTextContent('1 on Telegram, 0 by email, of 1')
+    expect(await card(/^Notifications/)).toHaveTextContent(
+      '1 on Telegram, 0 by email, 1 on phones, of 1',
+    )
     expect(await card(/^API tokens/)).toHaveTextContent('1 token')
     expect(await card(/^Credentials/)).toHaveTextContent('None yet')
   })

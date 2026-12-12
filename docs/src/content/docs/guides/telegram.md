@@ -84,12 +84,20 @@ Under **Settings → Notifications**, choose what Polythought tells you about:
   monthly cap**, when a call is refused for one. Each once a month, and again only if an
   admin raises the cap.
 
-Each has two switches: **Telegram**, to your linked chat (without one, nothing is sent), on
-by default unless said above; and **Email**, to your account's address, off until you turn
-it on. Email works
+Each has three switches: **Telegram**, to your linked chat (without one, nothing is sent), on
+by default unless said above; **Email**, to your account's address, off until you turn
+it on; and **Phone**, to the Polythought app on each of your phones signed in to this
+server. Email works
 once an admin allows notifications by email and mail is set up; until then its switches are
-greyed out. A failing workflow's once an hour holds for both together, and a question's
-reminder by email points you to Telegram, where you answer it.
+greyed out. A failing workflow's once an hour holds for all three together, and a question's
+reminder by email or on a phone points you to Telegram, where you answer it.
+
+**Phone** is on to start with for what wants you soon: a live action or a question waiting,
+a workflow failing or switched off, a live trade failing, agent spend, a session key
+expiring, and live orders filled or refused. Paper orders and the admins' kinds are off.
+Each alert is encrypted for the phone it goes to, so whatever carries it reads nothing; see
+[Push relay](/docs/self-hosting/push-relay/). Phones work while an admin allows phone
+alerts; until then their switches are greyed out.
 
 ## In workflows
 

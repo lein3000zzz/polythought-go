@@ -11,13 +11,20 @@ export function useNotifications() {
   })
 }
 
-/** Switches a kind on Telegram (enabled) or by mail (email). */
+/** Switches a kind on Telegram (enabled), by mail (email) or on the phones (phone). */
 export function useSetNotification() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ key, ...body }: { key: string; enabled?: boolean; email?: boolean }) =>
-      call(api.PUT('/notifications/{key}', { params: { path: { key } }, body })),
+    mutationFn: ({
+      key,
+      ...body
+    }: {
+      key: string
+      enabled?: boolean
+      email?: boolean
+      phone?: boolean
+    }) => call(api.PUT('/notifications/{key}', { params: { path: { key } }, body })),
     onSuccess: (updated) =>
       queryClient.setQueryData<Schemas['NotificationList']>(
         keys.notifications,

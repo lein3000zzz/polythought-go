@@ -18,8 +18,9 @@ export function NotificationsSection() {
   const me = useMe()
   const set = useSetNotification()
   const mailOn = notifications.data?.mailOn
+  const pushOn = notifications.data?.pushOn
 
-  const change = (key: string, body: { enabled?: boolean; email?: boolean }) =>
+  const change = (key: string, body: { enabled?: boolean; email?: boolean; phone?: boolean }) =>
     set.mutate({ key, ...body }, { onError: (error) => toast.error(errorMessage(error)) })
 
   return (
@@ -41,10 +42,12 @@ export function NotificationsSection() {
               to get them)
             </>
           )}
-          ; by email, to {me.data?.email ?? 'your address'}.
+          ; by email, to {me.data?.email ?? 'your address'}; on your phones, in the Polythought app,
+          signed in to this server.
           {notifications.data &&
             !mailOn &&
             ' Email needs an admin to allow it, and mail set up on the server.'}
+          {notifications.data && !pushOn && ' Phones need an admin to allow them.'}
         </p>
       </div>
 
@@ -57,6 +60,7 @@ export function NotificationsSection() {
         <div className="flex justify-end gap-6 text-xs text-muted-foreground" aria-hidden>
           <span className="w-9 text-center">Telegram</span>
           <span className="w-9 text-center">Email</span>
+          <span className="w-9 text-center">Phone</span>
         </div>
       )}
 
@@ -89,6 +93,13 @@ export function NotificationsSection() {
                 checked={n.email}
                 disabled={set.isPending || !mailOn}
                 onCheckedChange={(email) => change(n.key, { email })}
+              />
+              <Switch
+                aria-label={`${n.label}, on your phones`}
+                aria-describedby={`notify-${n.key}-hint`}
+                checked={n.phone}
+                disabled={set.isPending || !pushOn}
+                onCheckedChange={(phone) => change(n.key, { phone })}
               />
             </div>
           </div>
