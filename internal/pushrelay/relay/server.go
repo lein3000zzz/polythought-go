@@ -36,9 +36,6 @@ const (
 	maxRegisterBody = 1 << 10
 	maxToken        = 4096
 	defaultTTL      = 24 * time.Hour
-	// maxReplays bounds the nonces remembered: past it, sends wait until some expire.
-	maxReplays = 1 << 20
-
 	// An installation that never sends is dropped a day after it registers, one that
 	// stops sending after 90 days; looked for each hour. Its use is kept once a day.
 	neverUsedFor = 24 * time.Hour
@@ -115,7 +112,7 @@ func NewServer(store *Store, fcm Sender, cfg Config, log logging.Logger) *Server
 		perNetwork:    ratelimit.NewMemory(time.Hour/time.Duration(cfg.RegistrationsPerNetwork), cfg.RegistrationsPerNetwork),
 		sendEvery:     sendEvery,
 		registerEvery: registerEvery,
-		replays:       &replays{seen: make(map[[sha256.Size]byte]time.Time)},
+		replays:       newReplays(cfg),
 	}
 
 	if cfg.RegistrationsPerHour > 0 {
@@ -275,7 +272,8 @@ func (s *Server) servePush(w http.ResponseWriter, r *http.Request) {
 
 	s.used(r.Context(), in)
 
-	// Limited before the nonce is kept, so what one installation sends bounds what is kept.
+	// Limited before the nonce is kept, so what one installation sends bounds what is kept
+	// for it.
 	if !s.sends.Allow(in.ID) {
 		s.metrics.sends.WithLabelValues("limited").Inc()
 		w.Header().Set("Retry-After", seconds(s.sendEvery))
@@ -288,7 +286,7 @@ func (s *Server) servePush(w http.ResponseWriter, r *http.Request) {
 	case replayFull:
 		s.metrics.sends.WithLabelValues("limited").Inc()
 		w.Header().Set("Retry-After", "60")
-		writeJSON(w, http.StatusServiceUnavailable, pushrelay.ErrorBody{Error: pushrelay.CodeUnavailable, Message: "the relay is busy: try again later"})
+		writeJSON(w, http.StatusTooManyRequests, pushrelay.ErrorBody{Error: pushrelay.CodeRateLimited, Message: "too many sends: try again later"})
 
 		return
 	case replaySeen:
@@ -503,12 +501,30 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// replays remembers the nonces of the sends taken, until their time is too old to take
-// again anyway.
+// replays remembers the nonces of each installation's sends, until their time is too
+// old to take again anyway. What is kept for one installation is bounded by what it may
+// send in that time, so no installation, nor any number of them, can fill it for the
+// others.
 type replays struct {
 	mu    sync.Mutex
-	seen  map[[sha256.Size]byte]time.Time // until when it is kept
+	seen  map[string]map[string]time.Time // by installation, by nonce: until when it is kept
+	most  int                             // nonces kept for one installation
 	swept time.Time
+}
+
+// keepFor is how long a nonce is kept. A request is taken while its time is within
+// MaxSkew of the relay's: kept for twice that, it is refused as replayed until it would be
+// refused as stale.
+const keepFor = 2 * pushrelay.MaxSkew
+
+func newReplays(cfg Config) *replays {
+	cfg.SendsPerMinute = positive(cfg.SendsPerMinute, 120)
+	cfg.SendBurst = positive(cfg.SendBurst, 60)
+
+	return &replays{
+		seen: make(map[string]map[string]time.Time),
+		most: cfg.SendBurst + cfg.SendsPerMinute*int(keepFor/time.Minute),
+	}
 }
 
 type replay int
@@ -520,35 +536,48 @@ const (
 )
 
 func (r *replays) first(installation, nonce string, now time.Time) replay {
-	key := sha256.Sum256([]byte(installation + "\n" + nonce))
-
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	// Swept once a minute, or once a second while full: never on every request.
-	if since := now.Sub(r.swept); since > time.Minute || (len(r.seen) >= maxReplays && since > time.Second) {
-		for k, until := range r.seen {
-			if now.After(until) {
-				delete(r.seen, k)
+	// Swept once a minute, never on every request.
+	if now.Sub(r.swept) > time.Minute {
+		for id, nonces := range r.seen {
+			if expire(nonces, now) == 0 {
+				delete(r.seen, id)
 			}
 		}
 
 		r.swept = now
 	}
 
-	if until, ok := r.seen[key]; ok && !now.After(until) {
+	nonces := r.seen[installation]
+	if until, ok := nonces[nonce]; ok && !now.After(until) {
 		return replaySeen
 	}
 
-	if len(r.seen) >= maxReplays {
-		return replayFull
+	if len(nonces) >= r.most && expire(nonces, now) >= r.most {
+		return replayFull // past what it may send, kept from it alone
 	}
 
-	// A request is taken while its time is within MaxSkew of the relay's: kept for twice
-	// that, it is refused as replayed until it would be refused as stale.
-	r.seen[key] = now.Add(2 * pushrelay.MaxSkew)
+	if nonces == nil {
+		nonces = make(map[string]time.Time)
+		r.seen[installation] = nonces
+	}
+
+	nonces[nonce] = now.Add(keepFor)
 
 	return replayFirst
+}
+
+// expire drops the nonces too old to take again, and says how many are left.
+func expire(nonces map[string]time.Time, now time.Time) int {
+	for n, until := range nonces {
+		if now.After(until) {
+			delete(nonces, n)
+		}
+	}
+
+	return len(nonces)
 }
 
 type metrics struct {
