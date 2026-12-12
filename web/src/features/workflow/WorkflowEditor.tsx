@@ -237,10 +237,13 @@ function Editor({ workflow, types, onReload }: Props) {
 
   // Undo and redo (D420): a step for each change, a save clearing them.
   const history = useRef(new UndoHistory<Snapshot>())
-  const [, setSteps] = useState(0) // bumped as the history changes, for its buttons
+  // What the history allows, for its buttons: read from it each time it changes.
+  const [steps, setSteps] = useState({ canUndo: false, canRedo: false })
   const dragging = useRef(false)
   // A deletion's nodes and connections go as one step: React Flow says them apart.
   const deleting = useRef(0)
+  // Pasting again in the same place steps each copy further off the last.
+  const pastes = useRef(0)
   const [listingShortcuts, setListingShortcuts] = useState(false)
   const keymap: Keymap = useMemo(() => keymapOf(me?.shortcuts), [me?.shortcuts])
 
@@ -388,7 +391,7 @@ function Editor({ workflow, types, onReload }: Props) {
       setVersion(w.version)
       setProblems([])
       history.current.clear()
-      setSteps((n) => n + 1)
+      showSteps()
 
       if (!workflow && !stay) {
         leaving.current = true
@@ -643,10 +646,15 @@ function Editor({ workflow, types, onReload }: Props) {
       nextLocation.pathname !== '/login',
   )
 
+  /** Shows what the history allows now, on its buttons. */
+  function showSteps() {
+    setSteps({ canUndo: history.current.canUndo, canRedo: history.current.canRedo })
+  }
+
   /** Keeps the canvas as it is now, before a change, to undo to; key joins a change to the last. */
   function record(key?: string) {
     history.current.record({ nodes, edges, name, description }, key)
-    setSteps((n) => n + 1)
+    showSteps()
   }
 
   function restore(to: Snapshot) {
@@ -654,7 +662,7 @@ function Editor({ workflow, types, onReload }: Props) {
     setEdges(to.edges.map((e) => ({ ...e, selected: false })))
     setName(to.name)
     setDescription(to.description)
-    setSteps((n) => n + 1)
+    showSteps()
   }
 
   function undo() {
@@ -744,9 +752,6 @@ function Editor({ workflow, types, onReload }: Props) {
       edges: edges.filter((e) => e.selected).map((e) => ({ id: e.id })),
     })
   }
-
-  // Pasting again in the same place steps each copy further off the last (D420).
-  const pastes = useRef(0)
 
   /** Puts copied nodes on the canvas, selected: beside the originals where they are here, else mid-view. */
   function put(c: Copied) {
@@ -867,8 +872,8 @@ function Editor({ workflow, types, onReload }: Props) {
             onView={(v) => (v === 'code' ? showCode() : leave(v))}
             trading={trading}
             keymap={keymap}
-            canUndo={history.current.canUndo}
-            canRedo={history.current.canRedo}
+            canUndo={steps.canUndo}
+            canRedo={steps.canRedo}
             onUndo={undo}
             onRedo={redo}
             onShortcuts={() => setListingShortcuts(true)}
