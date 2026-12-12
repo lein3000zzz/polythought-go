@@ -26,9 +26,13 @@ import (
 )
 
 const (
-	defaultTTL     = 24 * time.Hour
-	defaultTimeout = 15 * time.Second
-	maxAnswer      = 64 << 10
+	defaultTTL = 24 * time.Hour
+	// relayTimeout is how long the relay may take, which waits for FCM;
+	// endpointTimeout, a UnifiedPush endpoint, an address a phone gave, which may never
+	// answer.
+	relayTimeout    = 15 * time.Second
+	endpointTimeout = 5 * time.Second
+	maxAnswer       = 64 << 10
 	// padTo rounds what a message carries up to a multiple of it, so its length says
 	// little of the alert.
 	padTo = 256
@@ -101,24 +105,24 @@ func New(util *observability.Utility, cfg Config) (*Sender, error) {
 
 	return &Sender{
 		cfg:     cfg,
-		relay:   pushrelay.NewClient(client(relayDial)),
-		guarded: client(webhook.GuardedDialer(private, cfg.Proxy).DialContext),
-		local:   client(webhook.InternalDialer(private).DialContext),
+		relay:   pushrelay.NewClient(client(relayDial, relayTimeout)),
+		guarded: client(webhook.GuardedDialer(private, cfg.Proxy).DialContext, endpointTimeout),
+		local:   client(webhook.InternalDialer(private).DialContext, endpointTimeout),
 		kit:     kit,
 		log:     log,
 	}, nil
 }
 
-// client is a client through dial, following no redirect; no proxy of the transport's,
-// which would dial instead and hide the address: the guard's dialer goes through the
-// outbound proxy itself.
-func client(dial func(ctx context.Context, network, address string) (net.Conn, error)) *http.Client {
+// client is a client through dial, answering within timeout and following no redirect;
+// no proxy of the transport's, which would dial instead and hide the address: the guard's
+// dialer goes through the outbound proxy itself.
+func client(dial func(ctx context.Context, network, address string) (net.Conn, error), timeout time.Duration) *http.Client {
 	return &http.Client{
-		Timeout:       defaultTimeout,
+		Timeout:       timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return errRedirected },
 		Transport: &http.Transport{
 			Proxy: nil, DialContext: dial, ForceAttemptHTTP2: true,
-			TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: defaultTimeout,
+			TLSHandshakeTimeout: min(10*time.Second, timeout), ResponseHeaderTimeout: timeout,
 			MaxIdleConns: 20, IdleConnTimeout: 90 * time.Second,
 		},
 	}

@@ -453,3 +453,16 @@ func TestPadding(t *testing.T) {
 	assert.Equal(t, 10, padding(2887, 2897), "never past the limit")
 	assert.Equal(t, 0, padding(2897, 2897))
 }
+
+func TestEndpointsAnswerSoon(t *testing.T) {
+	t.Parallel()
+
+	s := newSender(t, &settings{})
+
+	// An endpoint is the phone's choice and may never answer: it holds a send for 5
+	// seconds at most.
+	for _, c := range []*http.Client{s.guarded, s.local} {
+		assert.Equal(t, 5*time.Second, c.Timeout)
+		assert.Equal(t, 5*time.Second, c.Transport.(*http.Transport).ResponseHeaderTimeout)
+	}
+}

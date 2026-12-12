@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -80,22 +81,30 @@ type pusher struct {
 	got   map[string][]notify.Alert
 	errs  map[string][]error
 	tries atomic.Int32
-	hold  chan struct{} // while open, every push waits for it
+	hold  chan struct{}            // while open, every push waits for it
+	holds map[string]chan struct{} // and pushes to a device, for its own
 }
 
 func newPusher() *pusher {
-	return &pusher{got: map[string][]notify.Alert{}, errs: map[string][]error{}}
+	return &pusher{got: map[string][]notify.Alert{}, errs: map[string][]error{}, holds: map[string]chan struct{}{}}
 }
 
-func (p *pusher) Push(_ context.Context, t domain.PushTarget, plain []byte) error {
+func (p *pusher) Push(ctx context.Context, t domain.PushTarget, plain []byte) error {
 	p.tries.Add(1)
 
 	p.mu.Lock()
 	hold := p.hold
+	if h, ok := p.holds[t.DeviceID]; ok {
+		hold = h
+	}
 	p.mu.Unlock()
 
 	if hold != nil {
-		<-hold
+		select {
+		case <-hold:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 
 	p.mu.Lock()
@@ -116,6 +125,20 @@ func (p *pusher) Push(_ context.Context, t domain.PushTarget, plain []byte) erro
 	p.got[t.DeviceID] = append(p.got[t.DeviceID], a)
 
 	return nil
+}
+
+// stall makes every push to device wait until the test ends, as an endpoint that takes
+// the connection and never answers.
+func (p *pusher) stall(t *testing.T, device string) {
+	t.Helper()
+
+	hold := make(chan struct{})
+
+	p.mu.Lock()
+	p.holds[device] = hold
+	p.mu.Unlock()
+
+	t.Cleanup(func() { close(hold) })
 }
 
 func (p *pusher) failWith(device string, errs ...error) {
@@ -399,4 +422,30 @@ func TestPhoneToldOnlyWithAPhone(t *testing.T) {
 		require.NoError(t, s.LiveTradeFailed(ctx, "alice", order))
 		phoned(t, d, "phone", 2)
 	})
+}
+
+// A user whose phones never answer holds up no other user's alerts.
+func TestPhoneUsersKeptApart(t *testing.T) {
+	ctx := context.Background()
+	s, d := newPhoneService(t)
+
+	d.targets.mu.Lock()
+	for i := range 4 {
+		device := "bob-" + strconv.Itoa(i)
+		d.targets.all = append(d.targets.all, domain.PushTarget{
+			DeviceID: device, UserID: "bob", Kind: domain.PushUnifiedPush, Address: "https://slow.example/" + device,
+		})
+		d.pusher.stall(t, device)
+	}
+	d.targets.mu.Unlock()
+
+	w := domain.Wallet{ID: "w-2", UserID: "bob", Label: "Bob's"}
+	for range 4 {
+		require.NoError(t, s.RemindSessionKey(ctx, "bob", w, now.Add(time.Hour)))
+	}
+
+	s.ExecutionFinished("alice", failed)
+
+	phoned(t, d, "phone", 1)
+	phoned(t, d, "tablet", 1)
 }

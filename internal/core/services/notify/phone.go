@@ -19,12 +19,19 @@ import (
 // The phone channel: alerts for the Polythought app, sealed for each of a user's phones
 // and sent through FCM by the push relay, or to a UnifiedPush endpoint. Sends run on
 // workers of their own, tried again with backoff, so a slow relay holds up no message on
-// Telegram or by mail; a phone whose address is gone is dropped.
+// Telegram or by mail; a phone whose address is gone is dropped. Each phone is a send of
+// its own, on the relay's workers or the endpoints', and no user has more than a few
+// running at once: endpoints are the phones' choice, and some may never answer.
 
 const (
 	phoneQueueSize = 512
-	phoneWorkers   = 4
-	phoneAttempts  = 6
+	// alertWorkers look up a user's phones; relayWorkers and endpointWorkers send.
+	alertWorkers    = 2
+	relayWorkers    = 4
+	endpointWorkers = 8
+	perUserSends    = 2
+	parkedPerUser   = 32
+	phoneAttempts   = 6
 	// maxAlert is the most an alert's JSON may take, well inside what one push carries.
 	maxAlert      = 2048
 	maxAlertTitle = 120
@@ -75,7 +82,9 @@ func WithPhone(d PhoneDeps) Option {
 			d.Backoff = backoff
 		}
 
-		s.phone = &phone{deps: d, queue: make(chan phoneJob, phoneQueueSize), log: s.log}
+		p := &phone{deps: d, alerts: make(chan phoneJob, phoneQueueSize), log: s.log}
+		p.relay, p.endpoints = newLanes(relayWorkers, p.dropped), newLanes(endpointWorkers, p.dropped)
+		s.phone = p
 	}
 }
 
@@ -95,9 +104,13 @@ func (s *Service) PushOn() bool {
 }
 
 type phone struct {
-	deps  PhoneDeps
-	queue chan phoneJob
-	log   logging.Logger
+	deps PhoneDeps
+	// alerts are users' alerts, whose phones are looked up; relay sends to FCM phones,
+	// endpoints to UnifiedPush ones.
+	alerts    chan phoneJob
+	relay     *lanes
+	endpoints *lanes
+	log       logging.Logger
 }
 
 // phoneJob is an alert for a user: for each of their phones, or for one, tried again.
@@ -149,37 +162,54 @@ func (s *Service) alert(k Kind, title, body, link string) Alert {
 // queuePhone queues j without blocking, and says whether it did.
 func (s *Service) queuePhone(j phoneJob) bool {
 	select {
-	case s.phone.queue <- j:
+	case s.phone.alerts <- j:
 		return true
 	default:
-		s.log.Warn(context.Background(), "Phone alert dropped: too many at once", "user_id", j.user, "kind", j.alert.Kind)
+		s.phone.dropped(j)
 		return false
 	}
 }
 
+func (p *phone) dropped(j phoneJob) {
+	device := ""
+	if j.target != nil {
+		device = j.target.DeviceID
+	}
+
+	p.log.Warn(context.Background(), "Phone alert dropped: too many at once", "user_id", j.user, "device_id", device, "kind", j.alert.Kind)
+}
+
 // run sends the queued alerts until ctx is done.
 func (p *phone) run(ctx context.Context) {
-	for range phoneWorkers {
+	for range alertWorkers {
 		go func() {
 			for {
 				select {
 				case <-ctx.Done():
 					return
-				case j := <-p.queue:
+				case j := <-p.alerts:
 					p.work(ctx, j)
 				}
 			}
 		}()
 	}
+
+	p.relay.run(ctx, p.send)
+	p.endpoints.run(ctx, p.send)
 }
 
-func (p *phone) work(ctx context.Context, j phoneJob) {
-	if !p.deps.On() {
-		return
+// lanesFor is where a send to t goes.
+func (p *phone) lanesFor(t domain.PushTarget) *lanes {
+	if t.Kind == domain.PushUnifiedPush {
+		return p.endpoints
 	}
 
-	if j.target != nil {
-		p.send(ctx, j)
+	return p.relay
+}
+
+// work seals a user's alert and sends it to each of their phones.
+func (p *phone) work(ctx context.Context, j phoneJob) {
+	if !p.deps.On() {
 		return
 	}
 
@@ -202,16 +232,24 @@ func (p *phone) work(ctx context.Context, j phoneJob) {
 		}
 	}
 
-	j.plain = encodeAlert(j.alert)
+	j.plain, j.targets = encodeAlert(j.alert), nil
 
 	for _, t := range targets {
 		one := j
 		one.target = &t
-		p.send(ctx, one)
+
+		if !p.lanesFor(t).submit(one) {
+			p.dropped(one)
+		}
 	}
 }
 
+// send sends j to its phone, and queues it to be tried again where that may work later.
 func (p *phone) send(ctx context.Context, j phoneJob) {
+	if !p.deps.On() {
+		return
+	}
+
 	t := *j.target
 	err := p.deps.Sender.Push(ctx, t, j.plain)
 
@@ -233,12 +271,10 @@ func (p *phone) send(ctx context.Context, j phoneJob) {
 
 		p.log.Debug(ctx, "Phone alert to be tried again", "device_id", t.DeviceID, "in", wait, logging.Err(err))
 
+		// Waiting, it holds no worker and no place of its user's.
 		time.AfterFunc(wait, func() {
-			select {
-			case p.queue <- j:
-			case <-ctx.Done():
-			default:
-				p.log.Warn(ctx, "Phone alert dropped: too many at once", "device_id", t.DeviceID)
+			if ctx.Err() == nil && !p.lanesFor(t).submit(j) {
+				p.dropped(j)
 			}
 		})
 	default:

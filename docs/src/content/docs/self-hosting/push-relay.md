@@ -43,7 +43,9 @@ is not sent to again.
 
 A send that fails for now, with the relay or the endpoint down or busy, is tried again with
 backoff: after 5 seconds, then twice as long each time, six tries at most. It never holds up
-a message on Telegram or by mail.
+a message on Telegram or by mail. An endpoint has 5 seconds to answer, and no user has more
+than two sends running at once, so a user whose endpoints are slow holds up nobody else's
+alerts.
 
 ## What the relay sees
 
