@@ -84,7 +84,7 @@ func serve(ctx context.Context) error {
 		MarketData: marketdata.New(marketdata.Deps{
 			Events: a.markets, Markets: a.markets, Books: a.markets, History: a.markets, Trades: a.markets, Positions: a.markets,
 		}),
-		Geoblock: a.geoblock, Tasks: a.tasks, TaskAgents: a.taskAgents,
+		Geoblock: a.geoblock, Tasks: a.tasks, TaskAgents: a.taskAgents, TradeArchive: a.tradeArchive,
 		Meta:    a.meta,
 		Updates: a.updates,
 		Stats:   a.stats, History: a.history,
@@ -123,6 +123,11 @@ func serve(ctx context.Context) error {
 	go a.quotes.Run(ctx)
 	go a.quotes.RunSweeper(ctx, time.Hour)
 	a.settings.Subscribe(func(*settings.Snapshot) { a.quotes.Wake() })
+
+	// The trade archive's trades past how far back it goes dropped hourly, and its markets
+	// read longest ago past its cap; fills waiting look again as the settings change.
+	go a.tradeArchive.RunSweeper(ctx, time.Hour)
+	a.settings.Subscribe(func(*settings.Snapshot) { a.tradeArchive.Wake() })
 
 	go func() {
 		if err := a.traders.Run(ctx); err != nil {

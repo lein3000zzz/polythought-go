@@ -35,6 +35,7 @@ __all__ = [
     "ApprovalSigning",
     "Approvals",
     "ApprovePluginRequest",
+    "ArchivedTrades",
     "AskModelRequest",
     "AuthConfig",
     "BookLevel",
@@ -224,6 +225,7 @@ __all__ = [
     "TestTrade",
     "TestTradeList",
     "TestTradesRequest",
+    "TradeArchiveStatus",
     "TradePick",
     "TraderResult",
     "TraderSummary",
@@ -513,6 +515,28 @@ class ApprovePluginRequest(TypedDict):
     # Permissions are those the version asks for, which the admin approves: exactly those, or the
     # approval is refused.
     permissions: list[str]
+
+
+class ArchivedTrades(TypedDict):
+    # Complete says every trade of the window is held. Until it is, the pages may miss trades
+    # still being filled: ask again, or wait.
+    complete: bool
+    # Failed says why the market's last fill stopped short, if it did: asking again tries again.
+    failed: NotRequired[str]
+    # Filling says the archive is reading the market from Polymarket, or waiting for its turn to.
+    filling: bool
+    # HeldFrom is where the trades held without a gap up to until start: how far back the fill has
+    # got. Absent while none are held.
+    heldFrom: NotRequired[str]
+    # NextCursor is where the next page starts; absent on the last.
+    nextCursor: NotRequired[str]
+    # Since and Until are the window served: since no further back than the archive goes, until no
+    # later than a minute ago, as Polymarket takes some seconds to list a trade. Sent back as they
+    # are, they keep the window put while asking again or paging.
+    since: str
+    # Trades are the oldest first. Trades of the same second come in no particular order.
+    trades: list[MarketTrade]
+    until: str
 
 
 class AskModelRequest(TypedDict):
@@ -2366,6 +2390,20 @@ class TestTradesRequest(TypedDict):
     trigger: NotRequired[str]
     # Workflow is the graph, not saved, whose trigger to read; left out, the saved one's.
     workflow: NotRequired[WorkflowDefinition]
+
+
+class TradeArchiveStatus(TypedDict):
+    # Bytes is what the trades take as the cap counts them; Disk what the archive's tables take on
+    # disk, space freed but not yet reused included.
+    bytes: int
+    cap: int
+    disk: int
+    markets: int
+    queued: int
+    # Running and Queued are the markets being read from Polymarket now, and those waiting for
+    # their turn.
+    running: int
+    trades: int
 
 
 class TradePick(TypedDict):

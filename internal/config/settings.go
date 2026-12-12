@@ -83,6 +83,12 @@ const (
 	KeyQuotesKeep      = "quotes.keep"
 	KeyQuotesMaxTokens = "quotes.max_tokens"
 
+	// The trade archive: markets' past trades, paged back from Polymarket and kept.
+	KeyArchiveOn     = "archive.trades"
+	KeyArchiveMonths = "archive.months"
+	KeyArchiveMiB    = "archive.max_mib"
+	KeyArchiveFills  = "archive.fills"
+
 	// Agent spend caps a month, for every user unless an admin gives them their own
 	// (D271): dollars to the cent, as providers report them, and tokens; 0 is no cap.
 	KeyAgentDollars = "agents.max_dollars_month"
@@ -188,6 +194,7 @@ const (
 	groupPlugins    = "Plugins"
 	groupTrading    = "Trading"
 	groupQuotes     = "Recorded quotes"
+	groupArchive    = "Trade archive"
 	groupAgents     = "AI agents"
 	groupMCP        = "Agents over MCP"
 	groupNetwork    = "Network"
@@ -518,6 +525,34 @@ func Settings() (*settings.Registry, error) {
 			Description: "The most tokens whose quotes are recorded at once. Past it, those watched by a market trigger " +
 				"come first, then those used last. Applies at once.",
 			Kind: settings.KindInt, Default: 2000, Check: between(1, 20_000),
+		},
+		settings.Spec{
+			Key: KeyArchiveOn, Group: groupArchive, Label: "Trade archive",
+			Description: "Keep markets' past trades, for backtests and for reading them over the API and the Python SDK. " +
+				"Polymarket lists a market's trades only newest first, 1000 a request, so going back a year in a busy " +
+				"market reads a few hundred pages, some minutes' worth. The archive reads them once, in the background, " +
+				"a market at a time, and keeps them; a later ask reads only the newer ones, or those further back. " +
+				"Applies at once.",
+			Kind: settings.KindBool, Default: false,
+		},
+		settings.Spec{
+			Key: KeyArchiveMonths, Group: groupArchive, Label: "Months back",
+			Description: "How far back the archive reads and keeps trades. Older ones are deleted, hourly. Polymarket " +
+				"keeps a market's trades for three years.",
+			Kind: settings.KindInt, Default: 12, Check: between(1, 36),
+		},
+		settings.Spec{
+			Key: KeyArchiveMiB, Group: groupArchive, Label: "Storage cap (MiB)",
+			Description: "The most the archive's trades may take, at about 260 bytes a trade: a busy market's year is some " +
+				"200,000 trades, about 50 MiB. Past it, the markets read longest ago are deleted, whole, and a fill that " +
+				"finds nothing more to delete stops.",
+			Kind: settings.KindInt, Default: 2048, Check: between(16, 1_000_000),
+		},
+		settings.Spec{
+			Key: KeyArchiveFills, Group: groupArchive, Label: "Fills at once",
+			Description: "How many markets the archive reads from Polymarket at once. Each takes about a page a second, " +
+				"from the same budget of requests the server's other reads take, a turn among theirs. Applies at once.",
+			Kind: settings.KindInt, Default: 2, Check: between(1, 8),
 		},
 		settings.Spec{
 			Key: KeyAgentDollars, Group: groupAgents, Label: "Max $ a month of agent spend",

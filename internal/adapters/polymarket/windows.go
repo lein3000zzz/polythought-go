@@ -2,7 +2,9 @@ package polymarket
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -272,4 +274,24 @@ func historyQueries(q pm.PriceHistoryQuery, from, end time.Time, bucket time.Dur
 	}
 
 	return out
+}
+
+var _ ports.MarketTradeFeed = (*Reader)(nil)
+
+// MarketTradePage is a page of a market's trades, the newest first, as many as the Data API
+// gives a request: the trade archive pages back with it. A cursor holds where its page
+// ended, signed, and no time it was made; one the API refuses, as after a change of its
+// key, it refuses as a bad request.
+func (r *Reader) MarketTradePage(ctx context.Context, market domain.MarketID, cursor string) (ports.MarketTradePage, error) {
+	page, err := r.data.Trades(ctx, pm.TradesQuery{Conditions: []string{string(market)}, Limit: tradePage, Cursor: cursor})
+	if err != nil {
+		var api *pm.APIError
+		if cursor != "" && errors.As(err, &api) && api.StatusCode == http.StatusBadRequest {
+			return ports.MarketTradePage{}, fmt.Errorf("%w: %w", ports.ErrStaleCursor, err)
+		}
+
+		return ports.MarketTradePage{}, err
+	}
+
+	return ports.MarketTradePage{Trades: mapSlice(page.Items, toTrade), Next: page.NextCursor}, nil
 }

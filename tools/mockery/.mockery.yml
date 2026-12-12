@@ -145,6 +145,7 @@ packages:
       TelegramWebhook: {}
       HookService: {}
       MarketDataService: {}
+      TradeArchiveService: {}
       DatasetService: {}
       MLModelService: {}
       NotificationService: {}
