@@ -99,13 +99,13 @@ func (l *claimLedger) settle(ctx context.Context, o domain.PlacedOrder) error {
 		}
 	}
 
-	return l.Ledger.SetClaims(ctx, o.ID, claims)
+	return l.SetClaims(ctx, o.ID, claims)
 }
 
 // heldElsewhere are the claims the workflow's other orders still hold: those that may still
 // fill, or filled but are not settled yet.
 func (l *claimLedger) heldElsewhere(ctx context.Context, o domain.PlacedOrder) (map[domain.ClaimID]bool, error) {
-	others, err := l.Ledger.Claiming(ctx, o.WorkflowID)
+	others, err := l.Claiming(ctx, o.WorkflowID)
 	if err != nil {
 		return nil, err
 	}

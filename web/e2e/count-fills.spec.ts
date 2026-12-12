@@ -41,7 +41,9 @@ test('a throttle counting fills frees the places of items that placed no order',
   await expect(canvasNode(page, 'log').getByLabel('Succeeded')).toBeVisible()
   expect(await counts()).toEqual({ main: 2, limited: 3 })
   await expect(
-    settings.getByText('2 items passed pending a fill: each counts once an order placed for it fills.'),
+    settings.getByText(
+      '2 items passed pending a fill: each counts once an order placed for it fills.',
+    ),
   ).toBeVisible()
 
   // No order was placed for them: nothing counted, so the same two go through again.
