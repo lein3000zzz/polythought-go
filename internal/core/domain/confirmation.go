@@ -104,14 +104,28 @@ type Confirmation struct {
 	DecidedVia ConfirmVia
 }
 
-// ConfirmVia is where a confirmation was decided: at a browser, on Telegram, or in the
-// agent's own window, where the user lets it ask (D409).
+// ConfirmVia is where a confirmation was decided: at a browser, on Telegram, in the
+// agent's own window, where the user lets it ask, or on a phone.
 type ConfirmVia string
 
 const (
 	ConfirmViaApp      ConfirmVia = "app"
 	ConfirmViaTelegram ConfirmVia = "telegram"
 	ConfirmViaAgent    ConfirmVia = "agent"
+	// ConfirmViaPhone is the companion app on a signed-in device: confirmed with a step-up
+	// signature, or refused.
+	ConfirmViaPhone ConfirmVia = "phone"
+)
+
+// ConfirmationChange is what happened to a confirmation, as the live event stream tells
+// it.
+type ConfirmationChange string
+
+const (
+	ConfirmationAsked    ConfirmationChange = "asked"    // it waits for the user now
+	ConfirmationDecided  ConfirmationChange = "decided"  // the user confirmed or refused it
+	ConfirmationFinished ConfirmationChange = "finished" // confirmed, it was carried out, or failed
+	ConfirmationExpired  ConfirmationChange = "expired"  // its time ran out unanswered
 )
 
 // StatusAt is its status at now: a pending one past its time has expired.

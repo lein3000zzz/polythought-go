@@ -255,6 +255,11 @@ func TestPrefs(t *testing.T) {
 		on[p.Key], groups[p.Key] = p.Enabled, p.Group
 	}
 
+	// A new phone is told, on Telegram and by mail, unless the user turns it off.
+	assert.True(t, on["device_signed_in"])
+	assert.Equal(t, "Account", groups["device_signed_in"])
+	delete(on, "device_signed_in")
+
 	assert.Equal(t, map[string]bool{
 		"workflow_failed": true, "approval_waiting": true, "session_key_expiring": true, "live_trade_failed": true,
 		"agent_spend_80": true, "agent_spend_cap": true, "confirmation_asked": true, // D406

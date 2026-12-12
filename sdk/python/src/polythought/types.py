@@ -71,6 +71,7 @@ __all__ = [
     "CodeTypes",
     "ConfirmJoinRequest",
     "Confirmation",
+    "ConfirmationEvent",
     "ConfirmationList",
     "ConnectedWorker",
     "Connection",
@@ -102,6 +103,12 @@ __all__ = [
     "DatasetRowsRequest",
     "DatasetStage",
     "DatasetUsage",
+    "Device",
+    "DeviceList",
+    "DeviceLoginRequest",
+    "DevicePairRequest",
+    "DeviceRefreshRequest",
+    "DeviceTokens",
     "Error",
     "ErrorDetail",
     "Execution",
@@ -130,6 +137,7 @@ __all__ = [
     "JoinRequest",
     "JoinRequestList",
     "KillSwitch",
+    "KillSwitchEvent",
     "KillSwitchRequest",
     "LastRun",
     "LeftPluginData",
@@ -137,6 +145,7 @@ __all__ = [
     "LiveCaps",
     "LiveConfirm",
     "LiveConfirmRequest",
+    "LiveEvents",
     "LogLine",
     "LoggedOrder",
     "LoggedOrderPage",
@@ -181,8 +190,10 @@ __all__ = [
     "OrderBook",
     "OrderBookList",
     "OrderClaim",
+    "OrderEvent",
     "OrderFill",
     "OrderPage",
+    "Pairing",
     "PaperAccount",
     "ParamChoice",
     "ParamSpec",
@@ -204,6 +215,7 @@ __all__ = [
     "PriceHistory",
     "PricePoint",
     "Problem",
+    "PublicVersion",
     "RegisterRequest",
     "Registration",
     "Release",
@@ -231,6 +243,7 @@ __all__ = [
     "StartApprovalSetupRequest",
     "StartSessionKeyRequest",
     "StatsTotals",
+    "StepUpChallenge",
     "SwitchWallet",
     "Switcher",
     "TaskItem",
@@ -287,6 +300,7 @@ __all__ = [
     "WorkflowCode",
     "WorkflowCodeRequest",
     "WorkflowDefinition",
+    "WorkflowEvent",
     "WorkflowHistoryPage",
     "WorkflowHold",
     "WorkflowPage",
@@ -926,8 +940,9 @@ class Confirmation(TypedDict):
     asker: str
     createdAt: str
     decidedAt: NotRequired[str]
-    # DecidedVia is where you decided it: in the app, on Telegram, or in the agent's own window.
-    decidedVia: NotRequired[Literal["app", "telegram", "agent"]]
+    # DecidedVia is where you decided it: in the app, on Telegram, in the agent's own window, or
+    # on your phone.
+    decidedVia: NotRequired[Literal["app", "telegram", "agent", "phone"]]
     # Detail is what it changes, a line each, such as a workflow's nodes and settings against the
     # graph it has.
     detail: NotRequired[str]
@@ -940,6 +955,11 @@ class Confirmation(TypedDict):
     # What says what it does, such as Run "Spread watch" by hand, which trades live.
     what: str
     workflowId: NotRequired[str]
+
+
+class ConfirmationEvent(TypedDict):
+    change: Literal["asked", "decided", "finished", "expired"]
+    confirmation: Confirmation
 
 
 class ConfirmationList(TypedDict):
@@ -1212,6 +1232,54 @@ class DatasetUsage(TypedDict):
     bytes: dict[str, int]
     # Limit is what each may take.
     limit: int
+
+
+class Device(TypedDict):
+    createdAt: str
+    # Current says it is the phone asking.
+    current: bool
+    id: str
+    lastSeenAt: str
+    # Name is what the phone calls itself, such as Pixel 9.
+    name: str
+    platform: Literal["android", "ios"]
+
+
+class DeviceList(TypedDict):
+    devices: list[Device]
+
+
+class DeviceLoginRequest(TypedDict):
+    email: str
+    # Name is what the phone calls itself, such as Pixel 9: at most 64 characters.
+    name: str
+    password: str
+    platform: Literal["android", "ios"]
+    # SigningKey is the phone's ECDSA P-256 public key from its hardware keystore, SPKI DER in
+    # standard base64: what its step-up signatures are verified against.
+    signingKey: str
+
+
+class DevicePairRequest(TypedDict):
+    # Code is the pairing code: any case, with or without its dashes.
+    code: str
+    name: str
+    platform: Literal["android", "ios"]
+    signingKey: str
+
+
+class DeviceRefreshRequest(TypedDict):
+    refreshToken: str
+
+
+class DeviceTokens(TypedDict):
+    # AccessToken goes with each request: Authorization: Bearer pd_...
+    accessToken: str
+    device: Device
+    # ExpiresIn is how many seconds the access token works.
+    expiresIn: int
+    refreshToken: str
+    tokenType: Literal["Bearer"]
 
 
 class Error(TypedDict):
@@ -1496,6 +1564,11 @@ class KillSwitch(TypedDict):
     since: NotRequired[str]
 
 
+class KillSwitchEvent(TypedDict):
+    on: bool
+    since: NotRequired[str]
+
+
 class KillSwitchRequest(TypedDict):
     on: bool
 
@@ -1565,6 +1638,14 @@ class LiveConfirmRequest(TypedDict):
     restart: NotRequired[bool]
     role: NotRequired[bool]
     run: NotRequired[bool]
+
+
+class LiveEvents(TypedDict):
+    confirmation: ConfirmationEvent
+    execution: ExecutionEvent
+    kill_switch: KillSwitchEvent
+    order: OrderEvent
+    workflow: WorkflowEvent
 
 
 class LogLine(TypedDict):
@@ -2074,6 +2155,13 @@ class OrderClaim(TypedDict):
     state: Literal["pending", "counted", "released"]
 
 
+class OrderEvent(TypedDict):
+    at: str
+    kind: Literal["filled", "canceled", "expired", "failed", "refused", "unfilled", "rested"]
+    order: Order
+    workflowId: str
+
+
 class OrderFill(TypedDict):
     dollars: str
     # in dollars, on top of a buy, out of a sell
@@ -2087,6 +2175,16 @@ class OrderFill(TypedDict):
 class OrderPage(TypedDict):
     nextCursor: NotRequired[str]
     orders: list[Order]
+
+
+class Pairing(TypedDict):
+    # Code is what to type in the app, in groups of four.
+    code: str
+    expiresAt: str
+    # QR is what the QR code says: polythought://pair?server=<address>&code=<code>.
+    qr: str
+    # Server is this server's address, to type in the app with the code.
+    server: str
 
 
 class PaperAccount(TypedDict):
@@ -2297,6 +2395,13 @@ class Problem(TypedDict):
     message: str
     nodeId: NotRequired[str]
     param: NotRequired[str]
+
+
+class PublicVersion(TypedDict):
+    # Compatibility is the level of the API apps are built against, from 1.
+    compatibility: int
+    # Version is as its release was tagged, such as 0.1.2; dev for a build no release stamped.
+    version: str
 
 
 class RegisterRequest(TypedDict):
@@ -2529,6 +2634,12 @@ class StatsTotals(TypedDict):
     wins: int
     # that have traded in the mode
     workflows: int
+
+
+class StepUpChallenge(TypedDict):
+    expiresAt: str
+    # Nonce is signed into one request, once, before ExpiresAt.
+    nonce: str
 
 
 class SwitchWallet(TypedDict):
@@ -3134,6 +3245,12 @@ class WorkflowDefinition(TypedDict):
     description: NotRequired[str]
     name: str
     nodes: list[Node]
+
+
+class WorkflowEvent(TypedDict):
+    at: str
+    switch: Literal["on", "off", "hold", "release"]
+    workflowId: str
 
 
 class WorkflowHistoryPage(TypedDict):

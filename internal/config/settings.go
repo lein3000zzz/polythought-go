@@ -32,6 +32,8 @@ const (
 	KeyRequests            = "auth.requests"
 	KeyRequestDeniedMail   = "auth.request_denied_mail"
 	KeyMinPasswordLength   = "auth.min_password_length"
+	KeyDeviceIdleTTL       = "auth.device_idle_ttl"
+	KeyMaxDevices          = "auth.max_devices"
 	KeyMaxWorkflows        = "workflows.max_per_user"
 	KeyMaxActiveWorkflows  = "workflows.max_active_per_user"
 	KeyMaxNodes            = "workflows.max_nodes"
@@ -276,6 +278,18 @@ func Settings() (*settings.Registry, error) {
 			Key: KeyMinPasswordLength, Group: groupAccounts, Label: "Shortest password",
 			Description: "The fewest characters a new password may have. Existing passwords keep working.",
 			Kind:        settings.KindInt, Default: 12, Check: between(8, 128),
+		},
+		settings.Spec{
+			Key: KeyDeviceIdleTTL, Group: groupAccounts, Label: "Phone sign-out",
+			Description: "A phone signed in with the companion app stays signed in while it is used at least once in this " +
+				"long; unused longer, it signs out. Applies to every phone at once.",
+			Kind: settings.KindDuration, Default: 30 * 24 * time.Hour, Check: within(time.Hour, 365*24*time.Hour),
+		},
+		settings.Spec{
+			Key: KeyMaxDevices, Group: groupAccounts, Label: "Phones per user",
+			Description: "The most phones one user may have signed in with the companion app at once. Past it, a new phone " +
+				"is refused until one is signed out. Lowering it signs none out.",
+			Kind: settings.KindInt, Default: 10, Check: between(1, 100),
 		},
 		settings.Spec{
 			Key: KeyMaxWorkflows, Group: groupWorkflows, Label: "Workflows per user",

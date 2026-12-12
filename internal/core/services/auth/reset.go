@@ -140,7 +140,11 @@ func (s *Service) ResetPassword(ctx context.Context, token, password, ip string)
 			return err
 		}
 
-		return s.repos.Sessions.DeleteForUser(ctx, id, "")
+		if err := s.repos.Sessions.DeleteForUser(ctx, id, ""); err != nil {
+			return err
+		}
+
+		return s.revokeAllDevices(ctx, id)
 	})
 	if err != nil {
 		return "", err

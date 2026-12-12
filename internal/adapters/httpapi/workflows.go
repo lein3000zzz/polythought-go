@@ -747,9 +747,11 @@ func (s *Server) deleteWorkflow(ctx context.Context, c *app.RequestContext) {
 //	@Failure	400		{object}	errorBody	"invalid_workflow"
 //	@Failure	401		{object}	errorBody	"unauthenticated"
 //	@Failure	404		{object}	errorBody	"not_found"
+//	@Failure	403		{object}	errorBody	"step_up_required or step_up_invalid: a phone's request unsigned, or its signature refused"
 //	@Failure	409		{object}	errorBody	"awaits_confirmation: a token's live action waits for its user to confirm it (D406)"
 //	@Security	SessionCookie
 //	@Security	APIToken
+//	@Security	DeviceToken
 //	@Router		/workflows/{id}/activate [post]
 func (s *Server) activateWorkflow(ctx context.Context, c *app.RequestContext) {
 	s.setActive(ctx, c, s.workflows.Activate)
@@ -769,6 +771,7 @@ func (s *Server) activateWorkflow(ctx context.Context, c *app.RequestContext) {
 //	@Failure	404				{object}	errorBody	"not_found"
 //	@Security	SessionCookie
 //	@Security	APIToken
+//	@Security	DeviceToken
 //	@Router		/workflows/{id}/deactivate [post]
 func (s *Server) deactivateWorkflow(ctx context.Context, c *app.RequestContext) {
 	cancelOrders := c.Query("cancelOrders") == "true"
@@ -808,9 +811,11 @@ func (s *Server) setActive(
 //	@Failure	400		{object}	errorBody	"invalid_input or invalid_workflow"
 //	@Failure	401		{object}	errorBody	"unauthenticated"
 //	@Failure	404		{object}	errorBody	"not_found"
+//	@Failure	403		{object}	errorBody	"step_up_required or step_up_invalid: a phone's request unsigned, or its signature refused"
 //	@Failure	409		{object}	errorBody	"awaits_confirmation: a token's live action waits for its user to confirm it (D406)"
 //	@Security	SessionCookie
 //	@Security	APIToken
+//	@Security	DeviceToken
 //	@Router		/workflows/{id}/run [post]
 func (s *Server) runWorkflow(ctx context.Context, c *app.RequestContext) {
 	var req runRequest
@@ -890,6 +895,7 @@ func (s *Server) listExecutions(ctx context.Context, c *app.RequestContext) {
 //	@Failure	409	{object}	errorBody	"not_waiting"
 //	@Security	SessionCookie
 //	@Security	APIToken
+//	@Security	DeviceToken
 //	@Router		/workflows/{id}/executions/{eid}/cancel [post]
 func (s *Server) cancelExecution(ctx context.Context, c *app.RequestContext) {
 	p, _ := principal(c)

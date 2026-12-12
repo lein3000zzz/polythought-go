@@ -26,5 +26,8 @@ package httpapi
 //	@securitydefinitions.bearerauth	APIToken
 //	@description					Personal API token: Authorization: Bearer pt_...
 
+//	@securitydefinitions.bearerauth	DeviceToken
+//	@description					A phone's access token, from the companion app's sign-in: Authorization: Bearer pd_... It reads as the user, and does what lowers risk; approving a held action, turning the kill switch off, and switching on or running a workflow also need a step-up signature (POST /devices/challenge). Everything else is done at a browser.
+
 //	@securitydefinitions.bearerauth	WorkerKey
 //	@description					A model's worker key, for its workers alone: Authorization: Bearer pw_...

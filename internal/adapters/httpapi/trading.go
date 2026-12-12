@@ -584,6 +584,7 @@ func (s *Server) getWalletCash(ctx context.Context, c *app.RequestContext) {
 //	@Failure	503		{object}	errorBody	"upstream_unavailable: Polymarket could not be reached"
 //	@Security	SessionCookie
 //	@Security	APIToken
+//	@Security	DeviceToken
 //	@Router		/workflows/{id}/orders/{order}/cancel [post]
 func (s *Server) cancelOrder(ctx context.Context, c *app.RequestContext) {
 	p, _ := principal(c)
@@ -622,9 +623,11 @@ type killSwitchDTO struct {
 //	@Success	200		{object}	killSwitchDTO
 //	@Failure	400		{object}	errorBody	"invalid_input"
 //	@Failure	401		{object}	errorBody	"unauthenticated"
+//	@Failure	403		{object}	errorBody	"step_up_required or step_up_invalid: a phone turning it off unsigned, or its signature refused"
 //	@Failure	409		{object}	errorBody	"awaits_confirmation: a token's live action waits for its user to confirm it (D406)"
 //	@Security	SessionCookie
 //	@Security	APIToken
+//	@Security	DeviceToken
 //	@Router		/me/kill-switch [put]
 func (s *Server) setKillSwitch(ctx context.Context, c *app.RequestContext) {
 	var req killSwitchRequest

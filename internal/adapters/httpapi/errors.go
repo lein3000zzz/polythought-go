@@ -127,6 +127,13 @@ var errorMapping = []struct {
 	{domain.ErrInviteCodeTaken, http.StatusConflict, "invite_code_taken"},
 	{domain.ErrRequestsOff, http.StatusForbidden, "requests_off"},
 	{domain.ErrRegistrationClosed, http.StatusForbidden, "registration_closed"},
+	// A phone's: what only a browser does, an action that needs its request signed, or a
+	// signature that does not verify, its nonce used or expired.
+	{domain.ErrBrowserOnly, http.StatusForbidden, "browser_only"},
+	{domain.ErrStepUpRequired, http.StatusForbidden, "step_up_required"},
+	{domain.ErrStepUpInvalid, http.StatusForbidden, "step_up_invalid"},
+	{domain.ErrInvalidPairingCode, http.StatusBadRequest, "invalid_pairing_code"},
+	{domain.ErrDeviceLimit, http.StatusConflict, "device_limit"},
 	{domain.ErrForbidden, http.StatusForbidden, "forbidden"},
 	{domain.ErrAgentsOff, http.StatusNotFound, "agents_off"},
 	{domain.ErrInsufficientScope, http.StatusForbidden, "insufficient_scope"},
