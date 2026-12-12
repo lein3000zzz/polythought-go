@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -908,7 +909,13 @@ func toOrderModel(o domain.PlacedOrder) (model.Orders, error) {
 		wallet = &w
 	}
 
+	claims, pending, err := claimsDoc(o.Claims)
+	if err != nil {
+		return model.Orders{}, err
+	}
+
 	return model.Orders{
+		Claims: claims, ClaimsPending: pending,
 		ID: id, WorkflowID: wid, OwnerID: oid, ExecutionID: execution, NodeID: string(o.NodeID),
 		Mode: string(o.Mode), Trader: string(o.Trader), TraderLabel: o.TraderLabel,
 		TokenID: string(o.TokenID), MarketID: string(o.MarketID), Side: string(o.Side),
@@ -960,6 +967,10 @@ func toPlacedOrder(m model.Orders, fills []model.OrderFills) domain.PlacedOrder 
 
 	if m.QueueAhead != nil {
 		o.QueueAhead = decimal.NewNullDecimal(*m.QueueAhead)
+	}
+
+	if m.Claims != nil {
+		_ = json.Unmarshal([]byte(*m.Claims), &o.Claims) // written by claimsDoc
 	}
 
 	for _, f := range fills {

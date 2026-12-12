@@ -26,6 +26,14 @@ func NewNodeMemory(db *DB) *NodeMemory {
 	return &NodeMemory{db: db}
 }
 
+// settledColumns are an entry's columns but a claim's: what counting items as they pass
+// writes, leaving the rest as they default. 10,000 keys at once stay within the values
+// one statement takes.
+func settledColumns() jet.ColumnList {
+	m := table.NodeMemory
+	return jet.ColumnList{m.WorkflowID, m.NodeID, m.Key, m.At, m.ExpiresAt, m.Member}
+}
+
 func (r *NodeMemory) Remember(ctx context.Context, wf domain.WorkflowID, node domain.NodeID, keys []string, now, expires time.Time) ([]string, error) {
 	wid, err := parseID(wf)
 	if err != nil {
@@ -59,10 +67,10 @@ func (r *NodeMemory) Remember(ctx context.Context, wf domain.WorkflowID, node do
 		// it comes back: the rest were held already.
 		var got []model.NodeMemory
 
-		err := m.INSERT(m.AllColumns).MODELS(rows).
+		err := m.INSERT(settledColumns()).MODELS(rows).
 			ON_CONFLICT(m.WorkflowID, m.NodeID, m.Key, m.Member).
-			DO_UPDATE(jet.SET(m.At.SET(m.EXCLUDED.At), m.ExpiresAt.SET(m.EXCLUDED.ExpiresAt)).
-				WHERE(m.ExpiresAt.LT_EQ(m.EXCLUDED.At))).
+			DO_UPDATE(jet.SET(m.At.SET(m.EXCLUDED.At), m.ExpiresAt.SET(m.EXCLUDED.ExpiresAt), m.Claim.SET(m.EXCLUDED.Claim)).
+				WHERE(m.ExpiresAt.LT_EQ(m.EXCLUDED.At).AND(m.Pending.IS_FALSE()))). // a pending key is held
 			RETURNING(m.Key).
 			QueryContext(ctx, r.db.conn(ctx), &got)
 		if err != nil {
@@ -127,7 +135,7 @@ func (r *NodeMemory) Admit(ctx context.Context, wf domain.WorkflowID, node domai
 			rows[i] = model.NodeMemory{WorkflowID: wid, NodeID: string(node), Key: key, Member: member, At: now, ExpiresAt: expires}
 		}
 
-		if _, err := m.INSERT(m.AllColumns).MODELS(rows).ON_CONFLICT(m.WorkflowID, m.NodeID, m.Key, m.Member).DO_NOTHING().
+		if _, err := m.INSERT(settledColumns()).MODELS(rows).ON_CONFLICT(m.WorkflowID, m.NodeID, m.Key, m.Member).DO_NOTHING().
 			ExecContext(ctx, r.db.conn(ctx)); err != nil {
 			return err
 		}
@@ -157,7 +165,7 @@ func (r *NodeMemory) Gather(ctx context.Context, wf domain.WorkflowID, node doma
 			return err
 		}
 
-		_, err := m.INSERT(m.AllColumns).
+		_, err := m.INSERT(settledColumns()).
 			MODEL(model.NodeMemory{WorkflowID: wid, NodeID: string(node), Key: key, Member: member, At: now, ExpiresAt: expires}).
 			ON_CONFLICT(m.WorkflowID, m.NodeID, m.Key, m.Member).
 			DO_UPDATE(jet.SET(m.At.SET(m.EXCLUDED.At), m.ExpiresAt.SET(m.EXCLUDED.ExpiresAt))).
@@ -184,15 +192,17 @@ func (r *NodeMemory) lockKey(ctx context.Context, wf domain.WorkflowID, node dom
 	return err
 }
 
-// held is how many entries a node's key holds, remembered after since and alive at now.
+// held is how many entries a node's key holds, remembered after since and alive at now,
+// and pending whenever they were remembered.
 func (r *NodeMemory) held(ctx context.Context, wid uuid.UUID, node domain.NodeID, key string, since, now time.Time) (int, error) {
 	m := table.NodeMemory
 
 	var out struct{ Count int64 }
 
+	alive := m.At.GT(jet.TimestampzT(since)).AND(m.ExpiresAt.GT(jet.TimestampzT(now)))
+
 	err := jet.SELECT(jet.COUNT(jet.STAR).AS("count")).FROM(m).
-		WHERE(r.ofNode(wid, node).AND(m.Key.EQ(jet.String(key))).
-			AND(m.At.GT(jet.TimestampzT(since))).AND(m.ExpiresAt.GT(jet.TimestampzT(now)))).
+		WHERE(r.ofNode(wid, node).AND(m.Key.EQ(jet.String(key))).AND(alive.OR(m.Pending.IS_TRUE()))).
 		QueryContext(ctx, r.db.conn(ctx), &out)
 
 	return int(out.Count), err
@@ -200,13 +210,15 @@ func (r *NodeMemory) held(ctx context.Context, wid uuid.UUID, node domain.NodeID
 
 // trim forgets the oldest entries of a node past the limit (D138): those older than the
 // last it keeps, newest first, of the same age the ones after it by key and member.
+// Pending entries are neither counted nor forgotten: their orders say what becomes of them.
 func (r *NodeMemory) trim(ctx context.Context, wid uuid.UUID, node domain.NodeID) error {
 	m := table.NodeMemory
+	settled := r.ofNode(wid, node).AND(m.Pending.IS_FALSE())
 
 	var last []model.NodeMemory
 
 	err := m.SELECT(m.At, m.Key, m.Member).FROM(m).
-		WHERE(r.ofNode(wid, node)).
+		WHERE(settled).
 		ORDER_BY(m.At.DESC(), m.Key.DESC(), m.Member.DESC()).
 		OFFSET(ports.MaxRemembered-1).LIMIT(1).
 		QueryContext(ctx, r.db.conn(ctx), &last)
@@ -217,7 +229,7 @@ func (r *NodeMemory) trim(ctx context.Context, wid uuid.UUID, node domain.NodeID
 	at, key, member := jet.TimestampzT(last[0].At), jet.String(last[0].Key), jet.String(last[0].Member)
 	older := m.At.LT(at).OR(m.At.EQ(at).AND(m.Key.LT(key).OR(m.Key.EQ(key).AND(m.Member.LT(member)))))
 
-	_, err = m.DELETE().WHERE(r.ofNode(wid, node).AND(older)).ExecContext(ctx, r.db.conn(ctx))
+	_, err = m.DELETE().WHERE(settled.AND(older)).ExecContext(ctx, r.db.conn(ctx))
 
 	return err
 }
@@ -238,7 +250,7 @@ func (r *NodeMemory) Count(ctx context.Context, wf domain.WorkflowID, node domai
 
 	err = jet.SELECT(jet.COUNT(jet.STAR).ADD(jet.IntExp(stored)).AS("count")).
 		FROM(m).
-		WHERE(r.ofNode(wid, node).AND(m.ExpiresAt.GT(jet.TimestampzT(now)))).
+		WHERE(r.ofNode(wid, node).AND(m.ExpiresAt.GT(jet.TimestampzT(now)).OR(m.Pending.IS_TRUE()))).
 		QueryContext(ctx, r.db.conn(ctx), &out)
 
 	return int(out.Count), err
@@ -296,7 +308,7 @@ func (r *NodeMemory) ForgetOthers(ctx context.Context, wf domain.WorkflowID, kee
 func (r *NodeMemory) Sweep(ctx context.Context, now time.Time) (int, error) {
 	m := table.NodeMemory
 
-	res, err := m.DELETE().WHERE(m.ExpiresAt.LT_EQ(jet.TimestampzT(now))).ExecContext(ctx, r.db.conn(ctx))
+	res, err := m.DELETE().WHERE(m.ExpiresAt.LT_EQ(jet.TimestampzT(now)).AND(m.Pending.IS_FALSE())).ExecContext(ctx, r.db.conn(ctx))
 	if err != nil {
 		return 0, err
 	}

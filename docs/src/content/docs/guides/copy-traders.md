@@ -107,6 +107,39 @@ To copy at most so many of a trader's trades, put a
 `24h`, **Count per** `trader.address`. Copies over it leave from `limited`. It remembers
 across restarts, so a restart does not make room.
 
+### Count only the copies that filled
+
+By default a Throttle counts a copy as it passes. If its order is then refused, never fills,
+or expires resting, the copy still took a place, so a copy that never happened blocks the
+next real one. Set the Throttle's **Count** to `filled` to count only copies whose orders
+filled:
+
+- The Throttle only checks. A copy that passes holds its place, pending, until an order
+  placed for it fills, even a resting order that fills hours later. Then it counts for the
+  period, from when it filled.
+- If the order is refused, or ends with nothing filled (unfilled, cancelled or expired), the
+  place is free again once the run is over. A part filled counts.
+- While a copy's order rests on the book, its place counts as pending. So a Throttle of `1`
+  a day cannot place five resting copies at once before one fills: the second waits on the
+  first.
+- A restart keeps all this: the orders remember which places they hold.
+
+[Only new](/docs/reference/nodes/logic/dedupe/) has the same **Count** setting: with
+`filled`, an item counts as seen only once an order placed for it fills, so one whose order
+never filled may pass again.
+
+The place rides with the copy from the Throttle to its order, through the nodes in between,
+such as If, Filter, Copy sizing, Risk guard, Merge and a code filter. You wire nothing for it.
+It is lost only by a node that makes its items anew: a code node's transform, a custom node,
+or a plugin node that does not say which items its own came from. Then nothing counts, so put
+the Throttle after such nodes. [Place order](/docs/reference/nodes/trading/place-order/) and
+[Place orders](/docs/reference/nodes/trading/place-orders/) keep the places of the items they
+place; orders a plugin places keep none. An order's view lists the places it holds, and
+whether they counted. The Throttle's run says how many items passed pending a fill.
+
+A [test run](/docs/guides/test-runs/) counts its fills in its own memory, never the
+workflow's.
+
 ## Guard them
 
 [Risk guard](/docs/reference/nodes/trading/risk-guard/), between Copy sizing and Place

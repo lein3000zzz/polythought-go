@@ -94,7 +94,9 @@ time, a re-run or a restart too, and two Sample nodes take different ones.
 [Throttle](/docs/reference/nodes/logic/throttle/) lets at most so many items through in a
 period, **At most** `3` **In** `24h`, counted per value of **Count per**, like
 `trader.address`, or all together when it is empty. A period is any stretch of that length
-back from each item, not a calendar day. Items over the limit leave from `limited`.
+back from each item, not a calendar day. Items over the limit leave from `limited`. With
+**Count** set to `filled`, an item counts only once an order placed for it fills; see
+[Count only the copies that filled](/docs/guides/copy-traders/#count-only-the-copies-that-filled).
 
 [Consensus](/docs/reference/nodes/logic/consensus/) lets an item on once enough different
 traders agreed: at **At least** `2` **Within** `6h`, a trade goes on when another trader made

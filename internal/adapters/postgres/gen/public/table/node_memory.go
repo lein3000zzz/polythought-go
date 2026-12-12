@@ -23,6 +23,9 @@ type nodeMemoryTable struct {
 	At         postgres.ColumnTimestampz
 	ExpiresAt  postgres.ColumnTimestampz
 	Member     postgres.ColumnString
+	Claim      postgres.ColumnString
+	Pending    postgres.ColumnBool
+	Run        postgres.ColumnString
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -70,9 +73,12 @@ func newNodeMemoryTableImpl(schemaName, tableName, alias string) nodeMemoryTable
 		AtColumn         = postgres.TimestampzColumn("at")
 		ExpiresAtColumn  = postgres.TimestampzColumn("expires_at")
 		MemberColumn     = postgres.StringColumn("member")
-		allColumns       = postgres.ColumnList{WorkflowIDColumn, NodeIDColumn, KeyColumn, AtColumn, ExpiresAtColumn, MemberColumn}
-		mutableColumns   = postgres.ColumnList{AtColumn, ExpiresAtColumn}
-		defaultColumns   = postgres.ColumnList{MemberColumn}
+		ClaimColumn      = postgres.StringColumn("claim")
+		PendingColumn    = postgres.BoolColumn("pending")
+		RunColumn        = postgres.StringColumn("run")
+		allColumns       = postgres.ColumnList{WorkflowIDColumn, NodeIDColumn, KeyColumn, AtColumn, ExpiresAtColumn, MemberColumn, ClaimColumn, PendingColumn, RunColumn}
+		mutableColumns   = postgres.ColumnList{AtColumn, ExpiresAtColumn, ClaimColumn, PendingColumn, RunColumn}
+		defaultColumns   = postgres.ColumnList{MemberColumn, PendingColumn}
 	)
 
 	return nodeMemoryTable{
@@ -85,6 +91,9 @@ func newNodeMemoryTableImpl(schemaName, tableName, alias string) nodeMemoryTable
 		At:         AtColumn,
 		ExpiresAt:  ExpiresAtColumn,
 		Member:     MemberColumn,
+		Claim:      ClaimColumn,
+		Pending:    PendingColumn,
+		Run:        RunColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

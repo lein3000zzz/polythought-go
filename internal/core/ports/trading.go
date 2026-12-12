@@ -105,6 +105,12 @@ type Ledger interface {
 	OpenOrders(ctx context.Context, mode domain.TradingMode) ([]domain.PlacedOrder, error)
 	// WorkflowOpenOrders are a workflow's orders resting on the book in a mode.
 	WorkflowOpenOrders(ctx context.Context, workflow domain.WorkflowID, mode domain.TradingMode) ([]domain.PlacedOrder, error)
+
+	// Claiming are a workflow's orders with claims still pending, or every workflow's for
+	// an empty one, the oldest first. Record keeps an order's claims as it has them;
+	// Update leaves them, and SetClaims replaces them.
+	Claiming(ctx context.Context, workflow domain.WorkflowID) ([]domain.PlacedOrder, error)
+	SetClaims(ctx context.Context, id domain.OrderID, claims []domain.Claim) error
 }
 
 // Exposure is what a user has in a mode's markets: what Ledger.OwnerExposure gives.

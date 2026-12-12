@@ -108,6 +108,7 @@ var resting = domain.PlacedOrder{
 	OrderRequest: domain.OrderRequest{
 		WorkflowID: "wf-1", Mode: domain.ModePaper, TokenID: "t-yes", MarketID: "0xabc", Side: domain.SideBuy, Type: domain.OrderGTC,
 		Price: d("0.4"), Shares: d("10"),
+		Claims: []domain.Claim{{ID: "c-1", NodeID: "throttle", Key: "0xalice", At: at, State: domain.ClaimPending}},
 	},
 }
 
@@ -224,6 +225,10 @@ func TestMoneyTools(t *testing.T) {
 	resting := orders["orders"].([]any)[1].(map[string]any)
 	assert.Equal(t, "open", resting["status"])
 	assert.Equal(t, "30", resting["queueAhead"], "a resting paper order says what is ahead of it")
+	assert.NotContains(t, o, "claims", "an order of an item that claimed nothing")
+	assert.Equal(t, []any{map[string]any{
+		"node": "throttle", "state": "pending", "at": at.UTC().Format("2006-01-02T15:04:05Z07:00"), "untrusted": map[string]any{"key": "0xalice"},
+	}}, resting["claims"], "it holds its item's place in the Throttle, pending, the key the item's")
 }
 
 func TestLiveOrderLog(t *testing.T) {

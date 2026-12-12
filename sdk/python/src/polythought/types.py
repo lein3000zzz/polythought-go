@@ -157,6 +157,7 @@ __all__ = [
     "OrderActor",
     "OrderBook",
     "OrderBookList",
+    "OrderClaim",
     "OrderFill",
     "OrderPage",
     "PaperAccount",
@@ -1275,6 +1276,9 @@ class LoggedOrder(TypedDict):
     at: str
     # By is the agent or token behind its run when it was placed; absent for you.
     by: NotRequired[Actor]
+    # Claims are the places its item took in a Throttle or Only new that counts items once their
+    # orders fill, and whether this order counted them; absent for none.
+    claims: NotRequired[list[OrderClaim]]
     deleted: bool
     dollars: NotRequired[str]
     executionId: NotRequired[str]
@@ -1697,6 +1701,9 @@ class Order(TypedDict):
     at: str
     # By is the agent or token behind its run when it was placed; absent for you.
     by: NotRequired[Actor]
+    # Claims are the places its item took in a Throttle or Only new that counts items once their
+    # orders fill, and whether this order counted them; absent for none.
+    claims: NotRequired[list[OrderClaim]]
     dollars: NotRequired[str]
     executionId: NotRequired[str]
     # ExpiresAt is when a GTD's rest is cancelled.
@@ -1752,6 +1759,19 @@ class OrderBook(TypedDict):
 class OrderBookList(TypedDict):
     # Books are in the order the tokens were asked for, null for a token without one.
     books: list[OrderBook]
+
+
+class OrderClaim(TypedDict):
+    # when the item passed the node
+    at: str
+    # Key is the value the node counts it under, such as a trader's address; empty when it counts
+    # all items together.
+    key: str
+    nodeId: str
+    # State pending: the order may still fill, and the item counts meanwhile. counted: it filled,
+    # at least in part, so the item counts. released: it ended with nothing filled, so it counted
+    # nothing.
+    state: Literal["pending", "counted", "released"]
 
 
 class OrderFill(TypedDict):

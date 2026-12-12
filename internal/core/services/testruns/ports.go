@@ -537,6 +537,63 @@ func (m Memory) Sweep(ctx context.Context, now time.Time) (int, error) {
 	return mem.Sweep(ctx, now)
 }
 
+func (m Memory) AdmitClaims(ctx context.Context, run domain.ExecutionID, claims []domain.Claim, limit int, since, now time.Time) ([]domain.ClaimID, error) {
+	mem, err := m.of(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return mem.AdmitClaims(ctx, run, claims, limit, since, now)
+}
+
+func (m Memory) RememberClaims(ctx context.Context, run domain.ExecutionID, claims []domain.Claim) ([]domain.ClaimID, error) {
+	mem, err := m.of(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return mem.RememberClaims(ctx, run, claims)
+}
+
+// Commit, Release, EndRun and Orphans are the trading service's, as orders fill and end:
+// a test run's orders fill on its own trading service, which counts them in its own memory.
+
+func (m Memory) Commit(ctx context.Context, ids []domain.ClaimID, at time.Time) error {
+	mem, err := m.of(ctx)
+	if err != nil {
+		return err
+	}
+
+	return mem.Commit(ctx, ids, at)
+}
+
+func (m Memory) Release(ctx context.Context, ids []domain.ClaimID) error {
+	mem, err := m.of(ctx)
+	if err != nil {
+		return err
+	}
+
+	return mem.Release(ctx, ids)
+}
+
+func (m Memory) EndRun(ctx context.Context, run domain.ExecutionID) ([]domain.ClaimID, error) {
+	mem, err := m.of(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return mem.EndRun(ctx, run)
+}
+
+func (m Memory) Orphans(ctx context.Context) ([]domain.ClaimID, error) {
+	mem, err := m.of(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return mem.Orphans(ctx)
+}
+
 var _ ports.PluginStore = PluginStore{}
 
 // PluginStore keeps what plugin nodes store, or in a test run the run's own, which starts

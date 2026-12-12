@@ -126,6 +126,8 @@ func (n *PlaceOrders) Run(ctx context.Context, rc engine.RunContext, in engine.P
 				continue
 			}
 
+			req.Claims = item.Claims // counted once any of the item's orders fills
+
 			reqs, at = append(reqs, req), append(at, r)
 		}
 

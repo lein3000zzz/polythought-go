@@ -138,6 +138,8 @@ func (n *PlaceOrder) Run(ctx context.Context, rc engine.RunContext, in engine.Po
 			continue
 		}
 
+		req.Claims = item.Claims // counted once it fills
+
 		placed, err := n.placer.Place(ctx, req)
 		if err != nil {
 			out.Fail(item, src, err)

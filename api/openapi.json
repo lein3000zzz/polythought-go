@@ -3050,6 +3050,14 @@
                         "$ref": "#/components/schemas/Actor",
                         "description": "By is the agent or token behind its run when it was placed (D408); absent for you."
                     },
+                    "claims": {
+                        "description": "Claims are the places its item took in a Throttle or Only new that counts items\nonce their orders fill, and whether this order counted them; absent for none.",
+                        "items": {
+                            "$ref": "#/components/schemas/OrderClaim"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "deleted": {
                         "type": "boolean"
                     },
@@ -4266,6 +4274,14 @@
                         "$ref": "#/components/schemas/Actor",
                         "description": "By is the agent or token behind its run when it was placed (D408); absent for you."
                     },
+                    "claims": {
+                        "description": "Claims are the places its item took in a Throttle or Only new that counts items\nonce their orders fill, and whether this order counted them; absent for none.",
+                        "items": {
+                            "$ref": "#/components/schemas/OrderClaim"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "dollars": {
                         "type": "string"
                     },
@@ -4459,6 +4475,38 @@
                 },
                 "required": [
                     "books"
+                ],
+                "type": "object"
+            },
+            "OrderClaim": {
+                "properties": {
+                    "at": {
+                        "description": "when the item passed the node",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "key": {
+                        "description": "Key is the value the node counts it under, such as a trader's address; empty when\nit counts all items together.",
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "description": "State pending: the order may still fill, and the item counts meanwhile. counted: it\nfilled, at least in part, so the item counts. released: it ended with nothing\nfilled, so it counted nothing.",
+                        "enum": [
+                            "pending",
+                            "counted",
+                            "released"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "at",
+                    "key",
+                    "nodeId",
+                    "state"
                 ],
                 "type": "object"
             },

@@ -135,6 +135,15 @@ func serve(ctx context.Context) error {
 		}
 	}()
 
+	// What a stop left of the claims of Throttle and Only new that count items once their
+	// orders fill: settled before any run starts, so no run holds one yet. Those cut short
+	// later are settled again every minute.
+	if err := a.trading.RecoverClaims(ctx); err != nil {
+		log.Error(ctx, "Claims not recovered: those left pending are tried again", logging.Err(err))
+	}
+
+	go a.trading.SettleClaimsEvery(ctx, time.Minute)
+
 	// Paper holdings of resolved markets settle on their own (D106).
 	go a.trading.SettleEvery(ctx, 5*time.Minute)
 
