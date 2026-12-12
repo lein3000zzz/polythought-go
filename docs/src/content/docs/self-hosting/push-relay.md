@@ -63,9 +63,11 @@ A relay does not see:
 - who the users are, or which account a phone is signed in to;
 - anything of UnifiedPush phones, which it never hears of.
 
-A relay could drop or delay alerts, but not read them, and not make one the app would show:
-that takes the phone's key and secret, which only your server and the phone have. FCM, as
-Google's service, sees what the relay sees, and delivers to the phone.
+A relay could drop or delay alerts, or send one it carried again. It cannot read them, and
+it cannot make a new one the app would show: that takes the phone's key and secret, which
+only your server and the phone have. Each alert carries a random ID and the time it was
+made, so the app can drop one it has had already, or one too old. FCM, as Google's service,
+sees what the relay sees, and delivers to the phone.
 
 ## Running your own
 

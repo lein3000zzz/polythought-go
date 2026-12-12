@@ -3,6 +3,8 @@ package notify
 import (
 	"bytes"
 	"context"
+	cryptorand "crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"math/rand/v2"
@@ -43,15 +45,30 @@ const (
 // Alert is what a phone shows of a notification: which account on which server it is
 // for, its kind, a title, a sentence and where it leads. It is sealed for the phone; the
 // relay and the push services carry only ciphertext.
+//
+// A relay, or a push service, cannot read or forge an alert, but it can delay one or send
+// it again. So the app drops an alert whose ID it has had, or that is older than a push
+// may wait. One phone has a single FCM token for all its accounts, so the app opens an
+// FCM alert with each account's key in turn: only the right one opens it.
 type Alert struct {
-	V       int       `json:"v"`
-	Account string    `json:"account"`
-	Server  string    `json:"server"`
-	Kind    string    `json:"kind"`
-	Title   string    `json:"title"`
-	Body    string    `json:"body"`
-	Link    string    `json:"link,omitempty"`
-	At      time.Time `json:"at"`
+	// ID is 16 random octets, base64url: one alert, the same on each phone.
+	ID      string     `json:"id"`
+	V       int        `json:"v"`
+	Account string     `json:"account"`
+	Server  string     `json:"server"`
+	Kind    string     `json:"kind"`
+	Title   string     `json:"title"`
+	Body    string     `json:"body"`
+	Link    string     `json:"link,omitempty"`
+	Item    *AlertItem `json:"item,omitempty"`
+	At      time.Time  `json:"at"`
+}
+
+// AlertItem is what an alert is about, for the app to act on: a confirmation to decide,
+// by its ID.
+type AlertItem struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
 }
 
 // UserLookup finds a user, whose address labels the account their alerts are for.
@@ -127,11 +144,16 @@ type phoneJob struct {
 // phoneUser queues an alert of k for user's phones. It never blocks: when the queue is
 // full, the alert goes untold on phones.
 func (s *Service) phoneUser(user domain.UserID, k Kind, title, body, link string) {
+	s.phoneAlert(user, s.alert(k, title, body, link))
+}
+
+// phoneAlert queues a for user's phones, as phoneUser does.
+func (s *Service) phoneAlert(user domain.UserID, a Alert) {
 	if s.phone == nil {
 		return
 	}
 
-	s.queuePhone(phoneJob{user: user, alert: s.alert(k, title, body, link)})
+	s.queuePhone(phoneJob{user: user, alert: a})
 }
 
 // phoneTold queues an alert of k for user's phones, and says whether it is on its way to
@@ -156,7 +178,13 @@ func (s *Service) phoneTold(ctx context.Context, user domain.UserID, k Kind, tit
 }
 
 func (s *Service) alert(k Kind, title, body, link string) Alert {
-	return Alert{V: 1, Server: s.publicURL, Kind: k.Key, Title: title, Body: body, Link: link, At: s.now().UTC()}
+	id := make([]byte, 16)
+	_, _ = cryptorand.Read(id) // never fails, as of Go 1.24
+
+	return Alert{
+		ID: base64.RawURLEncoding.EncodeToString(id), V: 1, Server: s.publicURL, Kind: k.Key,
+		Title: title, Body: body, Link: link, At: s.now().UTC(),
+	}
 }
 
 // queuePhone queues j without blocking, and says whether it did.

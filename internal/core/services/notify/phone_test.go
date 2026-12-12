@@ -258,8 +258,14 @@ func TestPhoneAlerts(t *testing.T) {
 
 		s.ExecutionFinished("alice", failed)
 
+		ids := map[string]bool{}
+
 		for _, device := range []string{"phone", "tablet"} {
 			a := phoned(t, d, device, 1)[0]
+			ids[a.ID] = true
+
+			assert.Len(t, a.ID, 22, "16 random octets, base64url: the app drops one it has had")
+			assert.Nil(t, a.Item)
 			assert.Equal(t, 1, a.V)
 			assert.Equal(t, "alice@example.com", a.Account)
 			assert.Equal(t, "https://poly.example", a.Server)
@@ -270,7 +276,13 @@ func TestPhoneAlerts(t *testing.T) {
 			assert.Equal(t, now, a.At)
 		}
 
+		assert.Len(t, ids, 1, "one alert, the same on each phone")
+
 		settle(t, d.deps, 1) // Telegram all the same
+
+		_, err := s.ConfirmationAsked(context.Background(), asking)
+		require.NoError(t, err)
+		assert.NotContains(t, ids, phoned(t, d, "phone", 2)[1].ID, "each alert its own")
 	})
 
 	t.Run("not where the user switched it off, nor while an admin has push off", func(t *testing.T) {
@@ -318,6 +330,7 @@ func TestPhoneAlerts(t *testing.T) {
 		assert.Equal(t, "Claude <Code> asks you to confirm a live action", a.Title)
 		assert.Equal(t, `Claude <Code> asks you to confirm: Run "Spread watch" by hand, which trades live. It waits until 13:00 on 14 October (UTC).`, a.Body)
 		assert.Equal(t, "https://poly.example/settings/connected#confirmations", a.Link)
+		assert.Equal(t, &notify.AlertItem{Type: "confirmation", ID: string(asking.ID)}, a.Item, "the one to confirm")
 	})
 
 	t.Run("a phone whose address is gone is dropped, the others kept", func(t *testing.T) {

@@ -41,10 +41,14 @@ func (s *Service) ConfirmationAsked(ctx context.Context, c domain.Confirmation) 
 	review := s.publicURL + "/settings/connected#confirmations"
 
 	if to.phone {
-		// What it changes stays for the app to show, which can confirm or refuse it.
-		s.phoneUser(c.OwnerID, ConfirmationAsked, c.Asker()+" asks you to confirm a live action",
+		// What it changes stays for the app to show, which can confirm or refuse it, by
+		// the ID the alert carries.
+		a := s.alert(ConfirmationAsked, c.Asker()+" asks you to confirm a live action",
 			c.Asker()+" asks you to confirm: "+c.What+aboutWhom(c)+". It waits until "+
 				c.ExpiresAt.UTC().Format("15:04 on 2 January")+" (UTC).", review)
+		a.Item = &AlertItem{Type: "confirmation", ID: string(c.ID)}
+
+		s.phoneAlert(c.OwnerID, a)
 	}
 
 	if to.mail {
