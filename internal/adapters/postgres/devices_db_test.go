@@ -330,6 +330,37 @@ func TestDevices(t *testing.T) {
 		_, err = repo.TakeRefresh(ctx, hashOf("pdr_b"), at)
 		require.ErrorIs(t, err, domain.ErrNotFound)
 	})
+
+	t.Run("a refresh token used long ago pruned, a recent one kept to tell a copy", func(t *testing.T) {
+		ivy := seedUser(t, db, "ivy@x.io", domain.RoleUser)
+		start := at.Add(10 * time.Hour)
+		i := phoneOf(ivy.ID, "I", start)
+		require.NoError(t, repo.Create(ctx, i, 5, idle, phoneTokens(i, "pd_i1", "pdr_i1", start)))
+
+		refresh := func(old, next string, when time.Time) {
+			t.Helper()
+
+			_, err := repo.TakeRefresh(ctx, hashOf(old), when)
+			require.NoError(t, err)
+			require.NoError(t, repo.Rotate(ctx, i.ID, when, phoneTokens(i, "pd_"+next, "pdr_"+next, when)))
+		}
+
+		refresh("pdr_i1", "i2", start.Add(time.Hour))
+		refresh("pdr_i2", "i3", start.Add(3*time.Hour))
+
+		_, err := repo.Prune(ctx, start, start.Add(2*time.Hour))
+		require.NoError(t, err)
+
+		_, err = repo.TakeRefresh(ctx, hashOf("pdr_i1"), start.Add(4*time.Hour))
+		require.ErrorIs(t, err, domain.ErrNotFound, "used before before")
+
+		kept, err := repo.TakeRefresh(ctx, hashOf("pdr_i2"), start.Add(4*time.Hour))
+		require.NoError(t, err)
+		assert.Equal(t, start.Add(3*time.Hour), kept.UsedAt, "used since: kept, to tell a copy")
+
+		_, err = repo.Get(ctx, i.ID)
+		require.NoError(t, err, "the phone refreshed since: kept")
+	})
 }
 
 // A held action decided on a phone keeps where it was decided.

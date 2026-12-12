@@ -440,6 +440,29 @@ func TestDeviceRefresh(t *testing.T) {
 		require.ErrorIs(t, err, domain.ErrUnauthenticated)
 	})
 
+	t.Run("a raised window applies at once too", func(t *testing.T) {
+		p := newPhones(t, func(c *auth.Config) { c.DeviceIdleTTL = 30 * 24 * time.Hour })
+		tokens := p.login(t)
+
+		p.clock.add(45 * 24 * time.Hour)
+
+		_, err := p.svc.RefreshDevice(ctx, tokens.Refresh, "1.2.3.4")
+		require.ErrorIs(t, err, domain.ErrUnauthenticated, "idle past the window")
+
+		list, err := p.svc.ListDevices(ctx, sessionPrincipal(p.user))
+		require.NoError(t, err)
+		assert.Empty(t, list)
+
+		p.cfg.DeviceIdleTTL = 90 * 24 * time.Hour
+
+		list, err = p.svc.ListDevices(ctx, sessionPrincipal(p.user))
+		require.NoError(t, err)
+		assert.Len(t, list, 1)
+
+		_, err = p.svc.RefreshDevice(ctx, tokens.Refresh, "1.2.3.4")
+		require.NoError(t, err, "listed and counted, so it refreshes too")
+	})
+
 	t.Run("refuses what is no refresh token", func(t *testing.T) {
 		p := newPhones(t, nil)
 		tokens := p.login(t)

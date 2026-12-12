@@ -50,8 +50,9 @@ type DeviceRepository interface {
 	// domain.ErrNotFound when the device has none of hash, or it expired by now.
 	TakeNonce(ctx context.Context, id domain.DeviceID, hash []byte, now time.Time) error
 
-	// Prune removes the tokens, pairing codes and nonces expired by now, and the devices
-	// revoked, or last refreshed, before before.
+	// Prune removes the tokens, pairing codes and nonces expired by now, the refresh
+	// tokens used before before, and the devices revoked, or last refreshed, before
+	// before.
 	Prune(ctx context.Context, now, before time.Time) (int64, error)
 }
 

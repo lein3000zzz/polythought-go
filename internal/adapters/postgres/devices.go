@@ -439,9 +439,11 @@ func (r *Devices) Prune(ctx context.Context, now, before time.Time) (int64, erro
 		return err
 	}
 
-	at, conn := jet.TimestampzT(now), r.db.conn(ctx)
+	at, old, conn := jet.TimestampzT(now), jet.TimestampzT(before), r.db.conn(ctx)
+	t := table.DeviceTokens
 
-	if err := count(table.DeviceTokens.DELETE().WHERE(table.DeviceTokens.ExpiresAt.LT_EQ(at)).ExecContext(ctx, conn)); err != nil {
+	// A used refresh token is kept only to tell a copy, and only as long as its phone.
+	if err := count(t.DELETE().WHERE(t.ExpiresAt.LT_EQ(at).OR(t.UsedAt.LT(old))).ExecContext(ctx, conn)); err != nil {
 		return total, err
 	}
 
@@ -453,7 +455,7 @@ func (r *Devices) Prune(ctx context.Context, now, before time.Time) (int64, erro
 		return total, err
 	}
 
-	d, old := table.Devices, jet.TimestampzT(before)
+	d := table.Devices
 	err := count(d.DELETE().WHERE(d.RevokedAt.LT(old).OR(d.RefreshedAt.LT(old))).ExecContext(ctx, conn))
 
 	return total, err

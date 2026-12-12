@@ -32,6 +32,11 @@ const (
 	deviceAccessTTL     = time.Hour
 	pairingTTL          = 10 * time.Minute
 	maxDeviceName       = 64
+
+	// deviceRefreshTTL bounds a refresh token at the longest window the setting allows.
+	// The window in force decides when a phone is idle (Device.SignedIn), so a change to
+	// it reaches every phone at once, a raise too.
+	deviceRefreshTTL = 365 * 24 * time.Hour
 )
 
 // DeviceNotifier tells a user a new phone signed in to their account. It must not block.
@@ -235,7 +240,7 @@ func (s *Service) deviceTokens(d domain.Device, now time.Time) (DeviceTokens, []
 			DeviceID: d.ID, Kind: domain.DeviceAccess, CreatedAt: now, ExpiresAt: now.Add(deviceAccessTTL),
 		}},
 		{Hash: hashSecret(refresh), Token: domain.DeviceToken{
-			DeviceID: d.ID, Kind: domain.DeviceRefresh, CreatedAt: now, ExpiresAt: now.Add(s.config().DeviceIdleTTL),
+			DeviceID: d.ID, Kind: domain.DeviceRefresh, CreatedAt: now, ExpiresAt: now.Add(deviceRefreshTTL),
 		}},
 	}
 
@@ -476,7 +481,8 @@ func (s *Service) deviceEnded(ctx context.Context, id domain.DeviceID) {
 }
 
 // PruneDevices removes the device tokens, pairing codes and nonces that ended, and the
-// phones signed out or idle past the window, a while after; run it periodically.
+// phones signed out or idle past the window, a while after, with the refresh tokens used
+// that long ago; run it periodically.
 func (s *Service) PruneDevices(ctx context.Context) (int64, error) {
 	if s.repos.Devices == nil {
 		return 0, nil
