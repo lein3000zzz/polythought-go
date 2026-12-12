@@ -2,11 +2,13 @@ package mcpserver_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -30,6 +32,7 @@ type ledger struct {
 	rows       map[string]ports.MCPSession
 	superseded []string
 	opened     []string // every session it was asked to keep
+	log        []string // what it was asked, in order, for a test that fails to show
 }
 
 func (l *ledger) Open(_ context.Context, s ports.MCPSession) error {
@@ -37,6 +40,7 @@ func (l *ledger) Open(_ context.Context, s ports.MCPSession) error {
 	defer l.mu.Unlock()
 
 	l.opened = append(l.opened, s.ID)
+	l.log = append(l.log, "open "+s.ID+" "+s.Client)
 
 	if _, ok := l.rows[s.ID]; !ok {
 		l.rows[s.ID] = s
@@ -61,6 +65,7 @@ func (l *ledger) Close(_ context.Context, id string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
+	l.log = append(l.log, "close "+id)
 	delete(l.rows, id)
 
 	return nil
@@ -74,6 +79,7 @@ func (l *ledger) Supersede(_ context.Context, _ domain.UserID, holder, boot stri
 		if s.Holder == holder && s.Boot != boot {
 			delete(l.rows, id)
 			l.superseded = append(l.superseded, id)
+			l.log = append(l.log, "supersede "+id)
 		}
 	}
 
@@ -111,6 +117,22 @@ func (l *ledger) openedIDs() []string {
 	return slices.Clone(l.opened)
 }
 
+// ids are the sessions it holds.
+func (l *ledger) ids() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return slices.Sorted(maps.Keys(l.rows))
+}
+
+// story is what it was asked, and what it holds now.
+func (l *ledger) story() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return strings.Join(l.log, "\n") + "\nholds: " + strings.Join(slices.Sorted(maps.Keys(l.rows)), ", ")
+}
+
 // sessionServer is a server keeping its sessions in l, and a client of alice's agent.
 func sessionServer(t *testing.T, l *ledger) (*mcpserver.Server, func() *mcp.ClientSession) {
 	t.Helper()
@@ -130,6 +152,12 @@ func sessionServerWith(
 	t *testing.T, l *ledger, with func(*mcpserver.Deps),
 ) (*mcpserver.Server, func(name string) (*mcp.ClientSession, error)) {
 	t.Helper()
+
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("the ledger was asked:\n%s", l.story())
+		}
+	})
 
 	d := deps(alice, &trades{}, []domain.Scope{domain.ScopeRead})
 	d.Sessions = l
@@ -189,6 +217,29 @@ func (a *allowing) Allow(key string) bool {
 	return a.n >= 0
 }
 
+// holding holds the first call it is asked about until freed, and lets the rest through.
+type holding struct {
+	asked atomic.Bool
+	held  chan struct{} // closed once the first call is held
+	freed chan struct{}
+	once  sync.Once
+}
+
+func newHolding() *holding {
+	return &holding{held: make(chan struct{}), freed: make(chan struct{})}
+}
+
+func (h *holding) Allow(string) bool {
+	if h.asked.CompareAndSwap(false, true) {
+		close(h.held)
+		<-h.freed
+	}
+
+	return true
+}
+
+func (h *holding) free() { h.once.Do(func() { close(h.freed) }) }
+
 // A user's agents and tokens keep only so many sessions open, and open only so many a
 // minute, each with a small first request (A10): each lasts, and costs, until it goes idle.
 func TestSessionLimits(t *testing.T) {
@@ -241,6 +292,45 @@ func TestSessionLimits(t *testing.T) {
 
 		_, err = first.CallTool(ctx, &mcp.CallToolParams{Name: "whoami"})
 		require.Error(t, err)
+	})
+
+	// A session closed for a limit still answers the calls it took: one of them, ending
+	// after, must not track it again as the newest and close the one that replaced it.
+	t.Run("a call the oldest answers as it closes, not taken for a new session", func(t *testing.T) {
+		l := &ledger{rows: map[string]ports.MCPSession{}}
+		h := newHolding()
+		_, open := sessionServerWith(t, l, func(d *mcpserver.Deps) {
+			d.SessionLimits = func() mcpserver.SessionLimits { return mcpserver.SessionLimits{PerUser: 1} }
+			d.UserLimiter = h
+		})
+		t.Cleanup(h.free) // before the server closes, which waits for the call
+
+		first, err := open("claude-code")
+		require.NoError(t, err)
+
+		calling, stop := context.WithCancel(ctx)
+		t.Cleanup(stop)
+
+		go func() { _, _ = first.CallTool(calling, &mcp.CallToolParams{Name: "whoami"}) }()
+
+		select {
+		case <-h.held:
+		case <-time.After(settle):
+			t.Fatal("the first's call never came")
+		}
+
+		second, err := open("codex") // the first closes, its call still running
+		require.NoError(t, err)
+
+		h.free()
+		require.Eventually(t, func() bool { return !slices.Contains(l.ids(), first.ID()) }, settle, 5*time.Millisecond,
+			"the first ended")
+
+		assert.Equal(t, []string{first.ID(), second.ID()}, l.openedIDs(), "the first's call did not keep it again")
+
+		_, err = second.CallTool(ctx, &mcp.CallToolParams{Name: "whoami"})
+		require.NoError(t, err, "nor close the second for it")
+		assert.Equal(t, []string{second.ID()}, l.ids())
 	})
 
 	t.Run("a client's probe before it opens one, neither kept nor counted", func(t *testing.T) {

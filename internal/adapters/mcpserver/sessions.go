@@ -56,6 +56,9 @@ type opened struct {
 	holder  string
 	at      time.Time // when it opened
 	seen    time.Time
+	// ending is one the server closes, for a limit or a holder revoked: it stays tracked,
+	// counted for neither, until it has ended and closed forgets it.
+	ending bool
 }
 
 // limitOpening takes a small request to open a session, and refuses a user's initialize
@@ -141,9 +144,11 @@ func (s *Server) seen(ctx context.Context, req mcp.Request) {
 
 	id, now, holder := ss.ID(), time.Now(), holderOf(p)
 
+	// One ending may still answer a call it took before: it is not seen again. Were it
+	// forgotten, that call would track it as new, the newest, and close another for it.
 	s.mu.Lock()
 	o, known := s.tracked[id]
-	if known && now.Sub(o.seen) < seenEvery {
+	if known && (o.ending || now.Sub(o.seen) < seenEvery) {
 		s.mu.Unlock()
 		return
 	}
@@ -209,10 +214,10 @@ func (s *Server) closeHolder(holder string) {
 
 	var closing []*mcp.ServerSession
 
-	for id, o := range s.tracked {
-		if o.holder == holder {
+	for _, o := range s.tracked {
+		if o.holder == holder && !o.ending {
+			o.ending = true
 			closing = append(closing, o.session)
-			delete(s.tracked, id)
 		}
 	}
 	s.mu.Unlock()
@@ -234,7 +239,7 @@ func (s *Server) overLimits(user domain.UserID, holder string) []*mcp.ServerSess
 	var holders, users []*opened
 
 	for _, o := range s.tracked {
-		if o.user != user {
+		if o.user != user || o.ending {
 			continue
 		}
 
@@ -271,15 +276,16 @@ func (s *Server) overLimits(user domain.UserID, holder string) []*mcp.ServerSess
 
 	out := make([]*mcp.ServerSession, 0, len(closing))
 	for o := range closing {
-		delete(s.tracked, o.session.ID())
+		o.ending = true
 		out = append(out, o.session)
 	}
 
 	return out
 }
 
-// closed forgets a session once the SDK closes it: its client ended it, or it went idle.
-// One the server's shutdown ends stays, for the agent to come back to.
+// closed forgets a session once the SDK closes it: its client ended it, it went idle, or
+// the server closed it. Wait returns once its calls have all returned, so none of them
+// sees it after. One the server's shutdown ends stays, for the agent to come back to.
 func (s *Server) closed(ss *mcp.ServerSession) {
 	_ = ss.Wait()
 
