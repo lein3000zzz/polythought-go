@@ -745,6 +745,7 @@ type world struct {
 	rows     *rows
 	traders  *traderAPI
 	today    *todaysPositions
+	sky      *liveSky // the weather as it is now
 }
 
 func user() auth.Principal {
@@ -761,7 +762,7 @@ func newWorld(t *testing.T) *world {
 
 	w := &world{
 		out: o, market: m, quotes: &quotes{}, repo: &repo{}, runs: &runs{}, rows: &rows{}, traders: &traderAPI{},
-		today: &todaysPositions{},
+		today: &todaysPositions{}, sky: &liveSky{},
 	}
 
 	registry := engine.NewRegistry()
@@ -775,6 +776,7 @@ func newWorld(t *testing.T) *world {
 		Webhooks:   testruns.Webhooks{Real: realWebhooks{o}},
 		HTTP:       testruns.HTTP{Real: realHTTP{o}},
 		Datasets:   testruns.Datasets{Real: realDatasets{o}},
+		Weather:    testruns.Weather{Real: w.sky},
 		Models:     models{},
 		TaskAgents: agents{},
 		Feed:       feeds{}, Traders: feeds{}, Hooks: feeds{},

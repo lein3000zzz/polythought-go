@@ -104,8 +104,9 @@ type backtestFlagDTO struct {
 	// trades to fill against; queue, a resting order with no recorded depth; copySizing, a
 	// trader's portfolio value as it is now; dropped, a schedule's time passed over;
 	// assumedBook, a book made of the historical price; reconstructed, a trader's positions
-	// rebuilt from their trades; note, anything else.
-	Kind string `json:"kind" enums:"lookahead,live,skipped,assumedFill,recordedFill,noTrades,queue,copySizing,dropped,assumedBook,reconstructed,note"`
+	// rebuilt from their trades; weather, the weather as it was read with a limit, such as a
+	// forecast from an earlier run; note, anything else.
+	Kind string `json:"kind" enums:"lookahead,live,skipped,assumedFill,recordedFill,noTrades,queue,copySizing,dropped,assumedBook,reconstructed,weather,note"`
 	// NodeID is the node it is about; absent for the whole backtest.
 	NodeID string `json:"nodeId,omitempty" validate:"optional"`
 	Text   string `json:"text"`

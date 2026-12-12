@@ -29,6 +29,9 @@ type Past struct {
 	Positions ports.PositionReader
 	// Datasets reads datasets' rows as they were: those recorded before the clock.
 	Datasets DatasetReads
+	// Weather reads forecasts as they were issued then, and airports' reports up to the
+	// clock.
+	Weather ports.WeatherReader
 	// Owned says whether an address is one of the owner's linked wallets: a backtest
 	// answers for those with its own account, and for anyone else's with Positions.
 	Owned func(ctx context.Context, owner domain.UserID, wallet domain.WalletAddress) (bool, error)
