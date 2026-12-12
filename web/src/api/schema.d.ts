@@ -4169,6 +4169,11 @@ export interface components {
             at: string;
             /** @description By is the agent or token behind its run when it was placed (D408); absent for you. */
             by?: components["schemas"]["Actor"];
+            /**
+             * @description Claims are the places its item took in a Throttle or Only new that counts items
+             *     once their orders fill, and whether this order counted them; absent for none.
+             */
+            claims?: components["schemas"]["OrderClaim"][];
             deleted: boolean;
             dollars?: string;
             executionId?: string;
@@ -4636,6 +4641,11 @@ export interface components {
             at: string;
             /** @description By is the agent or token behind its run when it was placed (D408); absent for you. */
             by?: components["schemas"]["Actor"];
+            /**
+             * @description Claims are the places its item took in a Throttle or Only new that counts items
+             *     once their orders fill, and whether this order counted them; absent for none.
+             */
+            claims?: components["schemas"]["OrderClaim"][];
             dollars?: string;
             executionId?: string;
             /**
@@ -4706,6 +4716,26 @@ export interface components {
         OrderBookList: {
             /** @description Books are in the order the tokens were asked for, null for a token without one. */
             books: components["schemas"]["OrderBook"][];
+        };
+        OrderClaim: {
+            /**
+             * Format: date-time
+             * @description when the item passed the node
+             */
+            at: string;
+            /**
+             * @description Key is the value the node counts it under, such as a trader's address; empty when
+             *     it counts all items together.
+             */
+            key: string;
+            nodeId: string;
+            /**
+             * @description State pending: the order may still fill, and the item counts meanwhile. counted: it
+             *     filled, at least in part, so the item counts. released: it ended with nothing
+             *     filled, so it counted nothing.
+             * @enum {string}
+             */
+            state: "pending" | "counted" | "released";
         };
         OrderFill: {
             dollars: string;
