@@ -107,14 +107,34 @@ func TestBacktestOfAWeekWithTheArchiveOff(t *testing.T) {
 	// What it would have sent is on each run's record.
 	assert.Len(t, runs[0].Test.Sent, 2)
 
-	// An equity point an hour with runs, its last, and the end's.
+	// An equity point an hour while it held something, and the end's: of one time, the last.
 	points, err := w.repo.Equity(context.Background(), b.ID)
 	require.NoError(t, err)
-	require.Len(t, points, 8, "the seven days' runs, and the end")
+	require.Len(t, points, 7*24+1, "each hour of the seven days, and the end")
 	assert.Equal(t, june1, points[0].At)
 	assert.True(t, d("990.004").Equal(points[0].Cash), "the first hour's last: after its run, %s", points[0].Cash)
-	assert.Equal(t, june1.Add(7*day), points[7].At)
-	assert.True(t, s.EndEquity.Equal(points[7].Equity))
+	assert.Equal(t, june1.Add(time.Hour), points[1].At, "valued as the hour came, as it held shares")
+	assert.Equal(t, june1.Add(7*day), points[7*24].At)
+	assert.True(t, s.EndEquity.Equal(points[7*24].Equity))
+
+	// Its report: seven buys of one outcome, one trade still open, its profit not yet
+	// realized.
+	rep, err := w.repo.Report(context.Background(), b.ID)
+	require.NoError(t, err)
+	require.NotNil(t, rep, "kept as it ended")
+	require.Len(t, rep.Trades, 1)
+	assert.True(t, rep.Trades[0].Open())
+	assert.True(t, shares.Equal(rep.Trades[0].Held))
+	assert.Equal(t, 1, rep.TradeStats.Open)
+	assert.Zero(t, rep.TradeStats.Closed)
+	assert.True(t, rep.PnL.Realized.IsZero())
+	assert.True(t, rep.PnL.Unrealized.Equal(s.PnL), "unrealized %s, all of the P&L %s", rep.PnL.Unrealized, s.PnL)
+	assert.True(t, rep.PnL.Total.Equal(s.PnL))
+	assert.Equal(t, 7, rep.Runs.Succeeded)
+	assert.Equal(t, []domain.SentTally{{NodeID: "hook", Kind: domain.SentWebhook, Count: 7}, {NodeID: "tell", Kind: domain.SentTelegram, Count: 7}}, rep.Sent)
+	assert.Equal(t, 7, rep.OrdersKept)
+	assert.True(t, rep.Exposure.Dollars.Equal(d("1000").Sub(s.Cash)), "every buy held at once, fees and all: %s", rep.Exposure.Dollars)
+	assert.Equal(t, june1.Add(6*day), rep.Exposure.At)
 }
 
 func TestBacktestWaitMovesTheClock(t *testing.T) {

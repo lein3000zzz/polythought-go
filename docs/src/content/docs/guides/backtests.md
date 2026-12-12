@@ -6,7 +6,7 @@ description: Replay a workflow over a past period, on a simulated clock, and see
 A backtest replays one of your workflows over a past period. Its schedules fire as they
 would have, its nodes read data as it was then, and its orders fill on paper against what
 really traded. Nothing reaches the outside: no order goes to Polymarket, no message is sent,
-no row is written. At the end you get a summary of what it came to, and every run it made,
+no row is written. At the end you get a report of what it came to, and every run it made,
 which you can open like any execution.
 
 A backtest runs the workflow **as saved**. Save your changes first: the editor will not
@@ -25,9 +25,17 @@ It runs on the server in the background. You can close the dialog and come back:
 your latest backtest. One of yours runs at a time; the rest wait their turn. **Cancel**
 stops one where it is, keeping what it came to so far.
 
-At the end, the dialog shows the summary and what the backtest flagged. **Runs** lists every
-run it made, at its simulated time: open one to see it on the canvas, as you would an
-execution. Its record says what it would have sent and which orders it placed or changed.
+At the end, the dialog shows the summary and what the backtest flagged, and **Open the
+report** takes you to its report. **Runs** lists every run it made, at its simulated time:
+open one to see it on the canvas, as you would an execution. Its record says what it would
+have sent and which orders it placed or changed.
+
+## Your backtests
+
+**Backtests**, in the bar at the top, lists every backtest of yours, of every workflow, the
+newest first: its status, workflow, period, starting cash and profit or loss. A workflow's
+own list is at **All its backtests** in its Backtest dialog. One that waits or runs is read
+again every two seconds until it ends. Open one for its report.
 
 ## What is simulated
 
@@ -302,15 +310,146 @@ held at its last price known), the profit or loss, and how many runs, orders, fi
 payouts there were. It also has the grain of the prices it went by, which is how far they
 may lag, and why it stopped early if it did.
 
-The equity curve, drawdown, win rate, comparing two backtests, and exports to CSV, a dataset
-and the Python SDK come in a later release.
+## The report
+
+When a backtest ends, Polythought works out its report and keeps it with the backtest. A
+cancelled one gets a report of what it came to before it stopped. While it runs, its report
+page shows its progress and its equity curve so far, read again every two seconds.
+
+### Equity curve
+
+The equity is the cash and what is held, each holding at its last price known then: the end
+equity's rule, at every moment. A holding with no price then counts at nothing.
+
+The backtest values its account after each run, after each fill and payout between runs,
+and at each hour while it holds something or has orders resting. Of the values in each
+hour of the simulated time, the curve keeps the last, and the highest and lowest where they
+are others. So it has at most three points an hour, and its deepest fall is the one over
+every value. A period over 100 days has wider steps, 2 hours, 4 and so on, so a curve has
+at most 2,400 of them.
+
+Each point also has its equity over the starting cash, **normalized**: 1 where it started,
+1.05 for 5% up.
+
+### Profit and loss
+
+- **Total**: the end equity less the starting cash, and as a percent of the starting cash.
+- **Realized**: what sales and payouts brought over what the shares sold cost.
+- **Unrealized**: what the shares still held at the end were worth then, over what they
+  cost.
+- **Fees**: every fee paid. They are in the costs and proceeds above, not on top.
+
+Realized and unrealized add up to the total. A share's cost is its average: a sale of part
+of a holding takes that part of its cost, as your paper and live books do.
+
+### Drawdown
+
+The **max drawdown** is the deepest fall of the equity from a high, over the curve: in
+dollars, and in percent of that high. The report says when the high was, when the low was,
+and when the equity got back to the high, or that it never did by the end. On the chart, the
+span from the high to its recovery is shaded.
+
+### Trades and win rate
+
+A **trade** is a position in one outcome of a market, from the buy that opened it to the
+sale or payout that closed it:
+
+- A buy with nothing held in that outcome opens a trade. More buys add to it.
+- A sale takes from it. A sale of part of it, a partial close, keeps the trade open.
+- It closes once nothing is held: by the sale of what was left, or by its market's payout,
+  $1 or $0 a share.
+- A buy after that opens a new trade.
+
+Fills go in the order they happened, so a resting order counts when it filled, not when it
+was placed. A trade's **profit or loss** is what its sales and payout brought, fees taken off,
+less what its buys cost, fees included.
+
+- A **win** is a closed trade with a gain; a **loss** one with a loss. One that came out even
+  is neither.
+- The **win rate** is wins over closed trades.
+- The **average win** and **average loss** are over those trades.
+- Trades still **open at the end** are counted apart, not in the win rate. Their profit or
+  loss counts their sales so far, and what they still held at its last price then.
+
+The report keeps up to 10,000 trades.
+
+### By market
+
+The profit and loss by market adds up each market's trades: what was spent, realized,
+unrealized, fees, and the total. The largest gain or loss comes first.
+
+### Most held at once
+
+The **most held at once** is the most the backtest had in open positions at one time, at
+what they cost, fees included. It is also given as a percent of the starting cash, with when
+it was.
+
+### Approximations
+
+The report repeats the grain of the prices and how late they may be, and lists every flag
+with how many times it happened. See **What it flags** above.
+
+### Runs
+
+Its runs are counted by how they ended: succeeded, failed, and cancelled, as when a Wait goes
+past the end of the period. It also counts the runs in which a node set to **skip** was
+skipped, and how many times in all.
+
+The **Runs** list on the report narrows by outcome, one of those, and by when each run
+started in simulated time, in UTC. Each opens on the canvas, as an execution does. Through
+the API, `GET /api/v1/workflows/{id}/backtests/{bid}/runs` takes `outcome`, `from` and `to`.
+
+### Would have sent
+
+The messages, questions, webhooks, HTTP requests, dataset rows and tasks for your agents its
+runs kept instead of sending, counted by node and kind. **List them** shows each, with when it
+would have been sent and a link to its run. Personal settings' values, like a webhook's
+address, stay hidden from tokens and agents not let see them, as on each run.
+
+## Exports
+
+The report's **Exports** has three downloads, one CSV each:
+
+| Download | A row each |
+| --- | --- |
+| Trades | trade: when it opened and closed, how, the market and outcome, shares, cost, proceeds, fees, what was held at the end and its worth, and its profit or loss |
+| Equity curve | point of the curve: its time, cash, equity, and equity over the starting cash |
+| Orders | order, payouts as orders of type SETTLE: its time, node, run, market, side, type, price, shares, what filled, fees and why it ended as it did. Up to 20,000 |
+
+The equity curve downloads at any time, as it stands. Trades and orders come once the
+backtest ended.
+
+**Save as a dataset** saves the trades or the equity curve as a new dataset of yours, its
+columns those of the CSV, numbers as numbers. A [notebook](/docs/guides/notebooks/) then
+reads it by its name. It keeps to your datasets' limits: a dataset too big is refused, and
+one that runs out of room on the way is not left half made. Where an admin does not let you
+use datasets, there is no saving. A token needs the **data** scope to save one.
+
+## Comparing two
+
+On a report, **Compare with** picks another of your backtests: this workflow's first, then
+your other workflows'. Most often it is the same workflow at two versions, or two workflows
+over the same period. The comparison shows:
+
+- their key numbers side by side: profit or loss, return, drawdown, win rate, fees, the most
+  held at once, runs and the prices' grain;
+- both equity curves on one chart, each as a return on its own starting cash, so two of
+  different cash compare;
+- their flags;
+- what they differ in besides what they came to: two workflows or two versions, two periods,
+  periods of two lengths, two starting cashes, or prices of two grains.
+
+When their periods differ, the chart draws each curve from its own start, by the time since
+it, and says so. Otherwise both share the period's times.
 
 ## Limits
 
 - One backtest of yours runs at a time; at most 5 wait or run at once. An admin sets how
   many run on the server at once.
 - A backtest stops at **10,000 runs**, saying so, its summary as it stood.
-- Backtests and their runs are deleted **30 days** after they end.
+- Backtests, their runs, reports and equity curves are deleted **30 days** after they end,
+  or as an admin set under **Keep reports for**. A dataset you saved one as is yours, and
+  stays.
 - An admin can turn backtests off under **Config → Backtests**, where these limits, the fill
   window and the assumed spread are set too.
 
@@ -318,6 +457,6 @@ and the Python SDK come in a later release.
 
 - A market's tick size, least order and fees are as they are now.
 - A trader's portfolio value as it was then: Copy sizing takes it as it is now.
-- The full report, comparison, exports, and backtests over MCP and the SDKs.
+- Backtests over MCP and the SDKs. Their reports' routes are in the API already.
 - Inbound webhook, Telegram, plugins' and Manual triggers: what starts them cannot be
   replayed.

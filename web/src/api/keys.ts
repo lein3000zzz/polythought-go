@@ -79,6 +79,33 @@ export const keys = {
     id,
     'runs',
   ],
+  backtestRunPage: (workflowId: string, id: string, filter: object) => [
+    'workflows',
+    'backtests',
+    workflowId,
+    id,
+    'runs',
+    filter,
+  ],
+  backtestReport: (workflowId: string, id: string) => [
+    'workflows',
+    'backtests',
+    workflowId,
+    id,
+    'report',
+  ],
+  backtestSent: (workflowId: string, id: string, filter: object) => [
+    'workflows',
+    'backtests',
+    workflowId,
+    id,
+    'sent',
+    filter,
+  ],
+  // Every backtest of the user's, and two compared: under "workflows", so what refreshes
+  // a workflow's backtests does these.
+  allBacktests: ['workflows', 'backtests', 'all'],
+  backtestComparison: (a: string, b: string) => ['workflows', 'backtests', 'compare', a, b],
   testTrades: (workflowId: string, trigger: string, settings: string) => [
     'workflows',
     'test-runs',

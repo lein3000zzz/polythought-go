@@ -118,3 +118,149 @@ var (
 	// ErrNotBacktestable means a workflow cannot be backtested as it is: the error says why.
 	ErrNotBacktestable = errors.New("it cannot be backtested")
 )
+
+// BacktestReport is what a backtest came to, worked out once it ended: its profit and loss,
+// its worst drawdown, its trades, its markets, the most it held at once, its runs, and what
+// it would have sent. Its equity curve is kept apart, as its points.
+type BacktestReport struct {
+	PnL      BacktestPnL
+	Drawdown Drawdown
+	// Trades are its positions, each opened and then closed by sales or a payout, the
+	// first opened first: at most MaxReportTrades, TradeStats counting every one.
+	Trades     []BacktestTrade
+	TradeStats TradeStats
+	// Markets are its profit and loss by market, the largest gain or loss first.
+	Markets  []MarketResult
+	Exposure Exposure
+	Runs     RunTally
+	// Sent is what its runs would have sent, counted by node and kind.
+	Sent []SentTally
+	// OrdersKept is how many of its orders are kept for download, at most MaxReportOrders.
+	OrdersKept int
+}
+
+// MaxReportTrades and MaxReportOrders are the most trades and orders a report keeps.
+const (
+	MaxReportTrades = 10000
+	MaxReportOrders = 20000
+)
+
+// BacktestPnL is a backtest's profit and loss at its end, split into what its sales and
+// payouts made and what its open positions were worth then.
+type BacktestPnL struct {
+	Total decimal.Decimal // end equity less start cash
+	// Realized is what sales and payouts made over what the shares sold cost.
+	Realized decimal.Decimal
+	// Unrealized is what the shares still held were worth at the end, at their last price
+	// known then, over what they cost.
+	Unrealized decimal.Decimal
+	Fees       decimal.Decimal // every fee paid, in the costs and proceeds above
+	// Return is Total over the start cash, in percent.
+	Return decimal.Decimal
+}
+
+// Drawdown is the deepest fall of a backtest's equity from a high: from Start, the high,
+// down to Bottom, and back up to the high at End, zero if it never got back.
+type Drawdown struct {
+	Dollars decimal.Decimal
+	Percent decimal.Decimal // of the high, 0 to 100
+	High    decimal.Decimal
+	Low     decimal.Decimal
+	Start   time.Time
+	Bottom  time.Time
+	End     time.Time
+}
+
+// How a trade was closed.
+const (
+	ClosedBySale   = "sale"
+	ClosedByPayout = "payout"
+)
+
+// BacktestTrade is a position in one outcome of a market, from the buy that opened it to
+// the sale or payout that closed it: every buy and sale between is part of it.
+type BacktestTrade struct {
+	MarketID MarketID
+	TokenID  TokenID
+	// Question and Outcome are the market's and the outcome's, as Polymarket has them
+	// now; empty where not known.
+	Question string
+	Outcome  string
+	Opened   time.Time
+	Closed   time.Time       // zero while it is open
+	ClosedBy string          // sale or payout; empty while it is open
+	Bought   decimal.Decimal // shares
+	Sold     decimal.Decimal // shares, those paid out included
+	Cost     decimal.Decimal // what the shares bought cost, fees included
+	Proceeds decimal.Decimal // what sales and payouts brought, fees taken off
+	Fees     decimal.Decimal
+	// Held and Value are the shares still held at the end, and what they were worth then;
+	// zero once it is closed.
+	Held  decimal.Decimal
+	Value decimal.Decimal
+	// PnL is Proceeds less Cost once it is closed; while open, what its sales made and
+	// what its shares held were worth at the end, over what they cost.
+	PnL decimal.Decimal
+}
+
+// Open says the trade was still open at the end.
+func (t BacktestTrade) Open() bool { return t.Closed.IsZero() }
+
+// TradeStats count a backtest's trades: those closed, won and lost, and those still open.
+type TradeStats struct {
+	Closed int
+	Open   int
+	Wins   int // closed with a gain
+	Losses int // closed with a loss
+	// WinRate is Wins over Closed, in percent; zero with none closed.
+	WinRate decimal.Decimal
+	AvgWin  decimal.Decimal // a win's average gain
+	AvgLoss decimal.Decimal // a loss's average loss, below zero
+	// OpenPnL is the open trades' profit and loss at the end.
+	OpenPnL decimal.Decimal
+}
+
+// MarketResult is a backtest's profit and loss in one market.
+type MarketResult struct {
+	MarketID   MarketID
+	Question   string
+	Trades     int
+	Open       int
+	Bought     decimal.Decimal // dollars spent on its shares, fees included
+	Realized   decimal.Decimal
+	Unrealized decimal.Decimal
+	Fees       decimal.Decimal
+	PnL        decimal.Decimal
+}
+
+// Exposure is the most a backtest had in open positions at once, at what they cost.
+type Exposure struct {
+	Dollars decimal.Decimal
+	Percent decimal.Decimal // of the start cash
+	At      time.Time
+}
+
+// RunTally counts a backtest's runs by how they ended.
+type RunTally struct {
+	Total     int
+	Succeeded int
+	Failed    int
+	Cancelled int // stopped: a Wait went past the period's end, say
+	// Skipped are the runs that reached a node set to skip in backtests; SkippedNodes the
+	// times such a node was skipped.
+	Skipped      int
+	SkippedNodes int
+}
+
+// SentTally is how many things of a kind a node of a backtest would have sent.
+type SentTally struct {
+	NodeID NodeID
+	Kind   string
+	Count  int
+}
+
+// BacktestSent is something a backtest's run would have sent, with the run it is on.
+type BacktestSent struct {
+	Run  ExecutionID
+	Sent Sent
+}

@@ -1,8 +1,8 @@
 import { useId, useState } from 'react'
+import { Link } from 'react-router'
 
 import {
   type Backtest,
-  type BacktestFlag,
   going,
   useBacktest,
   useBacktestRuns,
@@ -23,6 +23,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { pricesEvery, statusLabels } from '@/features/backtests/labels'
+import { Fact, FlagList } from '@/features/backtests/parts'
 import { formatDateTime, formatDollars, formatProfit } from '@/lib/format'
 
 import { ExecutionStatus } from './ExecutionStatus'
@@ -57,51 +59,6 @@ function fromInput(value: string): string | undefined {
   const ms = Date.parse(`${value}:00Z`)
 
   return Number.isNaN(ms) ? undefined : new Date(ms).toISOString()
-}
-
-const statusLabels: Record<Backtest['status'], string> = {
-  queued: 'Waiting its turn',
-  running: 'Running',
-  succeeded: 'Done',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-}
-
-const flagLabels: Record<BacktestFlag['kind'], string> = {
-  lookahead: 'Read as it is now',
-  live: 'Ran live',
-  skipped: 'Skipped',
-  assumedFill: 'Assumed fill',
-  recordedFill: 'Recorded quote',
-  noTrades: 'No past trades',
-  queue: 'No recorded depth',
-  copySizing: 'Copy sizing',
-  dropped: 'Schedule time passed over',
-  assumedBook: 'Assumed book',
-  reconstructed: 'Rebuilt positions',
-  weather: 'Weather',
-  note: 'Note',
-}
-
-/**
- * The step of the prices a backtest went by, and how late they may be: a price is known
- * only once its bucket ended, so up to one bucket late.
- */
-function pricesEvery(seconds: number): string {
-  const step = grain(seconds)
-  return `${step}, up to ${step} late`
-}
-
-/** The step of the prices a backtest went by: 1 minute, 5 minutes, 3 hours. */
-function grain(seconds: number): string {
-  if (seconds >= 3600) {
-    const h = seconds / 3600
-    return h === 1 ? '1 hour' : `${h} hours`
-  }
-
-  const m = Math.max(1, Math.round(seconds / 60))
-
-  return m === 1 ? '1 minute' : `${m} minutes`
 }
 
 /**
@@ -254,6 +211,9 @@ export function BacktestDialog({ workflowId, version, dirty, nameOf, onClose, on
         {cancel.isError && <ErrorAlert error={cancel.error} />}
 
         <DialogFooter>
+          <Button variant="link" asChild className="mr-auto px-0">
+            <Link to={`/workflows/${workflowId}/backtests`}>All its backtests</Link>
+          </Button>
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
@@ -345,23 +305,21 @@ function Shown({ workflowId, backtest: b, nameOf, onOpenRun }: ShownProps) {
 
       {s?.stopped && <p role="status">{s.stopped}</p>}
 
+      {b.status !== 'queued' && !going(b) && (
+        <p>
+          <Button asChild size="sm">
+            <Link to={`/workflows/${workflowId}/backtests/${b.id}`}>Open the report</Link>
+          </Button>
+          <span className="ml-2 text-xs text-muted-foreground">
+            Its equity curve, drawdown, trades, markets and exports.
+          </span>
+        </p>
+      )}
+
       {s && s.flags.length > 0 && (
         <section aria-label="Flags" className="flex flex-col gap-1">
           <h3 className="font-medium">Where it could not be wholly true to the past</h3>
-          <ul className="flex flex-col gap-1">
-            {s.flags.map((f, i) => (
-              <li key={i} className="flex flex-col">
-                <span>
-                  <Badge variant="outline" className="mr-2">
-                    {flagLabels[f.kind]}
-                  </Badge>
-                  {f.nodeId && <span className="font-medium">{nameOf(f.nodeId)}: </span>}
-                  {f.text}
-                  {f.count > 1 && <span className="text-muted-foreground"> ({f.count} times)</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <FlagList flags={s.flags} nameOf={nameOf} />
         </section>
       )}
 
@@ -388,14 +346,5 @@ function Shown({ workflowId, backtest: b, nameOf, onOpenRun }: ShownProps) {
         </section>
       )}
     </section>
-  )
-}
-
-function Fact({ name, value }: { name: string; value: string }) {
-  return (
-    <div className="flex flex-col">
-      <dt className="text-xs text-muted-foreground">{name}</dt>
-      <dd className="font-medium">{value}</dd>
-    </div>
   )
 }

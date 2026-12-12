@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -675,6 +676,19 @@ type sentDoc struct {
 	At       time.Time       `json:"at"`
 }
 
+// sent is what the doc keeps, its payload compacted.
+func (d sentDoc) sent() domain.Sent {
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, d.Payload); err == nil {
+		d.Payload = buf.Bytes()
+	}
+
+	return domain.Sent{
+		NodeID: domain.NodeID(d.NodeID), Kind: d.Kind, To: d.To, Personal: d.Personal, Method: d.Method,
+		Headers: d.Headers, Payload: d.Payload, At: d.At.UTC(),
+	}
+}
+
 type noteDoc struct {
 	NodeID string `json:"nodeId"`
 	Text   string `json:"text"`
@@ -734,15 +748,7 @@ func fromTestDoc(raw *string) (*domain.TestRun, error) {
 	}
 
 	for _, sent := range doc.Sent {
-		var buf bytes.Buffer
-		if err := json.Compact(&buf, sent.Payload); err == nil {
-			sent.Payload = buf.Bytes()
-		}
-
-		t.Sent = append(t.Sent, domain.Sent{
-			NodeID: domain.NodeID(sent.NodeID), Kind: sent.Kind, To: sent.To, Personal: sent.Personal, Method: sent.Method,
-			Headers: sent.Headers, Payload: sent.Payload, At: sent.At.UTC(),
-		})
+		t.Sent = append(t.Sent, sent.sent())
 	}
 
 	for _, n := range doc.Notes {
@@ -944,14 +950,144 @@ func (r *Executions) ListTests(ctx context.Context, workflowID domain.WorkflowID
 	return r.list(ctx, workflowID, f, table.Executions.Test.IS_NOT_NULL().AND(table.Executions.BacktestID.IS_NULL()))
 }
 
-// BacktestRuns returns a backtest's runs, the newest first.
-func (r *Executions) BacktestRuns(ctx context.Context, workflowID domain.WorkflowID, backtest domain.BacktestID, f ports.PageFilter) (ports.Page[domain.Execution], error) {
+// BacktestRuns returns a backtest's runs that f keeps, the newest first.
+func (r *Executions) BacktestRuns(ctx context.Context, workflowID domain.WorkflowID, backtest domain.BacktestID, f ports.RunFilter) (ports.Page[domain.Execution], error) {
 	bid, err := parseID(backtest)
 	if err != nil {
 		return ports.Page[domain.Execution]{}, err
 	}
 
-	return r.list(ctx, workflowID, f, table.Executions.BacktestID.EQ(jet.UUID(bid)))
+	ex := table.Executions
+	where := ex.BacktestID.EQ(jet.UUID(bid))
+
+	if f.Status != "" {
+		where = where.AND(ex.Status.EQ(jet.String(string(f.Status))))
+	}
+
+	if !f.From.IsZero() {
+		where = where.AND(ex.StartedAt.GT_EQ(jet.TimestampzT(f.From.UTC())))
+	}
+
+	if !f.To.IsZero() {
+		where = where.AND(ex.StartedAt.LT(jet.TimestampzT(f.To.UTC())))
+	}
+
+	if len(f.Skipped) > 0 {
+		// A node a backtest skips is recorded as having gone through, its items unchanged.
+		var anyOf jet.BoolExpression
+
+		for _, node := range f.Skipped {
+			doc, err := json.Marshal([]map[string]string{{"nodeId": string(node), "status": string(domain.NodeRunSucceeded)}})
+			if err != nil {
+				return ports.Page[domain.Execution]{}, err
+			}
+
+			has := jet.RawBool("executions.runs @> #doc::jsonb", jet.RawArgs{"#doc": string(doc)})
+			if anyOf == nil {
+				anyOf = has
+			} else {
+				anyOf = anyOf.OR(has)
+			}
+		}
+
+		where = where.AND(anyOf)
+	}
+
+	return r.list(ctx, workflowID, f.PageFilter, where)
+}
+
+// BacktestSent returns what a backtest's runs would have sent that f keeps, the oldest
+// first: a run's in the order it sent them.
+func (r *Executions) BacktestSent(ctx context.Context, workflowID domain.WorkflowID, backtest domain.BacktestID, f ports.SentFilter) (ports.Page[ports.SentRow], error) {
+	wid, err := parseID(workflowID)
+	if err != nil {
+		return ports.Page[ports.SentRow]{}, err
+	}
+
+	bid, err := parseID(backtest)
+	if err != nil {
+		return ports.Page[ports.SentRow]{}, err
+	}
+
+	limit := pageLimit(f.Limit)
+	args := []any{wid, bid, limit}
+	where := `e.workflow_id = $1 AND e.backtest_id = $2`
+
+	if f.NodeID != "" {
+		args = append(args, string(f.NodeID))
+		where += fmt.Sprintf(` AND s.value->>'nodeId' = $%d`, len(args))
+	}
+
+	if f.Kind != "" {
+		args = append(args, f.Kind)
+		where += fmt.Sprintf(` AND s.value->>'kind' = $%d`, len(args))
+	}
+
+	// The cursor is the last one's run and place in it.
+	if f.Cursor != "" {
+		run, at, ok := strings.Cut(f.Cursor, ".")
+		after, err := uuid.Parse(run)
+		place, perr := strconv.ParseInt(at, 10, 64)
+
+		if !ok || err != nil || perr != nil {
+			return ports.Page[ports.SentRow]{}, domain.ErrInvalidInput
+		}
+
+		args = append(args, after, place)
+		where += fmt.Sprintf(` AND (e.id, s.place) > ($%d, $%d)`, len(args)-1, len(args))
+	}
+
+	rows, err := r.db.conn(ctx).QueryContext(ctx, `
+		SELECT e.id, s.place, s.value, COALESCE(e.test->'personal', '[]'::jsonb)
+		FROM executions e
+		CROSS JOIN LATERAL jsonb_array_elements(COALESCE(e.test->'sent', '[]'::jsonb)) WITH ORDINALITY AS s(value, place)
+		WHERE `+where+`
+		ORDER BY e.id, s.place
+		LIMIT $3`, args...)
+	if err != nil {
+		return ports.Page[ports.SentRow]{}, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	page := ports.Page[ports.SentRow]{Items: []ports.SentRow{}}
+
+	var (
+		last  uuid.UUID
+		place int64
+	)
+
+	for rows.Next() {
+		var (
+			value, personal string
+			doc             sentDoc
+			row             ports.SentRow
+		)
+
+		if err := rows.Scan(&last, &place, &value, &personal); err != nil {
+			return ports.Page[ports.SentRow]{}, err
+		}
+
+		if err := json.Unmarshal([]byte(value), &doc); err != nil {
+			return ports.Page[ports.SentRow]{}, fmt.Errorf("postgres: decode what a run would have sent: %w", err)
+		}
+
+		if err := json.Unmarshal([]byte(personal), &row.Personal); err != nil {
+			return ports.Page[ports.SentRow]{}, fmt.Errorf("postgres: decode a run's personal values: %w", err)
+		}
+
+		row.Run, row.Sent = domain.ExecutionID(last.String()), doc.sent()
+		page.Items = append(page.Items, row)
+	}
+
+	if err := rows.Err(); err != nil {
+		return ports.Page[ports.SentRow]{}, err
+	}
+
+	if len(page.Items) == limit {
+		page.NextCursor = fmt.Sprintf("%s.%d", last, place)
+	}
+
+	return page, nil
 }
 
 func (r *Executions) list(ctx context.Context, workflowID domain.WorkflowID, f ports.PageFilter, kind jet.BoolExpression) (ports.Page[domain.Execution], error) {

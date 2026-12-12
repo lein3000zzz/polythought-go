@@ -208,9 +208,22 @@ func (r *Backtests) Backtests(ctx context.Context, workflow domain.WorkflowID, f
 		return ports.Page[domain.Backtest]{}, err
 	}
 
+	return r.page(ctx, `workflow_id = $1`, wid, f)
+}
+
+func (r *Backtests) OwnerBacktests(ctx context.Context, owner domain.UserID, f ports.PageFilter) (ports.Page[domain.Backtest], error) {
+	oid, err := parseID(owner)
+	if err != nil {
+		return ports.Page[domain.Backtest]{Items: []domain.Backtest{}}, nil
+	}
+
+	return r.page(ctx, `owner_id = $1`, oid, f)
+}
+
+// page is a page of the backtests where holds, of $1 being by, the newest first.
+func (r *Backtests) page(ctx context.Context, where string, by uuid.UUID, f ports.PageFilter) (ports.Page[domain.Backtest], error) {
 	limit := pageLimit(f.Limit)
-	args := []any{wid, limit}
-	where := `workflow_id = $1`
+	args := []any{by, limit}
 
 	if f.Cursor != "" {
 		before, err := uuid.Parse(f.Cursor)
@@ -346,6 +359,85 @@ func (r *Backtests) Equity(ctx context.Context, id domain.BacktestID) ([]domain.
 	}
 
 	return out, rows.Err()
+}
+
+func (r *Backtests) SaveReport(ctx context.Context, id domain.BacktestID, rep domain.BacktestReport, orders []domain.PlacedOrder) error {
+	raw, err := json.Marshal(rep)
+	if err != nil {
+		return err
+	}
+
+	if orders == nil {
+		orders = []domain.PlacedOrder{}
+	}
+
+	kept, err := json.Marshal(orders)
+	if err != nil {
+		return err
+	}
+
+	res, err := r.db.conn(ctx).ExecContext(ctx, `UPDATE backtests SET report = $2, orders = $3 WHERE id = $1`,
+		string(id), string(raw), string(kept))
+
+	return affectedOne(res, err)
+}
+
+func (r *Backtests) Report(ctx context.Context, id domain.BacktestID) (*domain.BacktestReport, error) {
+	raw, err := r.doc(ctx, id, "report")
+	if err != nil || raw == nil {
+		return nil, err
+	}
+
+	var rep domain.BacktestReport
+	if err := json.Unmarshal(raw, &rep); err != nil {
+		return nil, fmt.Errorf("postgres: decode a backtest's report: %w", err)
+	}
+
+	return &rep, nil
+}
+
+func (r *Backtests) ReportOrders(ctx context.Context, id domain.BacktestID) ([]domain.PlacedOrder, error) {
+	raw, err := r.doc(ctx, id, "orders")
+	if err != nil || raw == nil {
+		return nil, err
+	}
+
+	var orders []domain.PlacedOrder
+	if err := json.Unmarshal(raw, &orders); err != nil {
+		return nil, fmt.Errorf("postgres: decode a backtest's orders: %w", err)
+	}
+
+	return orders, nil
+}
+
+// doc is one of a backtest's JSON columns, report or orders: nil while it has none.
+func (r *Backtests) doc(ctx context.Context, id domain.BacktestID, column string) ([]byte, error) {
+	bid, err := parseID(id)
+	if err != nil {
+		return nil, err
+	}
+
+	// column is one of two names this file gives, never the caller's.
+	rows, err := r.db.conn(ctx).QueryContext(ctx, `SELECT `+column+` FROM backtests WHERE id = $1`, bid)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+
+		return nil, domain.ErrNotFound
+	}
+
+	var raw *string
+	if err := rows.Scan(&raw); err != nil || raw == nil {
+		return nil, err
+	}
+
+	return []byte(*raw), nil
 }
 
 func (r *Backtests) DeleteBacktestsBefore(ctx context.Context, before time.Time) (int64, error) {

@@ -20,6 +20,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/datasets"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/testruns"
 )
 
@@ -569,10 +570,59 @@ func (r rows) NewestBefore(_ context.Context, _ domain.DatasetID, n int, before 
 
 // repo keeps backtests in memory.
 type repo struct {
-	mu     sync.Mutex
-	list   []domain.Backtest
-	equity map[domain.BacktestID][]domain.EquityPoint
-	saves  chan domain.Backtest // each save, when set
+	mu      sync.Mutex
+	list    []domain.Backtest
+	equity  map[domain.BacktestID][]domain.EquityPoint
+	reports map[domain.BacktestID]domain.BacktestReport
+	orders  map[domain.BacktestID][]domain.PlacedOrder
+	saves   chan domain.Backtest // each save, when set
+}
+
+func (r *repo) OwnerBacktests(_ context.Context, owner domain.UserID, _ ports.PageFilter) (ports.Page[domain.Backtest], error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	out := []domain.Backtest{}
+
+	for _, b := range slices.Backward(r.list) {
+		if b.OwnerID == owner {
+			out = append(out, b)
+		}
+	}
+
+	return ports.Page[domain.Backtest]{Items: out}, nil
+}
+
+func (r *repo) SaveReport(_ context.Context, id domain.BacktestID, rep domain.BacktestReport, orders []domain.PlacedOrder) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.reports == nil {
+		r.reports, r.orders = map[domain.BacktestID]domain.BacktestReport{}, map[domain.BacktestID][]domain.PlacedOrder{}
+	}
+
+	r.reports[id], r.orders[id] = rep, slices.Clone(orders)
+
+	return nil
+}
+
+func (r *repo) Report(_ context.Context, id domain.BacktestID) (*domain.BacktestReport, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	rep, ok := r.reports[id]
+	if !ok {
+		return nil, nil
+	}
+
+	return &rep, nil
+}
+
+func (r *repo) ReportOrders(_ context.Context, id domain.BacktestID) ([]domain.PlacedOrder, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return slices.Clone(r.orders[id]), nil
 }
 
 func (r *repo) CreateBacktest(_ context.Context, b domain.Backtest) error {
@@ -655,7 +705,16 @@ func (r *repo) AddEquity(_ context.Context, id domain.BacktestID, points []domai
 		r.equity = map[domain.BacktestID][]domain.EquityPoint{}
 	}
 
-	r.equity[id] = append(r.equity[id], points...)
+	// A point kept again at its time replaces it, as the database keeps them.
+	for _, p := range points {
+		i := slices.IndexFunc(r.equity[id], func(q domain.EquityPoint) bool { return q.At.Equal(p.At) })
+		if i >= 0 {
+			r.equity[id][i] = p
+			continue
+		}
+
+		r.equity[id] = append(r.equity[id], p)
+	}
 
 	return nil
 }
@@ -699,20 +758,111 @@ func (r *runs) all() []domain.Execution {
 	return slices.Clone(r.list)
 }
 
-func (r *runs) BacktestRuns(_ context.Context, _ domain.WorkflowID, id domain.BacktestID, _ ports.PageFilter) (ports.Page[domain.Execution], error) {
-	var out []domain.Execution
+func (r *runs) BacktestRuns(_ context.Context, _ domain.WorkflowID, id domain.BacktestID, f ports.RunFilter) (ports.Page[domain.Execution], error) {
+	out := []domain.Execution{}
 
 	for _, e := range slices.Backward(r.all()) {
-		if e.Test != nil && e.Test.Backtest == id {
-			out = append(out, e)
+		switch {
+		case e.Test == nil || e.Test.Backtest != id,
+			f.Status != "" && e.Status != f.Status,
+			!f.From.IsZero() && e.StartedAt.Before(f.From),
+			!f.To.IsZero() && !e.StartedAt.Before(f.To):
+			continue
+		case len(f.Skipped) > 0 && !slices.ContainsFunc(e.Runs, func(n domain.NodeRun) bool {
+			return n.Status == domain.NodeRunSucceeded && slices.Contains(f.Skipped, n.NodeID)
+		}):
+			continue
 		}
+
+		out = append(out, e)
 	}
 
 	return ports.Page[domain.Execution]{Items: out}, nil
 }
 
-// workflows is the one workflow the tests backtest, the user's.
-type workflows struct{ of func() *domain.Workflow }
+func (r *runs) BacktestSent(_ context.Context, _ domain.WorkflowID, id domain.BacktestID, f ports.SentFilter) (ports.Page[ports.SentRow], error) {
+	out := []ports.SentRow{}
+
+	for _, e := range r.all() {
+		if e.Test == nil || e.Test.Backtest != id {
+			continue
+		}
+
+		for _, s := range e.Test.Sent {
+			if (f.NodeID == "" || s.NodeID == f.NodeID) && (f.Kind == "" || s.Kind == f.Kind) {
+				out = append(out, ports.SentRow{BacktestSent: domain.BacktestSent{Run: e.ID, Sent: s}, Personal: e.Test.Personal})
+			}
+		}
+	}
+
+	return ports.Page[ports.SentRow]{Items: out}, nil
+}
+
+// madeDatasets are the datasets made of backtests, as the datasets service would make
+// them; off says an admin keeps the user from datasets, failAt fails the append that would
+// take a dataset past so many rows.
+type madeDatasets struct {
+	mu      sync.Mutex
+	limits  datasets.Limits
+	off     bool
+	failAt  int
+	made    map[string][]json.RawMessage
+	deleted []string
+}
+
+func (m *madeDatasets) Create(_ context.Context, owner domain.UserID, spec datasets.Spec) (domain.Dataset, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.off {
+		return domain.Dataset{}, domain.ErrDataOff
+	}
+
+	if _, ok := m.made[spec.Name]; ok {
+		return domain.Dataset{}, domain.ErrDatasetExists
+	}
+
+	if m.made == nil {
+		m.made = map[string][]json.RawMessage{}
+	}
+
+	m.made[spec.Name] = []json.RawMessage{}
+
+	return domain.Dataset{ID: domain.DatasetID("ds-" + spec.Name), OwnerID: owner, Name: spec.Name}, nil
+}
+
+func (m *madeDatasets) AppendTo(_ context.Context, d domain.Dataset, raw []json.RawMessage) (domain.Dataset, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.failAt > 0 && len(m.made[d.Name])+len(raw) > m.failAt {
+		return domain.Dataset{}, domain.ErrDatasetFull
+	}
+
+	m.made[d.Name] = append(m.made[d.Name], raw...)
+	d.Rows = len(m.made[d.Name])
+
+	return d, nil
+}
+
+func (m *madeDatasets) Delete(_ context.Context, _ domain.UserID, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	delete(m.made, name)
+	m.deleted = append(m.deleted, name)
+
+	return nil
+}
+
+func (m *madeDatasets) Limits() datasets.Limits { return m.limits }
+
+// workflows is the one workflow the tests backtest, the user's. hide, when set, is how a
+// run shows to a caller.
+type workflows struct {
+	of   func() *domain.Workflow
+	hide func(auth.Principal, domain.Execution) domain.Execution
+}
 
 func (f workflows) Get(_ context.Context, p auth.Principal, id domain.WorkflowID) (domain.Workflow, error) {
 	w := f.of()
@@ -727,7 +877,13 @@ func (f workflows) Backtestable(ctx context.Context, p auth.Principal, id domain
 	return f.Get(ctx, p, id)
 }
 
-func (workflows) ForCaller(_ auth.Principal, e domain.Execution) domain.Execution { return e }
+func (f workflows) ForCaller(p auth.Principal, e domain.Execution) domain.Execution {
+	if f.hide != nil {
+		return f.hide(p, e)
+	}
+
+	return e
+}
 
 // world is the nodes wired as the server wires them, the outside behind each port, and a
 // backtests service over a fake Polymarket.
@@ -746,6 +902,9 @@ type world struct {
 	traders  *traderAPI
 	today    *todaysPositions
 	sky      *liveSky // the weather as it is now
+	made     *madeDatasets
+	// hide is how runs show to a caller, when set.
+	hide func(auth.Principal, domain.Execution) domain.Execution
 }
 
 func user() auth.Principal {
@@ -762,7 +921,7 @@ func newWorld(t *testing.T) *world {
 
 	w := &world{
 		out: o, market: m, quotes: &quotes{}, repo: &repo{}, runs: &runs{}, rows: &rows{}, traders: &traderAPI{},
-		today: &todaysPositions{}, sky: &liveSky{},
+		today: &todaysPositions{}, sky: &liveSky{}, made: &madeDatasets{limits: datasets.Limits{Rows: 100_000}},
 	}
 
 	registry := engine.NewRegistry()
@@ -793,7 +952,14 @@ func newWorld(t *testing.T) *world {
 	}
 
 	w.svc = New(Deps{
-		Repo: w.repo, Runs: w.runs, Workflows: workflows{of: func() *domain.Workflow { return w.workflow }}, Types: registry, Executor: executor,
+		Repo: w.repo, Runs: w.runs, Types: registry, Executor: executor, MakeDatasets: w.made,
+		Workflows: workflows{of: func() *domain.Workflow { return w.workflow }, hide: func(p auth.Principal, e domain.Execution) domain.Execution {
+			if w.hide != nil {
+				return w.hide(p, e)
+			}
+
+			return e
+		}},
 		Sandboxes: testruns.NewMaker(testruns.Reads{Logger: util.Logger}),
 		Markets:   m, Events: m, History: m, Trades: m, Portfolios: m, Rules: m, Prices: NewPrices(m, func() time.Time { return now }),
 		Traders: NewTraderTrades(w.traders, func() time.Time { return now }),

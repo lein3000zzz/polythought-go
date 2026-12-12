@@ -1505,7 +1505,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		Rules: pmc.reader, Prices: backtests.NewPrices(pmc.reader, nil), Traders: backtests.NewTraderTrades(pmc.reader, nil),
 		Quotes:   postgres.NewQuotes(a.db),
 		Archive:  a.tradeArchive,
-		Datasets: postgres.NewDatasets(a.db), Owned: ownWallets(postgres.NewWallets(a.db)),
+		Datasets: postgres.NewDatasets(a.db), MakeDatasets: a.datasets, Owned: ownWallets(postgres.NewWallets(a.db)),
 		// The weather as it was: forecasts as the models' runs issued them, and airports'
 		// past reports, read once for every backtest.
 		Weather:      backtests.NewWeather(forecasts, nil),

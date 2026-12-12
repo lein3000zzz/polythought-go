@@ -21,8 +21,14 @@ type BacktestService interface {
 	Start(ctx context.Context, p auth.Principal, id domain.WorkflowID, a backtests.Ask) (domain.Backtest, error)
 	Get(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID) (domain.Backtest, error)
 	List(ctx context.Context, p auth.Principal, wf domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Backtest], error)
-	Runs(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, f ports.PageFilter) (ports.Page[domain.Execution], error)
+	Runs(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, q backtests.RunQuery) (ports.Page[domain.Execution], error)
 	Cancel(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID) (domain.Backtest, error)
+	Mine(ctx context.Context, p auth.Principal, f ports.PageFilter) (ports.Page[domain.Backtest], error)
+	Report(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID) (backtests.Report, error)
+	Sent(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, f ports.SentFilter) (ports.Page[domain.BacktestSent], error)
+	Export(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, table string) (backtests.Table, error)
+	SaveAsDataset(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, table, name string) (domain.Dataset, error)
+	Compare(ctx context.Context, p auth.Principal, a, b domain.BacktestID) (backtests.Comparison, error)
 }
 
 // backtestRequest asks for a backtest: the workflow as saved, replayed over a past period.
@@ -43,6 +49,8 @@ type backtestRequest struct {
 type backtestDTO struct {
 	ID         string `json:"id"`
 	WorkflowID string `json:"workflowId"`
+	// WorkflowName is the workflow's name as saved when the backtest was asked for.
+	WorkflowName string `json:"workflowName"`
 	// WorkflowVersion is the version of the workflow it replays, as saved when it was asked
 	// for.
 	WorkflowVersion int       `json:"workflowVersion"`
@@ -121,7 +129,8 @@ type backtestList struct {
 
 func toBacktestDTO(b domain.Backtest) backtestDTO {
 	out := backtestDTO{
-		ID: string(b.ID), WorkflowID: string(b.WorkflowID), WorkflowVersion: b.Workflow.Version, From: b.From, To: b.To,
+		ID: string(b.ID), WorkflowID: string(b.WorkflowID), WorkflowName: b.Workflow.Name, WorkflowVersion: b.Workflow.Version,
+		From: b.From, To: b.To,
 		Cash: b.Cash.String(), Status: string(b.Status), Error: b.Error, CreatedAt: b.CreatedAt,
 		StartedAt: optionalTime(b.StartedAt), FinishedAt: optionalTime(b.FinishedAt),
 		Progress: backtestProgressDTO{At: optionalTime(b.Progress.At), Runs: b.Progress.Runs},
@@ -295,20 +304,25 @@ func (s *Server) cancelBacktest(ctx context.Context, c *app.RequestContext) {
 // listBacktestRuns lists a backtest's runs, newest first, as executions, without item
 // samples: get one by its ID among the workflow's executions for those.
 //
-//	@Summary	List a backtest's runs
-//	@ID			listBacktestRuns
-//	@Tags		backtests
-//	@Param		id		path		string	true	"Workflow ID"
-//	@Param		bid		path		string	true	"Backtest ID"
-//	@Param		limit	query		int		false	"Page size"	minimum(1)
-//	@Param		cursor	query		string	false	"nextCursor of the previous page"
-//	@Success	200		{object}	executionPage
-//	@Failure	400		{object}	errorBody	"invalid_input"
-//	@Failure	401		{object}	errorBody	"unauthenticated"
-//	@Failure	404		{object}	errorBody	"not_found"
-//	@Security	SessionCookie
-//	@Security	APIToken
-//	@Router		/workflows/{id}/backtests/{bid}/runs [get]
+//	@Summary		List a backtest's runs
+//	@Description	Narrowed, when asked, to one outcome, and to a span of simulated time by when each run
+//	@Description	started.
+//	@ID				listBacktestRuns
+//	@Tags			backtests
+//	@Param			id		path		string	true	"Workflow ID"
+//	@Param			bid		path		string	true	"Backtest ID"
+//	@Param			outcome	query		string	false	"Only those that ended so: succeeded, failed, cancelled, or skipped for those in which a node set to skip in backtests was skipped"	Enums(succeeded,failed,cancelled,skipped)
+//	@Param			from	query		string	false	"Only those that started at this simulated time or later"	format(date-time)
+//	@Param			to		query		string	false	"Only those that started before this simulated time"		format(date-time)
+//	@Param			limit	query		int		false	"Page size"	minimum(1)
+//	@Param			cursor	query		string	false	"nextCursor of the previous page"
+//	@Success		200		{object}	executionPage
+//	@Failure		400		{object}	errorBody	"invalid_input"
+//	@Failure		401		{object}	errorBody	"unauthenticated"
+//	@Failure		404		{object}	errorBody	"not_found"
+//	@Security		SessionCookie
+//	@Security		APIToken
+//	@Router			/workflows/{id}/backtests/{bid}/runs [get]
 func (s *Server) listBacktestRuns(ctx context.Context, c *app.RequestContext) {
 	f, err := pageFilter(c)
 	if err != nil {
@@ -316,9 +330,23 @@ func (s *Server) listBacktestRuns(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
+	q := backtests.RunQuery{PageFilter: f, Outcome: c.Query("outcome")}
+
+	for _, bound := range []struct {
+		name string
+		into *time.Time
+	}{{"from", &q.From}, {"to", &q.To}} {
+		if raw := c.Query(bound.name); raw != "" {
+			if *bound.into, err = time.Parse(time.RFC3339, raw); err != nil {
+				s.fail(ctx, c, fmt.Errorf("%w: %s is a time like 2026-06-01T00:00:00Z", domain.ErrInvalidInput, bound.name))
+				return
+			}
+		}
+	}
+
 	p, _ := principal(c)
 
-	page, err := s.backtests.Runs(ctx, p, domain.WorkflowID(c.Param("id")), domain.BacktestID(c.Param("bid")), f)
+	page, err := s.backtests.Runs(ctx, p, domain.WorkflowID(c.Param("id")), domain.BacktestID(c.Param("bid")), q)
 	if err != nil {
 		s.fail(ctx, c, err)
 		return

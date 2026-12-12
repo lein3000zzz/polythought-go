@@ -581,6 +581,10 @@ func (s *Server) routes() {
 	wk.POST("/requests/:id/answer", s.workerAnswer)
 	wk.POST("/requests/:id/fail", s.workerFail)
 
+	// Every backtest of the user's, and two side by side.
+	v1.GET("/backtests", s.requireAuth, s.hasBacktests, s.listAllBacktests)
+	v1.GET("/backtests/compare", s.requireAuth, s.hasBacktests, s.compareBacktests)
+
 	wf := v1.Group("/workflows", s.requireAuth)
 	wf.GET("", s.listWorkflows)
 	wf.GET("/stats", s.hasStats, s.workflowsStats)
@@ -602,6 +606,10 @@ func (s *Server) routes() {
 	wf.GET("/:id/backtests/:bid", s.hasBacktests, s.getBacktest)
 	wf.POST("/:id/backtests/:bid/cancel", s.hasBacktests, s.cancelBacktest)
 	wf.GET("/:id/backtests/:bid/runs", s.hasBacktests, s.listBacktestRuns)
+	wf.GET("/:id/backtests/:bid/report", s.hasBacktests, s.getBacktestReport)
+	wf.GET("/:id/backtests/:bid/sent", s.hasBacktests, s.listBacktestSent)
+	wf.GET("/:id/backtests/:bid/csv/:table", s.hasBacktests, s.exportBacktest)
+	wf.POST("/:id/backtests/:bid/dataset", s.hasBacktests, s.saveBacktestDataset)
 	wf.GET("/:id/executions", s.listExecutions)
 	wf.GET("/:id/history", s.hasHistory, s.workflowHistory)
 	wf.GET("/:id/executions/:eid", s.getExecution)
