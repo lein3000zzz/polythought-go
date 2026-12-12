@@ -426,6 +426,7 @@ func TestPush(t *testing.T) {
 			{&relay.SendError{Status: 429, Code: "QUOTA_EXCEEDED", Temporary: true, RetryAfter: 30 * time.Second}, http.StatusServiceUnavailable, pushrelay.CodeUnavailable, 30 * time.Second},
 			{&relay.SendError{Status: 503, Code: "UNAVAILABLE", Temporary: true}, http.StatusServiceUnavailable, pushrelay.CodeUnavailable, time.Minute},
 			{&relay.SendError{Status: 400, Code: "INVALID_ARGUMENT"}, http.StatusUnprocessableEntity, pushrelay.CodeRejected, 0},
+			{&relay.SendError{Status: 403, Code: "SENDER_ID_MISMATCH"}, http.StatusUnprocessableEntity, pushrelay.CodeRejected, 0},
 			{context.DeadlineExceeded, http.StatusServiceUnavailable, pushrelay.CodeUnavailable, time.Minute},
 		} {
 			r.fcm.fail(tt.err)

@@ -124,4 +124,6 @@ random nonce, in `X-Relay-*` headers. The relay refuses a request whose signatur
 whose time is more than 5 minutes from its own, or whose nonce it has seen before, and it
 limits each installation's sends. It sends the alert to FCM as a high-priority data message,
 never as a notification, so the app decrypts it before anything is shown. When FCM no longer
-knows a token, the relay answers 410, and the server drops that phone.
+knows a token, the relay answers 410, and the server drops that phone. When FCM says a token
+belongs to another Firebase project, the relay answers 422 and logs it, and the server keeps
+the phone: that answer comes for every token when the relay's key is of the wrong project.

@@ -93,7 +93,7 @@ type SendError struct {
 	Status  int
 	Code    string // FCM's errorCode, else its status, such as UNAVAILABLE
 	Message string
-	// Gone is a token FCM no longer knows, or never will from this project: drop it.
+	// Gone is a token FCM no longer knows, or one that never was a token: drop it.
 	Gone bool
 	// Temporary is a send that may work later, after RetryAfter where FCM said.
 	Temporary  bool
@@ -200,10 +200,14 @@ func classify(res *http.Response, answer fcmAnswer) *SendError {
 	}
 
 	switch {
-	case e.Code == "UNREGISTERED", e.Code == "SENDER_ID_MISMATCH":
+	case e.Code == "UNREGISTERED":
 		e.Gone = true
 	case e.Code == "INVALID_ARGUMENT" && tokenField:
 		e.Gone = true // a token that never was one
+	case e.Code == "SENDER_ID_MISMATCH":
+		// The token is of another Firebase project than the relay's key. That is most
+		// likely the relay's key or project set wrong, for every token alike: refused, for
+		// the operator to see, but never dropped, or a fixed relay would have no phone left.
 	case e.Code == "THIRD_PARTY_AUTH_ERROR", e.Code == "INVALID_ARGUMENT":
 	case res.StatusCode == http.StatusTooManyRequests, res.StatusCode >= 500,
 		res.StatusCode == http.StatusUnauthorized, res.StatusCode == http.StatusForbidden:

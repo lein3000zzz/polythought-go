@@ -162,7 +162,8 @@ func TestFCM(t *testing.T) {
 			wantCode        string
 		}{
 			{name: "unregistered", status: 404, body: fcmError(404, "NOT_FOUND", "UNREGISTERED", ""), gone: true, wantCode: "UNREGISTERED"},
-			{name: "another project's token", status: 403, body: fcmError(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH", ""), gone: true, wantCode: "SENDER_ID_MISMATCH"},
+			// Most likely the relay's key is of the wrong project: refused, but the token kept.
+			{name: "another project's token", status: 403, body: fcmError(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH", ""), wantCode: "SENDER_ID_MISMATCH"},
 			{name: "no token at all", status: 400, body: fcmError(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT", "message.token"), gone: true, wantCode: "INVALID_ARGUMENT"},
 			{name: "something else invalid", status: 400, body: fcmError(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT", "message.android.ttl"), wantCode: "INVALID_ARGUMENT"},
 			{name: "over quota", status: 429, body: fcmError(429, "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", ""), header: http.Header{"Retry-After": {"30"}}, temporary: true, wantRetryAfter: 30 * time.Second, wantCode: "QUOTA_EXCEEDED"},
