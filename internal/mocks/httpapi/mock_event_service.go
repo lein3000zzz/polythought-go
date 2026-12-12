@@ -47,8 +47,8 @@ func (_m *MockEventService) EXPECT() *MockEventService_Expecter {
 }
 
 // Subscribe provides a mock function for the type MockEventService
-func (_mock *MockEventService) Subscribe(user domain.UserID) (*events.Subscription, error) {
-	ret := _mock.Called(user)
+func (_mock *MockEventService) Subscribe(user domain.UserID, device domain.DeviceID) (*events.Subscription, error) {
+	ret := _mock.Called(user, device)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Subscribe")
@@ -56,18 +56,18 @@ func (_mock *MockEventService) Subscribe(user domain.UserID) (*events.Subscripti
 
 	var r0 *events.Subscription
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(domain.UserID) (*events.Subscription, error)); ok {
-		return returnFunc(user)
+	if returnFunc, ok := ret.Get(0).(func(domain.UserID, domain.DeviceID) (*events.Subscription, error)); ok {
+		return returnFunc(user, device)
 	}
-	if returnFunc, ok := ret.Get(0).(func(domain.UserID) *events.Subscription); ok {
-		r0 = returnFunc(user)
+	if returnFunc, ok := ret.Get(0).(func(domain.UserID, domain.DeviceID) *events.Subscription); ok {
+		r0 = returnFunc(user, device)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*events.Subscription)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(domain.UserID) error); ok {
-		r1 = returnFunc(user)
+	if returnFunc, ok := ret.Get(1).(func(domain.UserID, domain.DeviceID) error); ok {
+		r1 = returnFunc(user, device)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -81,18 +81,24 @@ type MockEventService_Subscribe_Call struct {
 
 // Subscribe is a helper method to define mock.On call
 //   - user domain.UserID
-func (_e *MockEventService_Expecter) Subscribe(user any) *MockEventService_Subscribe_Call {
-	return &MockEventService_Subscribe_Call{Call: _e.mock.On("Subscribe", user)}
+//   - device domain.DeviceID
+func (_e *MockEventService_Expecter) Subscribe(user any, device any) *MockEventService_Subscribe_Call {
+	return &MockEventService_Subscribe_Call{Call: _e.mock.On("Subscribe", user, device)}
 }
 
-func (_c *MockEventService_Subscribe_Call) Run(run func(user domain.UserID)) *MockEventService_Subscribe_Call {
+func (_c *MockEventService_Subscribe_Call) Run(run func(user domain.UserID, device domain.DeviceID)) *MockEventService_Subscribe_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 domain.UserID
 		if args[0] != nil {
 			arg0 = args[0].(domain.UserID)
 		}
+		var arg1 domain.DeviceID
+		if args[1] != nil {
+			arg1 = args[1].(domain.DeviceID)
+		}
 		run(
 			arg0,
+			arg1,
 		)
 	})
 	return _c
@@ -103,7 +109,7 @@ func (_c *MockEventService_Subscribe_Call) Return(subscription *events.Subscript
 	return _c
 }
 
-func (_c *MockEventService_Subscribe_Call) RunAndReturn(run func(user domain.UserID) (*events.Subscription, error)) *MockEventService_Subscribe_Call {
+func (_c *MockEventService_Subscribe_Call) RunAndReturn(run func(user domain.UserID, device domain.DeviceID) (*events.Subscription, error)) *MockEventService_Subscribe_Call {
 	_c.Call.Return(run)
 	return _c
 }

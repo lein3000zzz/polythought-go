@@ -57,6 +57,8 @@ type Service struct {
 	now    func() time.Time
 	expiry func() time.Duration
 	notify Notifier
+	events Events
+	after  func(d time.Duration, f func()) // runs f in d; time.AfterFunc but in tests
 
 	mu      sync.Mutex
 	do      map[domain.ConfirmKind]Do
@@ -80,11 +82,30 @@ func WithExpiry(f func() time.Duration) Option {
 	return func(s *Service) { s.expiry = f }
 }
 
+// Events tells the user's open apps what happened to their confirmations: the live event
+// stream. It must not block.
+type Events interface {
+	ConfirmationChanged(owner domain.UserID, change domain.ConfirmationChange, c domain.Confirmation)
+}
+
+// WithEvents tells the user's open apps, as it happens, of each confirmation asked,
+// decided, carried out or expired.
+func WithEvents(e Events) Option {
+	return func(s *Service) { s.events = e }
+}
+
+// WithAfter replaces how the service waits for a confirmation's time to run out, for
+// tests.
+func WithAfter(after func(d time.Duration, f func())) Option {
+	return func(s *Service) { s.after = after }
+}
+
 func New(repo ports.ConfirmationRepository, users Users, log logging.Logger, opts ...Option) *Service {
 	s := &Service{
 		repo: repo, users: users, log: log.With("component", "confirmations"),
 		now:    func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) },
 		expiry: func() time.Duration { return time.Hour },
+		after:  func(d time.Duration, f func()) { time.AfterFunc(d, f) },
 		do:     map[domain.ConfirmKind]Do{},
 	}
 
@@ -108,6 +129,12 @@ func (s *Service) Handle(kind domain.ConfirmKind, do Do) {
 // says, and says so with a *domain.AwaitingError.
 func (s *Service) Hold(ctx context.Context, p auth.Principal, a domain.Ask) error {
 	kind, wf, what := a.Kind, a.WorkflowID, a.What
+
+	// A phone's action is never held: unsigned, it is refused, saying how to sign it;
+	// signed, it is the user's own.
+	if err := p.NeedStepUp(); err != nil {
+		return err
+	}
 
 	if !s.Waits(p, kind) {
 		return nil
@@ -145,6 +172,8 @@ func (s *Service) Hold(ctx context.Context, p auth.Principal, a domain.Ask) erro
 	}
 
 	s.tell(ctx, &c)
+	s.publish(domain.ConfirmationAsked, c)
+	s.watchExpiry(c)
 
 	s.log.Info(ctx, "Live action waits for its user", "user_id", p.User.ID, "confirmation_id", c.ID, "kind", kind,
 		"workflow_id", wf, "grant_id", p.GrantID, "token_id", p.TokenID)
@@ -216,6 +245,46 @@ func (s *Service) closed(ctx context.Context, c domain.Confirmation) {
 	if s.notify != nil {
 		s.notify.ConfirmationClosed(ctx, c)
 	}
+
+	switch c.Status {
+	case domain.ConfirmConfirmed, domain.ConfirmRefused:
+		s.publish(domain.ConfirmationDecided, c)
+	case domain.ConfirmDone, domain.ConfirmFailed:
+		s.publish(domain.ConfirmationFinished, c)
+	}
+}
+
+// publish tells the user's open apps what happened to one of their confirmations.
+func (s *Service) publish(change domain.ConfirmationChange, c domain.Confirmation) {
+	if s.events != nil {
+		s.events.ConfirmationChanged(c.OwnerID, change, c)
+	}
+}
+
+// watchExpiry tells the user's open apps when one runs out unanswered. Nothing is kept
+// of the wait: after a restart, the apps' own look at the list finds it expired.
+func (s *Service) watchExpiry(c domain.Confirmation) {
+	if s.events == nil {
+		return
+	}
+
+	s.after(c.ExpiresAt.Sub(s.now())+time.Second, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		now, err := s.repo.Get(ctx, c.OwnerID, c.ID)
+		if err != nil {
+			if !errors.Is(err, domain.ErrNotFound) {
+				s.log.Warn(ctx, "Confirmation's expiry not told", "confirmation_id", c.ID, logging.Err(err))
+			}
+
+			return
+		}
+
+		if now.Status = now.StatusAt(s.now()); now.Status == domain.ConfirmExpired {
+			s.publish(domain.ConfirmationExpired, now)
+		}
+	})
 }
 
 // Recent are the user's, the newest first, each with its status now.
@@ -335,8 +404,20 @@ func (s *Service) refused(ctx context.Context, c domain.Confirmation) {
 }
 
 func (s *Service) decide(ctx context.Context, p auth.Principal, id domain.ConfirmationID, status domain.ConfirmStatus) (domain.Confirmation, error) {
+	switch {
+	// On their phone: refusing lowers risk, and is the phone's to do; confirming takes the
+	// request signed with the phone's key.
+	case p.FromPhone():
+		if status != domain.ConfirmRefused {
+			if err := p.NeedStepUp(); err != nil {
+				return domain.Confirmation{}, err
+			}
+		}
+
+		return s.decideVia(ctx, p, id, status, domain.ConfirmViaPhone)
+
 	// The user at a browser, or in their own Telegram chat; never a token or an agent.
-	if !p.Itself() {
+	case !p.Itself():
 		return domain.Confirmation{}, fmt.Errorf("%w: only the user confirms or refuses, at a browser or on Telegram", domain.ErrForbidden)
 	}
 
@@ -434,7 +515,7 @@ func (s *Service) RefuseInWindow(ctx context.Context, p auth.Principal, id domai
 
 // mayAsk is nil when the user lets p's window ask, and the action is p's own.
 func (s *Service) mayAsk(ctx context.Context, p auth.Principal, id domain.ConfirmationID) error {
-	if !p.User.AskInAgent || p.Itself() {
+	if !p.User.AskInAgent || p.Itself() || p.FromPhone() {
 		return fmt.Errorf("%w: the user has not let agents ask in their own window", domain.ErrForbidden)
 	}
 

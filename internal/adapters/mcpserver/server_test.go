@@ -166,6 +166,8 @@ func TestChallenge(t *testing.T) {
 	url := serve(t, agents{}, tokens{
 		"pt_disabled": domain.ErrUserDisabled,
 		"pt_broken":   errors.New("database down"),
+		// A phone's access token works on the REST API alone: /mcp never asks.
+		"pd_phone": auth.Principal{User: alice, DeviceID: "d-1"},
 	})
 
 	post := func(token string) *http.Response {
@@ -187,7 +189,7 @@ func TestChallenge(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
 	assert.Equal(t, `Bearer resource_metadata="https://pt.example/.well-known/oauth-protected-resource/mcp"`, res.Header.Get("WWW-Authenticate"))
 
-	for _, token := range []string{"poa_unknown", "pt_unknown", "pt_disabled", "sess-token"} {
+	for _, token := range []string{"poa_unknown", "pt_unknown", "pt_disabled", "sess-token", "pd_phone"} {
 		res := post(token)
 		assert.Equal(t, http.StatusUnauthorized, res.StatusCode, token)
 		assert.Contains(t, res.Header.Get("WWW-Authenticate"), "resource_metadata=", token)

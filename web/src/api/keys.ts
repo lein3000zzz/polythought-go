@@ -13,6 +13,7 @@ export const keys = {
   customNodeList: ['custom-nodes', 'list'],
   customNode: (id: string) => ['custom-nodes', 'detail', id],
   tokens: ['tokens'],
+  devices: ['devices'],
   grants: ['grants'],
   agentSetup: ['grants', 'setup'], // under grants: what refreshes those does this
   agentSessions: ['grants', 'sessions'],

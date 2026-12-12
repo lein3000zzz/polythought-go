@@ -95,6 +95,11 @@ func (s *Service) SetKillSwitch(ctx context.Context, p auth.Principal, on bool) 
 		return s.stopLive(ctx, p.User.ID, whyKillSwitch, history.By(p, "", domain.SwitchKillOn))
 	}
 
+	// From a phone, turning it off is signed with the phone's key.
+	if err := p.NeedStepUp(); err != nil {
+		return KillSwitch{}, err
+	}
+
 	if err := p.Need(domain.ScopeLive); err != nil {
 		return KillSwitch{}, err
 	}
@@ -118,6 +123,7 @@ func (s *Service) SetKillSwitch(ctx context.Context, p auth.Principal, on bool) 
 
 	if u.LiveStopped() {
 		s.switchedLive(ctx, p.User.ID, history.By(p, "", domain.SwitchKillOff))
+		s.killSwitched(p.User.ID, false, time.Time{})
 	}
 
 	s.d.Logger.Info(ctx, "Kill switch off", "user_id", p.User.ID)
@@ -152,6 +158,7 @@ func (s *Service) stopLive(ctx context.Context, owner domain.UserID, why string,
 		}
 
 		s.switchedLive(ctx, owner, sw)
+		s.killSwitched(owner, true, ks.Since)
 	}
 
 	open, err := s.ownerResting(ctx, owner)
@@ -164,6 +171,13 @@ func (s *Service) stopLive(ctx context.Context, owner domain.UserID, why string,
 	s.d.Logger.Warn(ctx, "Kill switch on", "user_id", owner, "cancelled", ks.Cancelled, "left", ks.Left, logging.Err(err))
 
 	return ks, err
+}
+
+// killSwitched tells the owner's open apps their kill switch went on or off.
+func (s *Service) killSwitched(owner domain.UserID, on bool, since time.Time) {
+	if s.d.Events != nil {
+		s.d.Events.KillSwitchChanged(owner, on, since)
+	}
 }
 
 // switchedLive keeps sw in the history of each of the owner's workflows trading live: the

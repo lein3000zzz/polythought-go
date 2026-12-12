@@ -128,6 +128,72 @@ func (_c *MockAuthService_ApproveJoin_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
+// AuthenticateDevice provides a mock function for the type MockAuthService
+func (_mock *MockAuthService) AuthenticateDevice(ctx context.Context, token string) (auth.Principal, error) {
+	ret := _mock.Called(ctx, token)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AuthenticateDevice")
+	}
+
+	var r0 auth.Principal
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (auth.Principal, error)); ok {
+		return returnFunc(ctx, token)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) auth.Principal); ok {
+		r0 = returnFunc(ctx, token)
+	} else {
+		r0 = ret.Get(0).(auth.Principal)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, token)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAuthService_AuthenticateDevice_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AuthenticateDevice'
+type MockAuthService_AuthenticateDevice_Call struct {
+	*mock.Call
+}
+
+// AuthenticateDevice is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+func (_e *MockAuthService_Expecter) AuthenticateDevice(ctx any, token any) *MockAuthService_AuthenticateDevice_Call {
+	return &MockAuthService_AuthenticateDevice_Call{Call: _e.mock.On("AuthenticateDevice", ctx, token)}
+}
+
+func (_c *MockAuthService_AuthenticateDevice_Call) Run(run func(ctx context.Context, token string)) *MockAuthService_AuthenticateDevice_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAuthService_AuthenticateDevice_Call) Return(principal auth.Principal, err error) *MockAuthService_AuthenticateDevice_Call {
+	_c.Call.Return(principal, err)
+	return _c
+}
+
+func (_c *MockAuthService_AuthenticateDevice_Call) RunAndReturn(run func(ctx context.Context, token string) (auth.Principal, error)) *MockAuthService_AuthenticateDevice_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // AuthenticateSession provides a mock function for the type MockAuthService
 func (_mock *MockAuthService) AuthenticateSession(ctx context.Context, token string) (auth.Principal, error) {
 	ret := _mock.Called(ctx, token)
@@ -256,6 +322,72 @@ func (_c *MockAuthService_AuthenticateToken_Call) Return(principal auth.Principa
 }
 
 func (_c *MockAuthService_AuthenticateToken_Call) RunAndReturn(run func(ctx context.Context, token string) (auth.Principal, error)) *MockAuthService_AuthenticateToken_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Challenge provides a mock function for the type MockAuthService
+func (_mock *MockAuthService) Challenge(ctx context.Context, p auth.Principal) (auth.Challenge, error) {
+	ret := _mock.Called(ctx, p)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Challenge")
+	}
+
+	var r0 auth.Challenge
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal) (auth.Challenge, error)); ok {
+		return returnFunc(ctx, p)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal) auth.Challenge); ok {
+		r0 = returnFunc(ctx, p)
+	} else {
+		r0 = ret.Get(0).(auth.Challenge)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal) error); ok {
+		r1 = returnFunc(ctx, p)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAuthService_Challenge_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Challenge'
+type MockAuthService_Challenge_Call struct {
+	*mock.Call
+}
+
+// Challenge is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+func (_e *MockAuthService_Expecter) Challenge(ctx any, p any) *MockAuthService_Challenge_Call {
+	return &MockAuthService_Challenge_Call{Call: _e.mock.On("Challenge", ctx, p)}
+}
+
+func (_c *MockAuthService_Challenge_Call) Run(run func(ctx context.Context, p auth.Principal)) *MockAuthService_Challenge_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAuthService_Challenge_Call) Return(challenge auth.Challenge, err error) *MockAuthService_Challenge_Call {
+	_c.Call.Return(challenge, err)
+	return _c
+}
+
+func (_c *MockAuthService_Challenge_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal) (auth.Challenge, error)) *MockAuthService_Challenge_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -670,6 +802,72 @@ func (_c *MockAuthService_CreateInvite_Call) RunAndReturn(run func(ctx context.C
 	return _c
 }
 
+// CreatePairing provides a mock function for the type MockAuthService
+func (_mock *MockAuthService) CreatePairing(ctx context.Context, p auth.Principal) (auth.Pairing, error) {
+	ret := _mock.Called(ctx, p)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreatePairing")
+	}
+
+	var r0 auth.Pairing
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal) (auth.Pairing, error)); ok {
+		return returnFunc(ctx, p)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal) auth.Pairing); ok {
+		r0 = returnFunc(ctx, p)
+	} else {
+		r0 = ret.Get(0).(auth.Pairing)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal) error); ok {
+		r1 = returnFunc(ctx, p)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAuthService_CreatePairing_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreatePairing'
+type MockAuthService_CreatePairing_Call struct {
+	*mock.Call
+}
+
+// CreatePairing is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+func (_e *MockAuthService_Expecter) CreatePairing(ctx any, p any) *MockAuthService_CreatePairing_Call {
+	return &MockAuthService_CreatePairing_Call{Call: _e.mock.On("CreatePairing", ctx, p)}
+}
+
+func (_c *MockAuthService_CreatePairing_Call) Run(run func(ctx context.Context, p auth.Principal)) *MockAuthService_CreatePairing_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAuthService_CreatePairing_Call) Return(pairing auth.Pairing, err error) *MockAuthService_CreatePairing_Call {
+	_c.Call.Return(pairing, err)
+	return _c
+}
+
+func (_c *MockAuthService_CreatePairing_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal) (auth.Pairing, error)) *MockAuthService_CreatePairing_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateUser provides a mock function for the type MockAuthService
 func (_mock *MockAuthService) CreateUser(ctx context.Context, actor auth.Principal, email string, password string, role domain.Role) (domain.User, error) {
 	ret := _mock.Called(ctx, actor, email, password, role)
@@ -813,6 +1011,72 @@ func (_c *MockAuthService_DenyJoin_Call) Return(err error) *MockAuthService_Deny
 }
 
 func (_c *MockAuthService_DenyJoin_Call) RunAndReturn(run func(ctx context.Context, actor auth.Principal, id domain.JoinRequestID) error) *MockAuthService_DenyJoin_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeviceLogin provides a mock function for the type MockAuthService
+func (_mock *MockAuthService) DeviceLogin(ctx context.Context, in auth.DeviceLoginInput) (auth.DeviceTokens, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeviceLogin")
+	}
+
+	var r0 auth.DeviceTokens
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.DeviceLoginInput) (auth.DeviceTokens, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.DeviceLoginInput) auth.DeviceTokens); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		r0 = ret.Get(0).(auth.DeviceTokens)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.DeviceLoginInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAuthService_DeviceLogin_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeviceLogin'
+type MockAuthService_DeviceLogin_Call struct {
+	*mock.Call
+}
+
+// DeviceLogin is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in auth.DeviceLoginInput
+func (_e *MockAuthService_Expecter) DeviceLogin(ctx any, in any) *MockAuthService_DeviceLogin_Call {
+	return &MockAuthService_DeviceLogin_Call{Call: _e.mock.On("DeviceLogin", ctx, in)}
+}
+
+func (_c *MockAuthService_DeviceLogin_Call) Run(run func(ctx context.Context, in auth.DeviceLoginInput)) *MockAuthService_DeviceLogin_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.DeviceLoginInput
+		if args[1] != nil {
+			arg1 = args[1].(auth.DeviceLoginInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAuthService_DeviceLogin_Call) Return(deviceTokens auth.DeviceTokens, err error) *MockAuthService_DeviceLogin_Call {
+	_c.Call.Return(deviceTokens, err)
+	return _c
+}
+
+func (_c *MockAuthService_DeviceLogin_Call) RunAndReturn(run func(ctx context.Context, in auth.DeviceLoginInput) (auth.DeviceTokens, error)) *MockAuthService_DeviceLogin_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1075,6 +1339,74 @@ func (_c *MockAuthService_ListAPITokens_Call) Return(aPITokens []domain.APIToken
 }
 
 func (_c *MockAuthService_ListAPITokens_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal) ([]domain.APIToken, error)) *MockAuthService_ListAPITokens_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListDevices provides a mock function for the type MockAuthService
+func (_mock *MockAuthService) ListDevices(ctx context.Context, p auth.Principal) ([]domain.Device, error) {
+	ret := _mock.Called(ctx, p)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListDevices")
+	}
+
+	var r0 []domain.Device
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal) ([]domain.Device, error)); ok {
+		return returnFunc(ctx, p)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal) []domain.Device); ok {
+		r0 = returnFunc(ctx, p)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.Device)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal) error); ok {
+		r1 = returnFunc(ctx, p)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAuthService_ListDevices_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListDevices'
+type MockAuthService_ListDevices_Call struct {
+	*mock.Call
+}
+
+// ListDevices is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+func (_e *MockAuthService_Expecter) ListDevices(ctx any, p any) *MockAuthService_ListDevices_Call {
+	return &MockAuthService_ListDevices_Call{Call: _e.mock.On("ListDevices", ctx, p)}
+}
+
+func (_c *MockAuthService_ListDevices_Call) Run(run func(ctx context.Context, p auth.Principal)) *MockAuthService_ListDevices_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAuthService_ListDevices_Call) Return(devices []domain.Device, err error) *MockAuthService_ListDevices_Call {
+	_c.Call.Return(devices, err)
+	return _c
+}
+
+func (_c *MockAuthService_ListDevices_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal) ([]domain.Device, error)) *MockAuthService_ListDevices_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1454,6 +1786,72 @@ func (_c *MockAuthService_MinPasswordLength_Call) RunAndReturn(run func() int) *
 	return _c
 }
 
+// Pair provides a mock function for the type MockAuthService
+func (_mock *MockAuthService) Pair(ctx context.Context, in auth.PairInput) (auth.DeviceTokens, error) {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Pair")
+	}
+
+	var r0 auth.DeviceTokens
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.PairInput) (auth.DeviceTokens, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.PairInput) auth.DeviceTokens); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		r0 = ret.Get(0).(auth.DeviceTokens)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.PairInput) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAuthService_Pair_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Pair'
+type MockAuthService_Pair_Call struct {
+	*mock.Call
+}
+
+// Pair is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in auth.PairInput
+func (_e *MockAuthService_Expecter) Pair(ctx any, in any) *MockAuthService_Pair_Call {
+	return &MockAuthService_Pair_Call{Call: _e.mock.On("Pair", ctx, in)}
+}
+
+func (_c *MockAuthService_Pair_Call) Run(run func(ctx context.Context, in auth.PairInput)) *MockAuthService_Pair_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.PairInput
+		if args[1] != nil {
+			arg1 = args[1].(auth.PairInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAuthService_Pair_Call) Return(deviceTokens auth.DeviceTokens, err error) *MockAuthService_Pair_Call {
+	_c.Call.Return(deviceTokens, err)
+	return _c
+}
+
+func (_c *MockAuthService_Pair_Call) RunAndReturn(run func(ctx context.Context, in auth.PairInput) (auth.DeviceTokens, error)) *MockAuthService_Pair_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // PasswordReset provides a mock function for the type MockAuthService
 func (_mock *MockAuthService) PasswordReset() bool {
 	ret := _mock.Called()
@@ -1494,6 +1892,78 @@ func (_c *MockAuthService_PasswordReset_Call) Return(b bool) *MockAuthService_Pa
 }
 
 func (_c *MockAuthService_PasswordReset_Call) RunAndReturn(run func() bool) *MockAuthService_PasswordReset_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RefreshDevice provides a mock function for the type MockAuthService
+func (_mock *MockAuthService) RefreshDevice(ctx context.Context, refresh string, ip string) (auth.DeviceTokens, error) {
+	ret := _mock.Called(ctx, refresh, ip)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RefreshDevice")
+	}
+
+	var r0 auth.DeviceTokens
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (auth.DeviceTokens, error)); ok {
+		return returnFunc(ctx, refresh, ip)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) auth.DeviceTokens); ok {
+		r0 = returnFunc(ctx, refresh, ip)
+	} else {
+		r0 = ret.Get(0).(auth.DeviceTokens)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, refresh, ip)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAuthService_RefreshDevice_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RefreshDevice'
+type MockAuthService_RefreshDevice_Call struct {
+	*mock.Call
+}
+
+// RefreshDevice is a helper method to define mock.On call
+//   - ctx context.Context
+//   - refresh string
+//   - ip string
+func (_e *MockAuthService_Expecter) RefreshDevice(ctx any, refresh any, ip any) *MockAuthService_RefreshDevice_Call {
+	return &MockAuthService_RefreshDevice_Call{Call: _e.mock.On("RefreshDevice", ctx, refresh, ip)}
+}
+
+func (_c *MockAuthService_RefreshDevice_Call) Run(run func(ctx context.Context, refresh string, ip string)) *MockAuthService_RefreshDevice_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAuthService_RefreshDevice_Call) Return(deviceTokens auth.DeviceTokens, err error) *MockAuthService_RefreshDevice_Call {
+	_c.Call.Return(deviceTokens, err)
+	return _c
+}
+
+func (_c *MockAuthService_RefreshDevice_Call) RunAndReturn(run func(ctx context.Context, refresh string, ip string) (auth.DeviceTokens, error)) *MockAuthService_RefreshDevice_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1988,6 +2458,69 @@ func (_c *MockAuthService_RevokeAPIToken_Call) RunAndReturn(run func(ctx context
 	return _c
 }
 
+// RevokeDevice provides a mock function for the type MockAuthService
+func (_mock *MockAuthService) RevokeDevice(ctx context.Context, p auth.Principal, id domain.DeviceID) error {
+	ret := _mock.Called(ctx, p, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RevokeDevice")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.DeviceID) error); ok {
+		r0 = returnFunc(ctx, p, id)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockAuthService_RevokeDevice_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RevokeDevice'
+type MockAuthService_RevokeDevice_Call struct {
+	*mock.Call
+}
+
+// RevokeDevice is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - id domain.DeviceID
+func (_e *MockAuthService_Expecter) RevokeDevice(ctx any, p any, id any) *MockAuthService_RevokeDevice_Call {
+	return &MockAuthService_RevokeDevice_Call{Call: _e.mock.On("RevokeDevice", ctx, p, id)}
+}
+
+func (_c *MockAuthService_RevokeDevice_Call) Run(run func(ctx context.Context, p auth.Principal, id domain.DeviceID)) *MockAuthService_RevokeDevice_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 domain.DeviceID
+		if args[2] != nil {
+			arg2 = args[2].(domain.DeviceID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAuthService_RevokeDevice_Call) Return(err error) *MockAuthService_RevokeDevice_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockAuthService_RevokeDevice_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, id domain.DeviceID) error) *MockAuthService_RevokeDevice_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RevokeInvite provides a mock function for the type MockAuthService
 func (_mock *MockAuthService) RevokeInvite(ctx context.Context, actor auth.Principal, id domain.InviteID) error {
 	ret := _mock.Called(ctx, actor, id)
@@ -2449,6 +2982,93 @@ func (_c *MockAuthService_VerifyEmail_Call) Return(s string, err error) *MockAut
 }
 
 func (_c *MockAuthService_VerifyEmail_Call) RunAndReturn(run func(ctx context.Context, token string, ip string) (string, error)) *MockAuthService_VerifyEmail_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// VerifyStepUp provides a mock function for the type MockAuthService
+func (_mock *MockAuthService) VerifyStepUp(ctx context.Context, p auth.Principal, method string, pathAndQuery string, body []byte, nonce string, signature string) error {
+	ret := _mock.Called(ctx, p, method, pathAndQuery, body, nonce, signature)
+
+	if len(ret) == 0 {
+		panic("no return value specified for VerifyStepUp")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, string, string, []byte, string, string) error); ok {
+		r0 = returnFunc(ctx, p, method, pathAndQuery, body, nonce, signature)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockAuthService_VerifyStepUp_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'VerifyStepUp'
+type MockAuthService_VerifyStepUp_Call struct {
+	*mock.Call
+}
+
+// VerifyStepUp is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - method string
+//   - pathAndQuery string
+//   - body []byte
+//   - nonce string
+//   - signature string
+func (_e *MockAuthService_Expecter) VerifyStepUp(ctx any, p any, method any, pathAndQuery any, body any, nonce any, signature any) *MockAuthService_VerifyStepUp_Call {
+	return &MockAuthService_VerifyStepUp_Call{Call: _e.mock.On("VerifyStepUp", ctx, p, method, pathAndQuery, body, nonce, signature)}
+}
+
+func (_c *MockAuthService_VerifyStepUp_Call) Run(run func(ctx context.Context, p auth.Principal, method string, pathAndQuery string, body []byte, nonce string, signature string)) *MockAuthService_VerifyStepUp_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 []byte
+		if args[4] != nil {
+			arg4 = args[4].([]byte)
+		}
+		var arg5 string
+		if args[5] != nil {
+			arg5 = args[5].(string)
+		}
+		var arg6 string
+		if args[6] != nil {
+			arg6 = args[6].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+			arg6,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAuthService_VerifyStepUp_Call) Return(err error) *MockAuthService_VerifyStepUp_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockAuthService_VerifyStepUp_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, method string, pathAndQuery string, body []byte, nonce string, signature string) error) *MockAuthService_VerifyStepUp_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -40,9 +40,9 @@ type confirmationDTO struct {
 	CreatedAt time.Time  `json:"createdAt" format:"date-time"`
 	ExpiresAt time.Time  `json:"expiresAt" format:"date-time"`
 	DecidedAt *time.Time `json:"decidedAt,omitempty" validate:"optional" format:"date-time"`
-	// DecidedVia is where you decided it: in the app, on Telegram, or in the agent's own
-	// window (D409).
-	DecidedVia string `json:"decidedVia,omitempty" validate:"optional" enums:"app,telegram,agent"`
+	// DecidedVia is where you decided it: in the app, on Telegram, in the agent's own
+	// window, or on your phone.
+	DecidedVia string `json:"decidedVia,omitempty" validate:"optional" enums:"app,telegram,agent,phone"`
 } // @name Confirmation
 
 type confirmationList struct {
@@ -85,8 +85,9 @@ func (s *Server) listConfirmations(ctx context.Context, c *app.RequestContext) {
 	c.JSON(http.StatusOK, out)
 }
 
-// confirmConfirmation carries out a waiting live action as it was asked, at a browser only;
-// it goes on in the background, and the list says how it ended.
+// confirmConfirmation carries out a waiting live action as it was asked, at a browser, or
+// on a phone with a step-up signature; it goes on in the background, and the list says how
+// it ended.
 //
 //	@Summary	Confirm a live action
 //	@ID			confirmConfirmation
@@ -94,17 +95,18 @@ func (s *Server) listConfirmations(ctx context.Context, c *app.RequestContext) {
 //	@Param		id	path		string	true	"Confirmation ID"
 //	@Success	200	{object}	confirmationDTO
 //	@Failure	401	{object}	errorBody	"unauthenticated"
-//	@Failure	403	{object}	errorBody	"forbidden: not from a browser session"
+//	@Failure	403	{object}	errorBody	"forbidden: a token; step_up_required or step_up_invalid: a phone's request unsigned, or its signature refused"
 //	@Failure	404	{object}	errorBody	"not_found"
 //	@Failure	409	{object}	errorBody	"conflict: refused, expired or confirmed already"
 //	@Security	SessionCookie
+//	@Security	DeviceToken
 //	@Router		/me/confirmations/{id}/confirm [post]
 func (s *Server) confirmConfirmation(ctx context.Context, c *app.RequestContext) {
 	s.decideConfirmation(ctx, c, s.confirmations.Confirm)
 }
 
-// refuseConfirmation ends a waiting live action without carrying it out, at a browser
-// only.
+// refuseConfirmation ends a waiting live action without carrying it out, at a browser or
+// on a phone.
 //
 //	@Summary	Refuse a live action
 //	@ID			refuseConfirmation
@@ -112,10 +114,11 @@ func (s *Server) confirmConfirmation(ctx context.Context, c *app.RequestContext)
 //	@Param		id	path		string	true	"Confirmation ID"
 //	@Success	200	{object}	confirmationDTO
 //	@Failure	401	{object}	errorBody	"unauthenticated"
-//	@Failure	403	{object}	errorBody	"forbidden: not from a browser session"
+//	@Failure	403	{object}	errorBody	"forbidden: a token"
 //	@Failure	404	{object}	errorBody	"not_found"
 //	@Failure	409	{object}	errorBody	"conflict: refused, expired or confirmed already"
 //	@Security	SessionCookie
+//	@Security	DeviceToken
 //	@Router		/me/confirmations/{id}/refuse [post]
 func (s *Server) refuseConfirmation(ctx context.Context, c *app.RequestContext) {
 	s.decideConfirmation(ctx, c, s.confirmations.Refuse)

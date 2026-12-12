@@ -91,6 +91,16 @@ type Deps struct {
 	// Listen hears what happens to orders after the runs that placed them as it happens,
 	// none dropped, for a backtest to run Order activity on; optional.
 	Listen func(domain.OrderEvent)
+
+	// Events tells the owners' open apps of their orders' changes and their kill switches
+	// as they happen: the live event stream; optional.
+	Events Events
+}
+
+// Events is the live event stream, as trading tells it. It must not block.
+type Events interface {
+	OrderChanged(e domain.OrderEvent)
+	KillSwitchChanged(owner domain.UserID, on bool, since time.Time)
 }
 
 // PaperMarket is where a backtest's paper orders fill: the past, at its simulated time.

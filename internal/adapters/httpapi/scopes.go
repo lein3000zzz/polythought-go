@@ -16,6 +16,7 @@ import (
 type access struct {
 	scopes  []domain.Scope // one of them; none, any token, the service deciding the rest
 	browser bool           // a person at a browser only (D383): no token
+	phone   bool           // a phone signed in with the app only: no token
 }
 
 func need(scopes ...domain.Scope) access { return access{scopes: scopes} }
@@ -23,6 +24,7 @@ func need(scopes ...domain.Scope) access { return access{scopes: scopes} }
 var (
 	anyToken    = access{}
 	browserOnly = access{browser: true}
+	phoneOnly   = access{phone: true}
 )
 
 // routeScopes are the routes of /api/v1 that change something, with what a token needs
@@ -49,6 +51,15 @@ var routeScopes = map[string]access{
 	"POST /api/v1/auth/logout":                 anyToken,
 	"POST /api/v1/telegram/webhook":            anyToken,               // Telegram proves itself with a secret
 	"POST /api/v1/code/workflow":               need(domain.ScopeRead), // it translates, saving nothing
+	"POST /api/v1/devices/login":               anyToken,               // phones signing in, no one signed in yet
+	"POST /api/v1/devices/pair":                anyToken,
+	"POST /api/v1/devices/refresh":             anyToken,
+
+	// Phones: theirs, and the user's at a browser; never a token's.
+	"POST /api/v1/devices/challenge":  phoneOnly,
+	"GET /api/v1/me/devices":          browserOnly,
+	"POST /api/v1/me/devices/pairing": browserOnly, // whoever has the code signs in as the user
+	"DELETE /api/v1/me/devices/:id":   browserOnly,
 
 	// The account.
 	"PUT /api/v1/me/password":      browserOnly,
@@ -176,6 +187,8 @@ func (a access) allows(p auth.Principal) error {
 	switch {
 	case a.browser:
 		return fmt.Errorf("%w: only at a browser", domain.ErrForbidden)
+	case a.phone:
+		return fmt.Errorf("%w: only from a phone signed in with the app", domain.ErrForbidden)
 	case len(a.scopes) == 0:
 		return nil
 	}

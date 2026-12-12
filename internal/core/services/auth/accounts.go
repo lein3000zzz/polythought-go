@@ -246,6 +246,11 @@ func (s *Service) ChangePassword(ctx context.Context, p Principal, current, next
 		return err
 	}
 
+	// Its phones too: each signs in again with the new password, or a new pairing code.
+	if err := s.revokeAllDevices(ctx, p.User.ID); err != nil {
+		return err
+	}
+
 	s.log.Info(ctx, "Password changed", "user_id", p.User.ID)
 	s.tellPasswordChanged(ctx, p.User, s.now())
 

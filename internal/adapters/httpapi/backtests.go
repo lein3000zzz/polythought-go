@@ -288,6 +288,7 @@ func (s *Server) getBacktest(ctx context.Context, c *app.RequestContext) {
 //	@Failure		404	{object}	errorBody	"not_found"
 //	@Security		SessionCookie
 //	@Security		APIToken
+//	@Security		DeviceToken
 //	@Router			/workflows/{id}/backtests/{bid}/cancel [post]
 func (s *Server) cancelBacktest(ctx context.Context, c *app.RequestContext) {
 	p, _ := principal(c)

@@ -137,4 +137,71 @@ describe('useLiveEvents', () => {
     unmount()
     expect(FakeEventSource.open).toHaveLength(0)
   })
+
+  it('catches up on what it may have missed when the stream opens again', () => {
+    const qc = new QueryClient()
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+
+    const { unmount } = render(
+      <QueryClientProvider client={qc}>
+        <Live />
+      </QueryClientProvider>,
+    )
+
+    const stream = FakeEventSource.open[0]
+
+    act(() => stream.connect())
+    expect(invalidate).not.toHaveBeenCalled()
+
+    // The browser retries a dropped stream on its own, and it opens again.
+    act(() => stream.connect())
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.confirmations })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.me })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.workflows })
+
+    unmount()
+  })
+
+  it('looks again at what held actions, the kill switch, workflows and orders change', () => {
+    vi.useFakeTimers()
+
+    const qc = new QueryClient()
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+
+    const { unmount } = render(
+      <QueryClientProvider client={qc}>
+        <Live />
+      </QueryClientProvider>,
+    )
+
+    const stream = FakeEventSource.open[0]
+
+    act(() => stream.emit('confirmation', { change: 'asked', confirmation: {} }))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.confirmations })
+
+    act(() => stream.emit('kill_switch', { on: true, since: '2026-12-12T09:00:00Z' }))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.me })
+
+    act(() =>
+      stream.emit('workflow', { workflowId: 'wf-1', switch: 'off', at: '2026-12-12T09:00:00Z' }),
+    )
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.workflowList })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.workflow('wf-1') })
+
+    invalidate.mockClear()
+
+    // Many orders at once are looked at once, a second on.
+    act(() => {
+      for (let i = 0; i < 5; i++) {
+        stream.emit('order', { kind: 'filled', workflowId: 'wf-2', order: {}, at: '' })
+      }
+    })
+    expect(invalidate).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(invalidate).toHaveBeenCalledTimes(2)
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.trading('wf-2') })
+
+    unmount()
+  })
 })
