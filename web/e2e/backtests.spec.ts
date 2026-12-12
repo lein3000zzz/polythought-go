@@ -1,3 +1,7 @@
+import { readFile } from 'node:fs/promises'
+
+import type { Locator } from '@playwright/test'
+
 import { canvasNode, createWorkflow, expect, test, unique } from './fixtures'
 
 // A day in the past, as datetime-local inputs take it, in UTC.
@@ -96,4 +100,81 @@ test('a backtest asks to save first', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Backtest' })
   await expect(dialog.getByText(/Save your changes first/)).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Start backtest' })).toBeDisabled()
+})
+
+// Starts a backtest of a past day in the open Backtest dialog, and waits for it to end.
+async function backtestDay(dialog: Locator, daysAgo: number, cash: string) {
+  const day = pastDay(daysAgo)
+
+  await dialog.getByLabel('From (UTC)').fill(day.from)
+  await dialog.getByLabel('To (UTC)').fill(day.to)
+  await dialog.getByLabel('Starting cash ($)').fill(cash)
+  await dialog.getByRole('button', { name: 'Start backtest' }).click()
+
+  const shown = dialog.getByRole('region', { name: 'The backtest' })
+  await expect(shown.getByText('Done')).toBeVisible({ timeout: 60_000 })
+}
+
+test("a backtest's report shows what it came to, downloads a CSV, and compares with another", async ({
+  page,
+}) => {
+  const name = unique('backtest report')
+  const id = await createWorkflow(page, name, hourly)
+
+  await page.goto(`/workflows/${id}`)
+  await page.getByRole('button', { name: 'Backtest', exact: true }).click()
+
+  // A first one, then a second over another day with other cash.
+  const dialog = page.getByRole('dialog', { name: 'Backtest' })
+  await backtestDay(dialog, 3, '500')
+  await dialog.getByRole('button', { name: 'New backtest' }).click()
+  await backtestDay(dialog, 2, '250')
+
+  // Its end links to its report.
+  await dialog.getByRole('link', { name: 'Open the report' }).click()
+  await expect(page.getByRole('heading', { name: `Backtest of ${name}` })).toBeVisible()
+
+  const headline = page.getByRole('region', { name: 'Headline numbers' })
+  await expect(headline.getByText('$250.00').first()).toBeVisible()
+  await expect(headline.getByText('1 minute, up to 1 minute late')).toBeVisible()
+
+  // Its equity curve is drawn, and its runs listed: 24, an hour each.
+  await expect(page.getByRole('img', { name: /Equity curve/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Runs' })).toContainText('24 runs: 24 succeeded')
+  await expect(page.getByRole('region', { name: 'Trades' })).toContainText('It made no trades.')
+
+  // A run opens on the canvas.
+  await page.getByRole('list', { name: 'Backtest runs' }).getByRole('link').first().click()
+  await expect(page.getByText(/Backtest run at/)).toBeVisible()
+  await expect(canvasNode(page, 'log').getByLabel('Succeeded')).toBeVisible()
+  await page.goBack()
+
+  // Its equity curve downloads as a CSV.
+  const exports = page.getByRole('region', { name: 'Exports' })
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    exports.getByRole('link', { name: 'Equity curve (CSV)' }).click(),
+  ])
+  expect(download.suggestedFilename()).toMatch(/^backtest-.*-equity\.csv$/)
+
+  const csv = (await readFile(await download.path(), 'utf8')).trim().split('\n')
+  expect(csv[0]).toBe('at,cash,equity,normalized')
+  expect(csv.length).toBeGreaterThan(1)
+  expect(csv.at(-1)).toMatch(/,250,250,1$/)
+
+  // The other backtest of the workflow, side by side.
+  await page.getByLabel('Compare with').selectOption({ index: 1 })
+  await expect(page.getByRole('heading', { name: 'Compare backtests' })).toBeVisible()
+  await expect(
+    page.getByText(/They started with different cash: \$250\.00 and \$500\.00/),
+  ).toBeVisible()
+  await expect(page.getByText(/Their periods differ/)).toBeVisible()
+  await expect(page.getByRole('img', { name: /Equity curves, as returns/ })).toBeVisible()
+
+  // Both are listed among your backtests.
+  await page
+    .getByRole('navigation', { name: 'Pages' })
+    .getByRole('link', { name: 'Backtests' })
+    .click()
+  await expect(page.getByRole('row').filter({ hasText: name })).toHaveCount(2)
 })

@@ -243,10 +243,20 @@ function Editor({ workflow, types, onReload }: Props) {
   const [listingShortcuts, setListingShortcuts] = useState(false)
   const keymap: Keymap = useMemo(() => keymapOf(me?.shortcuts), [me?.shortcuts])
 
-  // An execution shown on the canvas: each node's status, counts and kept items.
-  const [inspectedId, setInspectedId] = useState<string>()
+  // An execution shown on the canvas: each node's status, counts and kept items. A link
+  // may open one, a backtest's run say, as ?run=<id>.
+  const [query] = useSearchParams()
+  const [inspectedId, setInspectedId] = useState<string | undefined>(
+    () => query.get('run') ?? undefined,
+  )
   const [showExecutions, setShowExecutions] = useState(false)
-  const [panelTab, setPanelTab] = useState<'settings' | 'output'>('settings')
+  const [panelTab, setPanelTab] = useState<'settings' | 'output'>(() =>
+    query.get('run') ? 'output' : 'settings',
+  )
+  const linkedRun = query.get('run')
+  useEffect(() => {
+    if (linkedRun) setSettingsOpen(true) // the run shows in the panel
+  }, [linkedRun, setSettingsOpen])
   // Following shows the newest execution, which live events keep moving.
   const [follow, setFollow] = useState(false)
   const latest = useExecutions(workflow?.id ?? '', workflow !== undefined && follow).data?.[0]
@@ -307,7 +317,6 @@ function Editor({ workflow, types, onReload }: Props) {
   // The workflow as code (D76), printed when the Code view opens. base is the code the
   // canvas has: text that differs is not applied yet (D77). A link may open its Trading
   // view instead, as the dashboard's do (D429).
-  const [query] = useSearchParams()
   const [view, setView] = useState<View>(query.get('view') === 'trading' ? 'trading' : 'canvas')
 
   // Double-clicking a node opens the settings panel on it (D390). React Flow would zoom in

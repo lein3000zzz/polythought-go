@@ -24,6 +24,7 @@ import { Toaster } from '@/components/ui/sonner'
 /** The pages in the bar itself (D368). */
 const mainLinks = [
   ['/workflows', 'Workflows'],
+  ['/backtests', 'Backtests'],
   ['/library', 'Library'],
   ['/nodes', 'Nodes'],
   ['/data/datasets', 'Data'],

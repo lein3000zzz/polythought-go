@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Schemas } from '@/api/client'
@@ -15,6 +16,7 @@ type Backtest = Schemas['Backtest']
 const done: Backtest = {
   id: 'bt-1',
   workflowId: 'wf-1',
+  workflowName: 'Spreads',
   workflowVersion: 4,
   from: '2026-06-01T00:00:00Z',
   to: '2026-06-08T00:00:00Z',
@@ -52,15 +54,17 @@ function renderDialog(props: Partial<Parameters<typeof BacktestDialog>[0]> = {})
 
   render(
     <QueryClientProvider client={queryClient}>
-      <BacktestDialog
-        workflowId="wf-1"
-        version={4}
-        dirty={false}
-        nameOf={(id) => (id === 'buy' ? 'Buy Yes' : id)}
-        onClose={onClose}
-        onOpenRun={onOpenRun}
-        {...props}
-      />
+      <MemoryRouter>
+        <BacktestDialog
+          workflowId="wf-1"
+          version={4}
+          dirty={false}
+          nameOf={(id) => (id === 'buy' ? 'Buy Yes' : id)}
+          onClose={onClose}
+          onOpenRun={onOpenRun}
+          {...props}
+        />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 
@@ -114,6 +118,16 @@ describe('BacktestDialog', () => {
     expect(within(shown).getByText('$1,012.35')).toBeInTheDocument()
     expect(within(shown).getByText('+$12.35')).toBeInTheDocument()
     expect(within(shown).getByText('5 minutes, up to 5 minutes late')).toBeInTheDocument()
+
+    // Once it ended, its report is a link away.
+    expect(within(shown).getByRole('link', { name: 'Open the report' })).toHaveAttribute(
+      'href',
+      '/workflows/wf-1/backtests/bt-1',
+    )
+    expect(screen.getByRole('link', { name: 'All its backtests' })).toHaveAttribute(
+      'href',
+      '/workflows/wf-1/backtests',
+    )
   })
 
   it('shows the latest backtest, its flags, and opens its runs', async () => {
