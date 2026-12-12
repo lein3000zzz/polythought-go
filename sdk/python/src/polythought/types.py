@@ -627,13 +627,14 @@ BacktestRequest = TypedDict(
 class BacktestSummary(TypedDict):
     # Cash is its paper cash at the end.
     cash: str
-    # EndEquity is its cash and its open positions, each at its last price at the end.
+    # EndEquity is its cash and its open positions, each at its last price known at the end.
     endEquity: str
     fills: int
     # Flags are where it could not be wholly true to the past.
     flags: list[BacktestFlag]
     # GrainSeconds is the step of the prices it went by: the finest Polymarket keeps for its
-    # period, a minute for the last 7 days, 5 minutes for 60, 30 for 90, 3 hours beyond.
+    # period, a minute for the last 7 days, 5 minutes for 60, 30 for 90, 3 hours beyond. A price
+    # counts only once its bucket ended, so its prices lag by up to one bucket.
     grainSeconds: int
     orders: int
     # Payouts are its holdings paid out as their markets resolved, at 1 or 0 a share.

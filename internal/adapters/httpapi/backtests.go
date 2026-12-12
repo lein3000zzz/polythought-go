@@ -77,7 +77,7 @@ type backtestSummaryDTO struct {
 	StartCash string `json:"startCash"`
 	// Cash is its paper cash at the end.
 	Cash string `json:"cash"`
-	// EndEquity is its cash and its open positions, each at its last price at the end.
+	// EndEquity is its cash and its open positions, each at its last price known at the end.
 	EndEquity string `json:"endEquity"`
 	// PnL is its end equity less its start cash.
 	PnL    string `json:"pnl"`
@@ -88,6 +88,7 @@ type backtestSummaryDTO struct {
 	Payouts int `json:"payouts"`
 	// GrainSeconds is the step of the prices it went by: the finest Polymarket keeps for
 	// its period, a minute for the last 7 days, 5 minutes for 60, 30 for 90, 3 hours beyond.
+	// A price counts only once its bucket ended, so its prices lag by up to one bucket.
 	GrainSeconds int `json:"grainSeconds"`
 	// Stopped says why it ended before its period did, if it did.
 	Stopped string `json:"stopped,omitempty" validate:"optional"`

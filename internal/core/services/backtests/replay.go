@@ -197,7 +197,7 @@ func asOn(token, other domain.TokenID, t domain.Trade) (decimal.Decimal, domain.
 type step struct {
 	at     time.Time
 	trade  *domain.Trade      // a past trade reaching resting orders
-	price  *domain.PricePoint // a past price, for resting orders with no trades to fill them
+	price  *domain.PricePoint // a past price, once known, for resting orders with no trades to fill them
 	token  domain.TokenID     // the price's
 	settle bool               // a market closing: what it pays out, and its orders cancelled
 	expire bool               // a GTD's time
@@ -300,9 +300,10 @@ func (s *sim) steps(ctx context.Context, open []domain.PlacedOrder, from, to tim
 				return nil, err
 			}
 
+			// A price reaches the orders once its bucket ended, when it was known.
 			for i := range points {
-				if points[i].At.After(from) {
-					steps = append(steps, step{at: points[i].At, price: &points[i], token: token})
+				if at := known(points[i], s.grain); at.After(from) {
+					steps = append(steps, step{at: at, price: &points[i], token: token})
 				}
 			}
 		}

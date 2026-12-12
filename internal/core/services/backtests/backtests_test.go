@@ -67,8 +67,9 @@ func TestBacktestOfAWeekWithTheArchiveOff(t *testing.T) {
 	assert.True(t, flagged(s, domain.FlagAssumedFill, "buy"), "with nothing recorded or traded, it filled at the price and the spread")
 	assert.True(t, flagged(s, domain.FlagNoTrades, ""), "and says the archive was off")
 
-	// Each day's $10 bought at its price plus the 2¢ spread: 0.42 on the first day, 0.48 on
-	// the seventh.
+	// Each day's $10 bought at the price known then plus the 2¢ spread. A price is known only
+	// once its 5-minute bucket ended, so each run sees the day before's: 0.42 on the first two
+	// days, as the price before June 1 was 0.40 too, and 0.47 on the seventh.
 	runs := w.runs.all()
 	require.Len(t, runs, 7)
 
@@ -84,7 +85,7 @@ func TestBacktestOfAWeekWithTheArchiveOff(t *testing.T) {
 		o := e.Test.Account.Orders[0]
 		require.Equal(t, domain.OrderFilled, o.Status, o.Reason)
 
-		price := d("0.42").Add(d("0.01").Mul(decimal.NewFromInt(int64(i))))
+		price := d("0.42").Add(d("0.01").Mul(decimal.NewFromInt(int64(max(i-1, 0)))))
 		assert.True(t, price.Equal(o.Fills[0].Price), "day %d filled at %s", i, o.Fills[0].Price)
 
 		got, dollars, _ := o.Totals()
@@ -93,8 +94,9 @@ func TestBacktestOfAWeekWithTheArchiveOff(t *testing.T) {
 
 	assert.True(t, d("1000").Sub(spent).Equal(s.Cash), "cash %s, spent %s", s.Cash, spent)
 
-	// Valued at the last price at the end, 0.47 on June 8 at midnight, with no spread.
-	assert.True(t, s.Cash.Add(shares.Mul(d("0.47"))).Equal(s.EndEquity), "end equity %s", s.EndEquity)
+	// Valued at the last price known at the end, with no spread: 0.46, June 7's. June 8's 0.47
+	// is stamped at midnight, the end, and its bucket had not ended.
+	assert.True(t, s.Cash.Add(shares.Mul(d("0.46"))).Equal(s.EndEquity), "end equity %s", s.EndEquity)
 	assert.True(t, s.EndEquity.Sub(d("1000")).Equal(s.PnL))
 
 	// Nothing reached the outside.

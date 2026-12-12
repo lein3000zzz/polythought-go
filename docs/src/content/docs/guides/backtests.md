@@ -48,7 +48,7 @@ the clock on instead of waiting. A backtest of a month takes minutes, not a mont
 **Money.** The backtest has a paper account of its own, its starting cash in it. Your
 workflow's sizing and caps (Copy sizing, Risk guard) work against that account. Holdings in
 a market that resolves during the period pay out $1 or $0 a share at the moment it closed.
-At the end, what is still held counts at its last price.
+At the end, what is still held counts at its last price known then.
 
 **Never sent.** Telegram messages and questions, webhooks, HTTP requests that change
 something, and Record are kept as "would have sent" on each run. Nobody answers a question
@@ -66,8 +66,9 @@ Polymarket's data is as it is now. A backtest hides what was not known yet:
 
 - **Markets** show only once they had started. Until a market actually closed, it reads as
   open, its outcomes at their prices then. Its result shows only after its close.
-- **Price history and trades** stop at the simulated time. The settlement point Polymarket
-  puts at the end of a resolved market's history is dropped.
+- **Price history and trades** stop at the simulated time. A price shows only once its
+  bucket has ended, at the time Polymarket stamped it. See **Prices' grain** below. The
+  settlement point Polymarket puts at the end of a resolved market's history is dropped.
 - **Order books** are the best bid and ask Polythought recorded then, where it recorded
   them (see **Config → Recorded quotes**). Elsewhere a book is made of the historical price
   and the assumed spread, its sizes unknown, and flagged.
@@ -81,6 +82,12 @@ Polymarket's data is as it is now. A backtest hides what was not known yet:
 **Prices' grain.** Polymarket keeps prices a minute apart for the last 7 days, 5 minutes
 apart for 60, 30 minutes apart for 90, and 3 hours apart beyond. A backtest goes by the
 finest kept for its period, and its summary says which.
+
+Each price is stamped at the start of its bucket, and Polymarket does not say whether it is
+the price at that moment or one from the bucket. So a backtest takes a price as known only
+once its bucket has ended. It lags by up to one bucket, and never sees a price early. This
+holds wherever a backtest reads a price: markets' outcome prices, books made of the price,
+fills, resting orders reached by the price, and the value of what is held.
 
 ## Nodes that cannot look back
 
@@ -162,9 +169,9 @@ often:
 ## What it comes to
 
 The summary has the starting cash, the cash at the end, the end equity (cash and what is
-held at its last price), the profit or loss, and how many runs, orders, fills and payouts
-there were. It also has the grain of the prices it went by, and why it stopped early if it
-did.
+held at its last price known), the profit or loss, and how many runs, orders, fills and
+payouts there were. It also has the grain of the prices it went by, which is how far they
+may lag, and why it stopped early if it did.
 
 The equity curve, drawdown, win rate, comparing two backtests, and exports to CSV, a dataset
 and the Python SDK come in a later release.
