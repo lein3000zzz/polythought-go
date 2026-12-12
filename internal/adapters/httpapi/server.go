@@ -56,6 +56,17 @@ type AuthService interface {
 	SetDashboard(ctx context.Context, p auth.Principal, d domain.Dashboard) error
 	SetMarketCaps(ctx context.Context, p auth.Principal, c domain.MarketCaps) error
 
+	// Phones signed in with the companion app.
+	DeviceLogin(ctx context.Context, in auth.DeviceLoginInput) (auth.DeviceTokens, error)
+	CreatePairing(ctx context.Context, p auth.Principal) (auth.Pairing, error)
+	Pair(ctx context.Context, in auth.PairInput) (auth.DeviceTokens, error)
+	RefreshDevice(ctx context.Context, refresh, ip string) (auth.DeviceTokens, error)
+	AuthenticateDevice(ctx context.Context, token string) (auth.Principal, error)
+	ListDevices(ctx context.Context, p auth.Principal) ([]domain.Device, error)
+	RevokeDevice(ctx context.Context, p auth.Principal, id domain.DeviceID) error
+	Challenge(ctx context.Context, p auth.Principal) (auth.Challenge, error)
+	VerifyStepUp(ctx context.Context, p auth.Principal, method, pathAndQuery string, body []byte, nonce, signature string) error
+
 	CreateAPIToken(ctx context.Context, p auth.Principal, name string, expiresAt time.Time, scopes []domain.Scope) (string, domain.APIToken, error)
 	ListAPITokens(ctx context.Context, p auth.Principal) ([]domain.APIToken, error)
 	RevokeAPIToken(ctx context.Context, p auth.Principal, id domain.APITokenID) error
@@ -411,7 +422,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 func (s *Server) routes() {
 	h := s.hertz
 
-	h.Use(s.limitBody(s.maxBody), s.observe, s.authenticate, s.checkOrigin, s.checkScope)
+	h.Use(s.limitBody(s.maxBody), s.observe, s.authenticate, s.checkOrigin, s.checkScope, s.checkPhone)
 	h.NoRoute(func(ctx context.Context, c *app.RequestContext) { s.fail(ctx, c, domain.ErrNotFound) })
 
 	h.GET("/healthz", s.health)
@@ -422,6 +433,16 @@ func (s *Server) routes() {
 	v1 := h.Group("/api/v1")
 
 	v1.GET("/meta", s.getMeta)
+	v1.GET("/version", s.publicVersion) // for the companion app, before anyone signs in
+
+	// Phones signed in with the companion app.
+	v1.POST("/devices/login", s.deviceLogin)
+	v1.POST("/devices/pair", s.pairDevice)
+	v1.POST("/devices/refresh", s.refreshDevice)
+	v1.POST("/devices/challenge", s.requireAuth, s.deviceChallenge)
+	v1.GET("/me/devices", s.requireAuth, s.listDevices)
+	v1.POST("/me/devices/pairing", s.requireAuth, s.createPairing)
+	v1.DELETE("/me/devices/:id", s.requireAuth, s.revokeDevice)
 
 	// The Python SDK this server's version comes with, for pip: anyone may fetch it.
 	v1.GET("/sdk/python/", s.pythonIndex)

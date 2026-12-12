@@ -106,6 +106,16 @@ auth:
   # Environment: POLYTHOUGHT_AUTH_MIN_PASSWORD_LENGTH.
   # min_password_length: 12
 
+  # A phone signed in with the companion app stays signed in while it is used at least
+  # once in this long; unused longer, it signs out. Applies to every phone at once.
+  # Environment: POLYTHOUGHT_AUTH_DEVICE_IDLE_TTL.
+  # device_idle_ttl: "720h"
+
+  # The most phones one user may have signed in with the companion app at once. Past it,
+  # a new phone is refused until one is signed out. Lowering it signs none out.
+  # Environment: POLYTHOUGHT_AUTH_MAX_DEVICES.
+  # max_devices: 10
+
 workflows:
 
   # The most workflows one user may have. Users above it keep theirs but cannot create

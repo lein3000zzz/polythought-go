@@ -161,3 +161,50 @@ func TestInviteUsesMigration(t *testing.T) {
 	require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT used_by FROM invites WHERE code_hash = 'used'`).Scan(&who))
 	assert.Equal(t, "0192f0c4-0000-7000-8000-000000000001", who)
 }
+
+// TestDevicesMigrationDown checks that taking devices away keeps the held actions decided
+// on a phone, as decided in the app, and that they come back cleanly.
+func TestDevicesMigrationDown(t *testing.T) {
+	ctx := context.Background()
+
+	pg, err := pgtest.Start(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = pg.Terminate(ctx) })
+
+	db, err := Open(ctx, pg.DSN)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close(ctx) })
+
+	fsys, err := fs.Sub(migrationFiles, "migrations")
+	require.NoError(t, err)
+
+	provider, err := goose.NewProvider(goose.DialectPostgres, db.SQL, fsys)
+	require.NoError(t, err)
+
+	_, err = provider.UpTo(ctx, 76)
+	require.NoError(t, err)
+
+	created := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	_, err = db.SQL.ExecContext(ctx, `INSERT INTO users (id, email, email_normalized, password_hash, role, created_at, updated_at)
+		VALUES ('0192f0c4-0000-7000-8000-000000000001', 'a@example.com', 'a@example.com', 'x', 'user', $1, $1)`, created)
+	require.NoError(t, err)
+
+	_, err = db.SQL.ExecContext(ctx, `INSERT INTO confirmations (id, owner_id, kind, scopes, what, payload, status, created_at, expires_at,
+		decided_at, decided_via) VALUES ('0192f0c4-0000-7000-8000-0000000000c1', '0192f0c4-0000-7000-8000-000000000001', 'kill_off', '{}',
+		'Turn your kill switch off', '{}', 'confirmed', $1, $1, $1, 'phone')`, created)
+	require.NoError(t, err)
+
+	_, err = db.SQL.ExecContext(ctx, `INSERT INTO devices (id, user_id, name, platform, signing_key, created_at, last_seen_at, refreshed_at)
+		VALUES ('0192f0c4-0000-7000-8000-0000000000d1', '0192f0c4-0000-7000-8000-000000000001', 'Pixel', 'android', 'KEY', $1, $1, $1)`, created)
+	require.NoError(t, err)
+
+	_, err = provider.DownTo(ctx, 75)
+	require.NoError(t, err)
+
+	var via string
+	require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT decided_via FROM confirmations`).Scan(&via))
+	assert.Equal(t, "app", via)
+
+	_, err = provider.UpTo(ctx, 76)
+	require.NoError(t, err)
+}

@@ -58,7 +58,7 @@ var oauthEndpoints = map[string]bool{
 // origin.
 func selfAuthenticating(c *app.RequestContext) bool {
 	path := string(c.Path())
-	return oauthEndpoints[path] || strings.HasPrefix(path, "/hooks/") || strings.HasPrefix(path, "/api/v1/worker/")
+	return oauthEndpoints[path] || deviceEndpoints[path] || strings.HasPrefix(path, "/hooks/") || strings.HasPrefix(path, "/api/v1/worker/")
 }
 
 // oauthMetadata is the authorization server's metadata (RFC 8414), at the server's root;

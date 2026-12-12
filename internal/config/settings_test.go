@@ -58,6 +58,8 @@ func TestSettingsDefaults(t *testing.T) {
 		config.KeySessionAbsoluteTTL:  authCfg.SessionAbsoluteTTL,
 		config.KeyInviteTTL:           authCfg.InviteTTL,
 		config.KeyMinPasswordLength:   authCfg.MinPasswordLength,
+		config.KeyDeviceIdleTTL:       authCfg.DeviceIdleTTL,
+		config.KeyMaxDevices:          authCfg.MaxDevices,
 		config.KeyMaxWorkflows:        limits.Workflows,
 		config.KeyMaxActiveWorkflows:  limits.ActiveWorkflows,
 		config.KeyMaxNodes:            limits.NodesPerFlow,
@@ -185,7 +187,7 @@ func TestSettingsDefaults(t *testing.T) {
 		assert.Equal(t, want, spec(t, key).Default, key)
 	}
 
-	assert.Len(t, registry(t).Specs(), 133, "every setting has a default checked above")
+	assert.Len(t, registry(t).Specs(), 135, "every setting has a default checked above")
 
 	for _, key := range []string{
 		config.KeyTelegramToken, config.KeyBuilderAPIKey, config.KeyBuilderSecret, config.KeyBuilderPassphrase, config.KeyPolygonRPC,

@@ -216,7 +216,7 @@ func TestPhonePrefs(t *testing.T) {
 	assert.Equal(t, map[string]bool{
 		"confirmation_asked": true, "approval_waiting": true, "workflow_failed": true, "workflow_paused": true,
 		"live_trade_failed": true, "agent_spend_80": true, "agent_spend_cap": true, "session_key_expiring": true,
-		"live_order_filled": true, "live_order_refused": true,
+		"live_order_filled": true, "live_order_refused": true, "device_signed_in": true,
 		"live_order_unfilled": false, "live_order_rests": false, "live_order_ended": false,
 		"paper_order_filled": false, "paper_order_refused": false, "paper_order_unfilled": false,
 		"paper_order_rests": false, "paper_order_ended": false,

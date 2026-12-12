@@ -129,6 +129,30 @@ The fewest characters a new password may have. Existing passwords keep working.
 | Default | `12` |
 | Applies | at once |
 
+### Phone sign-out
+
+A phone signed in with the companion app stays signed in while it is used at least once in this long; unused longer, it signs out. Applies to every phone at once.
+
+| | |
+|---|---|
+| Key | `auth.device_idle_ttl` |
+| Environment variable | `POLYTHOUGHT_AUTH_DEVICE_IDLE_TTL` |
+| Kind | duration, e.g. `30s`, `5m`, `168h` |
+| Default | `720h` |
+| Applies | at once |
+
+### Phones per user
+
+The most phones one user may have signed in with the companion app at once. Past it, a new phone is refused until one is signed out. Lowering it signs none out.
+
+| | |
+|---|---|
+| Key | `auth.max_devices` |
+| Environment variable | `POLYTHOUGHT_AUTH_MAX_DEVICES` |
+| Kind | whole number |
+| Default | `10` |
+| Applies | at once |
+
 ## Workflows
 
 ### Workflows per user

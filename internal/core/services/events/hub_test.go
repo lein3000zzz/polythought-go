@@ -2,6 +2,7 @@ package events_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/lein3000zzz/the-watchers/pkg/observability"
 	"github.com/lein3000zzz/the-watchers/pkg/observability/logging"
@@ -32,7 +33,7 @@ func newHub(t *testing.T) *events.Hub {
 func subscribe(t *testing.T, hub *events.Hub, user domain.UserID) *events.Subscription {
 	t.Helper()
 
-	s, err := hub.Subscribe(user)
+	s, err := hub.Subscribe(user, "")
 	require.NoError(t, err)
 	t.Cleanup(s.Close)
 
@@ -140,4 +141,60 @@ func TestHubDropsForSlowSubscribers(t *testing.T) {
 	}
 
 	assert.Len(t, received(stalled), 64, "the buffered events are still delivered")
+}
+
+// Held actions, orders, the kill switch and workflows switched reach their owner alone.
+func TestHubKinds(t *testing.T) {
+	hub := newHub(t)
+	mine := subscribe(t, hub, alice)
+	theirs := subscribe(t, hub, bob)
+
+	since := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+
+	hub.ConfirmationChanged(alice, domain.ConfirmationAsked, domain.Confirmation{ID: "c-1", OwnerID: alice})
+	hub.OrderChanged(domain.OrderEvent{Kind: domain.OrderEventFilled, Order: domain.PlacedOrder{
+		ID: "o-1", OrderRequest: domain.OrderRequest{OwnerID: alice, WorkflowID: "wf-1"},
+	}})
+	hub.KillSwitchChanged(alice, true, since)
+	hub.WorkflowSwitched(alice, "wf-1", domain.SwitchHold, since)
+
+	var got []events.Event
+
+	for range 4 {
+		got = append(got, <-mine.Events())
+	}
+
+	assert.Equal(t, events.KindConfirmation, got[0].Kind)
+	assert.Equal(t, domain.ConfirmationAsked, got[0].Confirmation.Change)
+	assert.Equal(t, domain.ConfirmationID("c-1"), got[0].Confirmation.Confirmation.ID)
+	assert.Equal(t, events.KindOrder, got[1].Kind)
+	assert.Equal(t, domain.OrderID("o-1"), got[1].Order.Order.ID)
+	assert.Equal(t, events.KillSwitchEvent{On: true, Since: since}, got[2].KillSwitch)
+	assert.Equal(t, events.WorkflowEvent{WorkflowID: "wf-1", Switch: domain.SwitchHold, At: since}, got[3].Workflow)
+
+	assert.Empty(t, received(theirs), "never another user's")
+}
+
+// A phone signed out loses its streams at once; the user's others stay.
+func TestHubEndDevice(t *testing.T) {
+	hub := newHub(t)
+
+	browser := subscribe(t, hub, alice)
+
+	phone, err := hub.Subscribe(alice, "d-1")
+	require.NoError(t, err)
+
+	other, err := hub.Subscribe(alice, "d-2")
+	require.NoError(t, err)
+	t.Cleanup(other.Close)
+
+	hub.EndDevice("d-1")
+	hub.EndDevice("") // nothing
+
+	_, open := <-phone.Events()
+	assert.False(t, open)
+
+	hub.ExecutionFinished(alice, execution("ex-1"))
+	assert.Equal(t, []domain.ExecutionID{"ex-1"}, received(browser))
+	assert.Equal(t, []domain.ExecutionID{"ex-1"}, received(other))
 }

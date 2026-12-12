@@ -104,7 +104,8 @@ var Kinds = []Kind{
 	WorkflowFailed, ApprovalWaiting, SessionKeyExpiring, LiveTradeFailed,
 	LiveOrderFilled, LiveOrderRefused, LiveOrderUnfilled, LiveOrderRests, LiveOrderEnded,
 	PaperOrderFilled, PaperOrderRefused, PaperOrderUnfilled, PaperOrderRests, PaperOrderEnded,
-	AgentSpendWarned, AgentSpendCapped, ConfirmationAsked, WorkflowPaused, PluginCrashed, JoinRequested, UpdateAvailable,
+	AgentSpendWarned, AgentSpendCapped, ConfirmationAsked, WorkflowPaused, DeviceSignedIn, PluginCrashed, JoinRequested,
+	UpdateAvailable,
 }
 
 const (
@@ -144,6 +145,7 @@ type Service struct {
 	crashed   chan crashedPlugin
 	requested chan joinRequest
 	released  chan newRelease
+	devices   chan newDevice
 	admins    AdminLister   // optional: without it, admins hear of no crashed plugin
 	tick      time.Duration // how often held order notifications are looked at
 	phone     *phone        // optional: without it, nothing goes to phones
@@ -211,6 +213,7 @@ func New(messenger ports.UserMessenger, prefs ports.NotificationPrefRepository, 
 		crashed:   make(chan crashedPlugin, queueSize),
 		requested: make(chan joinRequest, queueSize),
 		released:  make(chan newRelease, queueSize),
+		devices:   make(chan newDevice, queueSize),
 		tick:      time.Minute,
 		windows:   make(map[windowKey]*window),
 	}
@@ -381,6 +384,8 @@ func (s *Service) Run(ctx context.Context) {
 			s.joinRequested(ctx, jr)
 		case nr := <-s.released:
 			s.updateAvailable(ctx, nr)
+		case nd := <-s.devices:
+			s.deviceSignedIn(ctx, nd)
 		case <-t.C:
 			s.summarise(ctx)
 		}

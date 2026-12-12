@@ -41,6 +41,7 @@ export const server = setupServer(
   // unless a test says.
   http.get('/api/v1/tokens', () => HttpResponse.json({ tokens: [] })),
   http.get('/api/v1/me/grants', () => HttpResponse.json({ grants: [] })),
+  http.get('/api/v1/me/devices', () => HttpResponse.json({ devices: [] })),
   // Every page asks what waits for the user to confirm (D406): nothing, unless a test says.
   http.get('/api/v1/me/confirmations', () => HttpResponse.json({ confirmations: [] })),
   http.get('/api/v1/notifications', () =>

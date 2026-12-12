@@ -1,5 +1,6 @@
 import { useMe } from '@/api/auth'
 import { useTokens } from '@/api/account'
+import { useDevices } from '@/api/devices'
 import { useNotifications } from '@/api/notifications'
 import { useGrants } from '@/api/oauth'
 import { tokens, useAgentSpend } from '@/api/spend'
@@ -18,6 +19,7 @@ export function Overview({ pages }: { pages: typeof settingsPages }) {
   const tokenList = useTokens()
   const credentials = useCredentialList()
   const grants = useGrants()
+  const devices = useDevices()
 
   const count = (n: number, one: string, many: string) =>
     n === 0 ? 'None yet' : `${n} ${n === 1 ? one : many}`
@@ -26,6 +28,7 @@ export function Overview({ pages }: { pages: typeof settingsPages }) {
   const kinds = notifications.data?.notifications
   const said: Record<string, string | undefined> = {
     account: me.data ? `Signed in as ${me.data.email}` : undefined,
+    devices: devices.data && count(devices.data.length, 'phone', 'phones'),
     telegram:
       t &&
       (t.link

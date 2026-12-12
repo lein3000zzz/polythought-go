@@ -247,6 +247,10 @@ func (s *Service) UpdateUser(ctx context.Context, actor Principal, id domain.Use
 			if err := s.repos.Sessions.DeleteForUser(ctx, user.ID, ""); err != nil {
 				return err
 			}
+
+			if err := s.revokeAllDevices(ctx, user.ID); err != nil {
+				return err
+			}
 		}
 
 		updated = user

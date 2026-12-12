@@ -25,6 +25,8 @@ const (
 	// (R18).
 	secureCookie = "__Host-" + sessionCookie
 	principalKey = "principal"
+	// devicePrefix starts a phone's access token; any other bearer token is an API token.
+	devicePrefix = "pd_"
 )
 
 var errServer = errors.New("server error")
@@ -93,7 +95,14 @@ func (s *Server) authenticate(ctx context.Context, c *app.RequestContext) {
 			return
 		}
 
-		p, err := s.auth.AuthenticateToken(ctx, strings.TrimSpace(token))
+		token = strings.TrimSpace(token)
+
+		authenticate := s.auth.AuthenticateToken
+		if strings.HasPrefix(token, devicePrefix) {
+			authenticate = s.auth.AuthenticateDevice // a phone's (checkPhone)
+		}
+
+		p, err := authenticate(ctx, token)
 		if err != nil {
 			s.fail(ctx, c, err)
 			c.Abort()

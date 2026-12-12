@@ -25,62 +25,9 @@ type LoginResult struct {
 // Login checks credentials and opens a session. Unknown emails and wrong passwords give
 // the same error and take the same time.
 func (s *Service) Login(ctx context.Context, in LoginInput) (LoginResult, error) {
-	email := normalizeEmail(in.Email)
-
-	// The IP first, so a client it stops charges nothing else, and keeps nothing more in
-	// the limiter's memory (R4).
-	if !s.limiter.Allow("login:ip:" + in.IP) {
-		s.log.Warn(ctx, "Login rate limited", "ip", in.IP)
-		return LoginResult{}, domain.ErrRateLimited
-	}
-
-	if len(email) > maxEmailLength || len(in.Password) > maxPasswordLength {
-		return LoginResult{}, domain.ErrInvalidCredentials // no account has them
-	}
-
-	// One address from one IP gets few guesses, and from all IPs together many more: a
-	// stranger cannot lock its owner out (R9), nor guess on from many places.
-	if !s.limiter.Allow("login:ip-email:"+in.IP+" "+email) ||
-		(s.accounts != nil && !s.accounts.Allow("login:email:"+email)) {
-		s.log.Warn(ctx, "Login rate limited", "ip", in.IP)
-		return LoginResult{}, domain.ErrRateLimited
-	}
-
-	user, hash, err := s.repos.Users.ByEmail(ctx, email)
-	if errors.Is(err, domain.ErrNotFound) {
-		_, _, _ = s.hasher.Verify(in.Password, s.dummyHash)
-		s.log.Warn(ctx, "Login failed", "ip", in.IP, "reason", "unknown email")
-
-		return LoginResult{}, domain.ErrInvalidCredentials
-	}
-
+	user, err := s.checkCredentials(ctx, in.Email, in.Password, in.IP)
 	if err != nil {
 		return LoginResult{}, err
-	}
-
-	ok, needsRehash, err := s.hasher.Verify(in.Password, hash)
-	if err != nil {
-		return LoginResult{}, err
-	}
-
-	if !ok {
-		s.log.Warn(ctx, "Login failed", "ip", in.IP, "user_id", user.ID, "reason", "wrong password")
-		return LoginResult{}, domain.ErrInvalidCredentials
-	}
-
-	// Checked after the password, so a disabled or unverified account is not revealed to
-	// guessers.
-	if user.Disabled() {
-		return LoginResult{}, domain.ErrUserDisabled
-	}
-
-	if user.EmailVerifiedAt.IsZero() {
-		s.log.Info(ctx, "Login refused: email not verified", "user_id", user.ID)
-		return LoginResult{}, domain.ErrEmailNotVerified
-	}
-
-	if needsRehash {
-		s.rehash(ctx, user.ID, in.Password)
 	}
 
 	token, err := newSecret("")
@@ -111,6 +58,70 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (LoginResult, error)
 	s.log.Info(ctx, "User logged in", "user_id", user.ID, "ip", in.IP)
 
 	return LoginResult{User: user, Session: session, Token: token}, nil
+}
+
+// checkCredentials is the account of an email and password that may sign in, at a
+// browser or on a phone, with the same limits on guessing either way.
+func (s *Service) checkCredentials(ctx context.Context, rawEmail, password, ip string) (domain.User, error) {
+	email := normalizeEmail(rawEmail)
+
+	// The IP first, so a client it stops charges nothing else, and keeps nothing more in
+	// the limiter's memory (R4).
+	if !s.limiter.Allow("login:ip:" + ip) {
+		s.log.Warn(ctx, "Login rate limited", "ip", ip)
+		return domain.User{}, domain.ErrRateLimited
+	}
+
+	if len(email) > maxEmailLength || len(password) > maxPasswordLength {
+		return domain.User{}, domain.ErrInvalidCredentials // no account has them
+	}
+
+	// One address from one IP gets few guesses, and from all IPs together many more: a
+	// stranger cannot lock its owner out (R9), nor guess on from many places.
+	if !s.limiter.Allow("login:ip-email:"+ip+" "+email) ||
+		(s.accounts != nil && !s.accounts.Allow("login:email:"+email)) {
+		s.log.Warn(ctx, "Login rate limited", "ip", ip)
+		return domain.User{}, domain.ErrRateLimited
+	}
+
+	user, hash, err := s.repos.Users.ByEmail(ctx, email)
+	if errors.Is(err, domain.ErrNotFound) {
+		_, _, _ = s.hasher.Verify(password, s.dummyHash)
+		s.log.Warn(ctx, "Login failed", "ip", ip, "reason", "unknown email")
+
+		return domain.User{}, domain.ErrInvalidCredentials
+	}
+
+	if err != nil {
+		return domain.User{}, err
+	}
+
+	ok, needsRehash, err := s.hasher.Verify(password, hash)
+	if err != nil {
+		return domain.User{}, err
+	}
+
+	if !ok {
+		s.log.Warn(ctx, "Login failed", "ip", ip, "user_id", user.ID, "reason", "wrong password")
+		return domain.User{}, domain.ErrInvalidCredentials
+	}
+
+	// Checked after the password, so a disabled or unverified account is not revealed to
+	// guessers.
+	if user.Disabled() {
+		return domain.User{}, domain.ErrUserDisabled
+	}
+
+	if user.EmailVerifiedAt.IsZero() {
+		s.log.Info(ctx, "Login refused: email not verified", "user_id", user.ID)
+		return domain.User{}, domain.ErrEmailNotVerified
+	}
+
+	if needsRehash {
+		s.rehash(ctx, user.ID, password)
+	}
+
+	return user, nil
 }
 
 func (s *Service) rehash(ctx context.Context, id domain.UserID, password string) {
