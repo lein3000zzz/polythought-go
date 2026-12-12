@@ -14,8 +14,13 @@ on:
 permissions:
   contents: read
 
+# A label other than ci starts a run that does nothing: it gets a group of its own, so it
+# never cancels the checks of the same pull request. Dependabot opens its pull requests
+# with two labels at once, and the second used to cancel the run the first had started.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ci-${{ github.event.pull_request.number || github.ref }}-${{
+    github.event.action == 'labeled' && github.event.label.name != 'ci' && 'other-label' || 'checks' }}
   cancel-in-progress: true
 
 env:
