@@ -95,6 +95,30 @@ describe('devices', () => {
     expect(screen.getByText('iPhone').closest('tr')).toHaveTextContent('iOS')
   })
 
+  it('connects a phone only once the phones signed in are listed', async () => {
+    let list: () => void = () => {}
+    const listed = new Promise<void>((resolve) => {
+      list = resolve
+    })
+
+    server.use(
+      signedIn,
+      http.get('/api/v1/me/devices', async () => {
+        await listed
+        return HttpResponse.json({ devices: [pixel] })
+      }),
+    )
+    renderApp('/settings/devices')
+
+    // Otherwise a phone signed in already would be taken for the one the code connects.
+    expect(await screen.findByRole('button', { name: 'Connect a phone' })).toBeDisabled()
+
+    list()
+
+    expect(await screen.findByText('Pixel 9')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Connect a phone' })).toBeEnabled()
+  })
+
   it('is counted on the overview', async () => {
     server.use(
       signedIn,

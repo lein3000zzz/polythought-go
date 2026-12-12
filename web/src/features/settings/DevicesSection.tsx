@@ -58,13 +58,21 @@ export function DevicesSection() {
     return () => clearTimeout(timer)
   }, [out])
 
-  const connect = () =>
+  // A phone new to the list used the code, so the list must be there first: without it,
+  // a phone signed in already would be taken for the new one.
+  const listed = devices.data !== undefined
+
+  const connect = () => {
+    const before = devices.data?.map((d) => d.id)
+    if (!before) return
+
     create.mutate(undefined, {
       onSuccess: (pairing) => {
         setExpired(false)
-        setOut({ ...pairing, before: (devices.data ?? []).map((d) => d.id) })
+        setOut({ ...pairing, before })
       },
     })
+  }
 
   const copy = (text: string, what: string) =>
     void navigator.clipboard.writeText(text).then(() => toast.success(`${what} copied`))
@@ -85,7 +93,7 @@ export function DevicesSection() {
       <div id={jumpId('connect-phone')} className="flex flex-col items-start gap-2">
         {create.isError && <ErrorAlert error={create.error} />}
         {!out && (
-          <Button variant="outline" disabled={create.isPending} onClick={connect}>
+          <Button variant="outline" disabled={create.isPending || !listed} onClick={connect}>
             <Smartphone />
             Connect a phone
           </Button>
@@ -113,7 +121,7 @@ export function DevicesSection() {
           <AlertDescription className="flex flex-col gap-4">
             {expired ? (
               <div className="flex gap-2">
-                <Button size="sm" disabled={create.isPending} onClick={connect}>
+                <Button size="sm" disabled={create.isPending || !listed} onClick={connect}>
                   New code
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => setOut(undefined)}>
