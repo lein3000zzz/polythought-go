@@ -20,7 +20,7 @@ pip install "polythought[pandas]" --find-links https://polythought.example.com/a
 ## Reading
 
 Make an API token under **Settings → API tokens**. Reading takes **Read**. Writing datasets
-and asking models takes **Write datasets and models**.
+and asking models takes **Write datasets and models**. Starting backtests takes **Build**.
 
 ```python
 from polythought import Client
@@ -50,6 +50,29 @@ pt.datasets.row("forecasts", "NYC")  # the row last added with that key
 
 A replace is staged, then swapped in at once. Workflows reading the dataset never see it
 half-written, and a failure part way leaves it as it was.
+
+## Backtests
+
+Replay a workflow, as saved, over a past period on a simulated clock: its orders fill on
+paper against what really traded, and nothing reaches the outside.
+
+```python
+bt = pt.backtests.start("0193…", "2026-06-01", "2026-06-08", cash=500)
+bt = pt.backtests.wait(bt, progress=lambda b: print(b["progress"]["percent"], "%"))
+
+pt.backtests.report(bt)  # P&L, drawdown, win rate, flags, every trade
+pt.backtests.trades_frame(bt)  # a row a trade
+pt.backtests.equity_frame(bt)  # its equity curve, indexed by time
+pt.backtests.orders_frame(bt)  # a row an order
+
+pt.backtests.list()  # yours, the newest first
+pt.backtests.compare(before, after)  # two side by side
+```
+
+- A backtest is queued and runs on the server. `wait` reads it until it ends, or raises
+  `TimeoutError` past `timeout`; `get` reads it once.
+- `trades`, `equity` and `orders` give the same tables as rows, as the CSV has them.
+- Starting and cancelling one take **Build**.
 
 ## Serving a model
 

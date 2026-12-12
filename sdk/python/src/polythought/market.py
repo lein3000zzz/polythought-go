@@ -5,10 +5,11 @@ from __future__ import annotations
 import time
 import warnings
 from collections.abc import Sequence
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import quote
 
+from ._time import rfc3339
 from .types import (
     AddressPosition,
     AddressPositionList,
@@ -103,7 +104,7 @@ class Market:
     ) -> list[MarketTrade]:
         """The archive's trades of a market, every page, once it holds them or wait is up."""
         path = f"/market-data/markets/{quote(market, safe='')}/archived-trades"
-        window: dict[str, Any] = {"since": _rfc3339(since), "until": _rfc3339(until)}
+        window: dict[str, Any] = {"since": rfc3339(since), "until": rfc3339(until)}
         deadline = time.monotonic() + max(wait, 0.0)
 
         while True:
@@ -181,21 +182,3 @@ _ARCHIVE_PAGE = 10_000
 _MAX_WAIT = 30
 
 _TRADE_COLUMNS = ["at", "tokenId", "outcome", "side", "price", "size", "wallet", "txHash"]
-
-
-def _rfc3339(t: datetime | date | str | None) -> str | None:
-    """t as the API takes it, RFC 3339: a date is its midnight, and a time without a zone
-    is UTC. Text that is no ISO time goes as it is, for the API to say what is wrong."""
-    if t is None:
-        return None
-    if isinstance(t, str):
-        text = t
-        try:
-            t = datetime.fromisoformat(text.replace("Z", "+00:00"))
-        except ValueError:
-            return text
-    if not isinstance(t, datetime):
-        t = datetime(t.year, t.month, t.day)
-    if t.tzinfo is None:
-        t = t.replace(tzinfo=timezone.utc)
-    return t.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
