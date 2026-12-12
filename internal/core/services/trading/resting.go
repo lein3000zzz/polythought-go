@@ -106,17 +106,10 @@ func (s *Service) placePaperResting(ctx context.Context, o domain.PlacedOrder, r
 		return s.refuse(ctx, o, fmt.Sprintf("not enough shares: %s to sell, %s held%s", o.Shares, free, restingSells(selling[held.Key()], o)))
 	}
 
-	books, err := s.d.Books.OrderBooks(ctx, o.TokenID)
+	fills, ahead, err := s.crossing(ctx, o, rules.Fees)
 	if err != nil {
-		return domain.PlacedOrder{}, fmt.Errorf("the order book: %w", err)
+		return domain.PlacedOrder{}, err
 	}
-
-	var book domain.OrderBook
-	if len(books) > 0 {
-		book = books[0]
-	}
-
-	fills, _, _ := fill(o.OrderRequest, book, rules.Fees, o.CreatedAt)
 
 	if o.PostOnly && len(fills) > 0 {
 		return s.refuse(ctx, o, "post-only: it would match the book at once")
@@ -136,7 +129,7 @@ func (s *Service) placePaperResting(ctx context.Context, o domain.PlacedOrder, r
 	if left.IsZero() {
 		o.Status, o.Reason = domain.OrderFilled, ""
 	} else {
-		o.QueueAhead = decimal.NewNullDecimal(depth(book, o.Side, o.Price))
+		o.QueueAhead = ahead
 	}
 
 	var change *ports.LedgerChange
@@ -161,6 +154,39 @@ func (s *Service) placePaperResting(ctx context.Context, o domain.PlacedOrder, r
 	}
 
 	return o, nil
+}
+
+// crossing is what of a resting order fills at once, as a FAK would, paying the taker fee,
+// and what rests ahead of the rest at its price: from the live book, or for a backtest from
+// the past.
+func (s *Service) crossing(ctx context.Context, o domain.PlacedOrder, fees domain.FeeSchedule) ([]domain.OrderFill, decimal.NullDecimal, error) {
+	if s.d.Market != nil {
+		taker := o
+		taker.Type = domain.OrderFAK
+
+		fills, _, _, err := s.d.Market.Take(ctx, taker, fees)
+		if err != nil {
+			return nil, decimal.NullDecimal{}, err
+		}
+
+		ahead, err := s.d.Market.Ahead(ctx, o)
+
+		return fills, ahead, err
+	}
+
+	books, err := s.d.Books.OrderBooks(ctx, o.TokenID)
+	if err != nil {
+		return nil, decimal.NullDecimal{}, fmt.Errorf("the order book: %w", err)
+	}
+
+	var book domain.OrderBook
+	if len(books) > 0 {
+		book = books[0]
+	}
+
+	fills, _, _ := fill(o.OrderRequest, book, fees, o.CreatedAt)
+
+	return fills, decimal.NewNullDecimal(depth(book, o.Side, o.Price)), nil
 }
 
 // depth is what rests on the book at exactly a price, on an order's side of it, the bids

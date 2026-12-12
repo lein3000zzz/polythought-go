@@ -146,6 +146,7 @@ packages:
       HookService: {}
       MarketDataService: {}
       TradeArchiveService: {}
+      BacktestService: {}
       DatasetService: {}
       MLModelService: {}
       NotificationService: {}

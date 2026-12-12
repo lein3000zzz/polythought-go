@@ -85,9 +85,10 @@ func serve(ctx context.Context) error {
 			Events: a.markets, Markets: a.markets, Books: a.markets, History: a.markets, Trades: a.markets, Positions: a.markets,
 		}),
 		Geoblock: a.geoblock, Tasks: a.tasks, TaskAgents: a.taskAgents, TradeArchive: a.tradeArchive,
-		Meta:    a.meta,
-		Updates: a.updates,
-		Stats:   a.stats, History: a.history,
+		Backtests: a.backtests,
+		Meta:      a.meta,
+		Updates:   a.updates,
+		Stats:     a.stats, History: a.history,
 		OAuth: a.oauth, Confirmations: a.confirmations,
 		MCP:     mcp,
 		Plugins: a.plugins,
@@ -238,6 +239,12 @@ func serve(ctx context.Context) error {
 	go pruneExecutions(ctx, a, log)
 	go pruneTestRuns(ctx, a, log)
 
+	// Backtests start as their turn comes, the queue looked at again as the settings change;
+	// those past their keeping are deleted hourly, with their runs.
+	go a.backtests.Run(ctx)
+	a.settings.Subscribe(func(*settings.Snapshot) { a.backtests.Wake() })
+	go pruneBacktests(ctx, a, log)
+
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Run() }()
 
@@ -347,6 +354,26 @@ func pruneExecutions(ctx context.Context, a *app, log logging.Logger) {
 			return
 		case <-ticker.C:
 			prune()
+		}
+	}
+}
+
+// pruneBacktests deletes, hourly, the backtests that ended longer ago than they are kept.
+func pruneBacktests(ctx context.Context, a *app, log logging.Logger) {
+	ticker := time.NewTicker(testRunPruneInterval)
+	defer ticker.Stop()
+
+	for {
+		if n, err := a.backtests.Prune(ctx); err != nil {
+			log.Warn(ctx, "Backtest pruning failed", logging.Err(err))
+		} else if n > 0 {
+			log.Info(ctx, "Old backtests pruned", "count", n)
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
 		}
 	}
 }

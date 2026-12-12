@@ -108,6 +108,7 @@ func (*Forecast) Type() engine.NodeType {
 			{Name: "hourly", Label: "Hourly", Kind: engine.ParamBool, Default: false, Description: "Also each hour's temperatures."},
 			unitParam(),
 			{Name: "field", Label: "Forecast field", Kind: engine.ParamString, Default: "forecast", Description: "Where the forecast goes on the item."},
+			engine.InBacktestsParam(),
 		},
 	}
 }

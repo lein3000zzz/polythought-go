@@ -85,7 +85,17 @@ func (s *Service) Call(ctx context.Context, c ports.CodeCall) (ports.CodeResult,
 
 	return s.runner.Run(ports.WithCodeOwner(ctx, c.Owner), ports.CodeJob{
 		Source: code.Script, Entry: code.Invoke, Input: input, Host: s.host(c.Owner, domain.WorkflowID(c.Execution.WorkflowID)), Limits: c.Limits,
+		Clock: clockOf(ctx),
 	})
+}
+
+// clockOf is the time a backtest's code goes by, for its Date: zero for the real time.
+func clockOf(ctx context.Context) time.Time {
+	if c := ports.ClockOf(ctx); c != nil {
+		return c.Now()
+	}
+
+	return time.Time{}
 }
 
 // host answers the SDK's data requests for owner, whose workflow runs the code. Errors go
@@ -111,9 +121,9 @@ func (s *Service) host(owner domain.UserID, workflow domain.WorkflowID) ports.Co
 		case "holdings.cap":
 			answer, err = s.marketCap(ctx, owner, workflow, args)
 		case "priceHistory.get":
-			answer, err = s.priceHistory(ctx, args, s.now())
+			answer, err = s.priceHistory(ctx, args, ports.Now(ctx, s.now))
 		case "zone":
-			answer, err = zoneOf(args, s.now())
+			answer, err = zoneOf(args, ports.Now(ctx, s.now))
 		default:
 			return nil, fmt.Errorf("there is no data request %q", name)
 		}

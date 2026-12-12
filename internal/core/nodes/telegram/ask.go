@@ -115,7 +115,7 @@ func (n *Ask) Run(ctx context.Context, rc engine.RunContext, in engine.Ports) (e
 		return nil, err
 	}
 
-	asked := n.now()
+	asked := ports.Now(ctx, n.now)
 
 	id, err := n.asker.AskUser(ctx, rc.OwnerID, ports.Question{HTML: question, Options: options, ExecutionID: rc.ExecutionID, Key: key})
 	if err != nil {
@@ -143,7 +143,7 @@ func (n *Ask) Resume(ctx context.Context, rc engine.RunContext, in engine.Ports,
 
 	if r.TimedOut && st.Remind {
 		// A reminder that does not arrive is no reason to give up on the answer.
-		_ = n.reminder.RemindQuestion(ctx, rc.OwnerID, rc.WorkflowID, st.Message, st.Deadline.Sub(n.now()))
+		_ = n.reminder.RemindQuestion(ctx, rc.OwnerID, rc.WorkflowID, st.Message, st.Deadline.Sub(ports.Now(ctx, n.now)))
 
 		st.Remind = false
 

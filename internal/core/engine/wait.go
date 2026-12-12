@@ -206,15 +206,30 @@ const maxEndedWaits = 5
 // endWait ends at once a wait in a run in a sandbox, which never waits: one for an answer
 // with what the sandbox was given for the node, or else the run stops there; one for a
 // time as if its time had come. The node then finishes its run, as it would on resuming.
+//
+// A backtest's run goes by a simulated clock instead: a wait moves the clock on to its end
+// rather than sleep, and a question nobody can answer in the past times out at its end.
 func (x *execution) endWait(ctx context.Context, p *pause) error {
+	sim, simulated := ports.Simulated(ctx)
+
 	for range maxEndedWaits {
 		r := Resumption{State: p.wait.State}
 
-		if p.wait.Key == "" {
+		switch {
+		case p.wait.Key == "" && simulated:
+			r.TimedOut = true
+
+			if err := sim.Until(ctx, p.wait.Until); err != nil {
+				x.stopWait(p.node)
+				return err
+			}
+
+		case p.wait.Key == "":
 			r.TimedOut = true
 			x.sandbox.Note(p.node, fmt.Sprintf("It would have waited until %s. A test run does not wait: it went on at once.",
 				p.wait.Until.UTC().Format(time.RFC3339)))
-		} else {
+
+		default:
 			payload, given, err := x.sandbox.Answer(p.node, p.wait.Question, p.wait.Task)
 			if err != nil {
 				err = fmt.Errorf("node %q: %w", p.node, err)
@@ -223,13 +238,25 @@ func (x *execution) endWait(ctx context.Context, p *pause) error {
 				return err
 			}
 
-			if !given {
+			switch {
+			case given:
+				r.Payload = payload
+			case simulated:
+				// Nobody answers in a backtest: the question times out at its end, as one
+				// nobody answered would.
+				x.sandbox.Note(p.node, "Nobody answers in a backtest: it timed out at its end.")
+
+				r.TimedOut = true
+
+				if err := sim.Until(ctx, p.wait.Until); err != nil {
+					x.stopWait(p.node)
+					return err
+				}
+			default:
 				x.stopWait(p.node)
 
 				return fmt.Errorf("%w at node %q: it asks, and the test run was given no answer for it", ErrStopped, p.node)
 			}
-
-			r.Payload = payload
 		}
 
 		err := x.resumeNode(ctx, p.node, p.in, r)
@@ -251,7 +278,7 @@ func (x *execution) endWait(ctx context.Context, p *pause) error {
 // stopWait marks the run that waited, where a run in a sandbox stopped, as cancelled.
 func (x *execution) stopWait(id domain.NodeID) {
 	if run, ok := x.waitingRun(id); ok {
-		run.Status, run.FinishedAt = domain.NodeRunCancelled, x.executor.now()
+		run.Status, run.FinishedAt = domain.NodeRunCancelled, x.now()
 		_ = x.exec.UpdateRun(run)
 	}
 }

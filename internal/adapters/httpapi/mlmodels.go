@@ -173,6 +173,9 @@ type workerTaskDTO struct {
 	Schema any `json:"schema,omitempty" validate:"optional"`
 	// Deadline is when its asker stops waiting.
 	Deadline time.Time `json:"deadline" format:"date-time"`
+	// Now is the time a backtest asks at, on its simulated clock: answer as of then, as far
+	// as the model can. Absent for a real run, which asks now.
+	Now *time.Time `json:"now,omitempty" validate:"optional" format:"date-time"`
 } // @name WorkerTask
 
 //nolint:unused // the body as documented; answerBody reads it
@@ -611,7 +614,7 @@ func (s *Server) workerNext(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	task := workerTaskDTO{ID: r.ID, Items: make([]any, len(r.Items)), Schema: asAny(r.Schema), Deadline: r.Deadline}
+	task := workerTaskDTO{ID: r.ID, Items: make([]any, len(r.Items)), Schema: asAny(r.Schema), Deadline: r.Deadline, Now: r.Now}
 	for i, it := range r.Items {
 		task.Items[i] = asAny(it)
 	}

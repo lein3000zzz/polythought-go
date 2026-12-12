@@ -1,0 +1,437 @@
+package backtests
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/lein3000zzz/the-watchers/pkg/observability/logging"
+	"github.com/shopspring/decimal"
+
+	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/engine"
+	"github.com/lein3000zzz/polythought-go/internal/core/nodes/triggers"
+	"github.com/lein3000zzz/polythought-go/internal/core/ports"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/testruns"
+)
+
+// sim is one backtest as it runs: its clock, its sandbox, what it read of Polymarket, and
+// what it flags.
+type sim struct {
+	d     *Service
+	b     domain.Backtest
+	set   Settings
+	grain time.Duration
+	clock *clock
+	flags flags
+	sb    *testruns.Sandbox
+	plan  plan
+
+	mu      sync.Mutex
+	markets map[domain.MarketID]domain.Market // as Polymarket has them now
+	byToken map[domain.TokenID]domain.MarketID
+	worths  map[domain.WalletAddress]decimal.Decimal
+
+	// progress is told after each run and each step of the clock, to keep how far it has
+	// come every so often.
+	progress func()
+
+	// What it has come to.
+	runs    int
+	equity  []domain.EquityPoint
+	saved   int // equity points kept so far
+	stopped string
+}
+
+// flag keeps something the backtest did otherwise than the past would have, at the node
+// whose work is under ctx, and notes it on that run's record.
+func (s *sim) flag(ctx context.Context, kind, text string) {
+	node := ports.NodeAt(ctx)
+	s.flags.add(kind, node, text)
+
+	if sb := ports.SandboxOf(ctx); sb != nil && node != "" {
+		sb.Note(node, text)
+	}
+}
+
+// remember keeps a market as Polymarket has it now, and its tokens'.
+func (s *sim) remember(m domain.Market) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.markets[m.ID]; !ok {
+		s.markets[m.ID] = m
+	}
+
+	for _, o := range m.Outcomes {
+		if o.TokenID != "" {
+			s.byToken[o.TokenID] = m.ID
+		}
+	}
+}
+
+// market is a market as Polymarket has it now, read once.
+func (s *sim) market(ctx context.Context, id domain.MarketID) (domain.Market, error) {
+	s.mu.Lock()
+	m, ok := s.markets[id]
+	s.mu.Unlock()
+
+	if ok {
+		return m, nil
+	}
+
+	m, err := s.d.deps.Markets.GetMarket(ctx, id)
+	if err != nil {
+		return domain.Market{}, err
+	}
+
+	s.remember(m)
+
+	return m, nil
+}
+
+// tokenMarket is the market a token is an outcome of, if one was read.
+func (s *sim) tokenMarket(token domain.TokenID) domain.MarketID {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.byToken[token]
+}
+
+// marketOfToken is the market a token is an outcome of, read if it was not.
+func (s *sim) marketOfToken(ctx context.Context, token domain.TokenID) (domain.Market, error) {
+	if id := s.tokenMarket(token); id != "" {
+		return s.market(ctx, id)
+	}
+
+	yes, no := true, false
+
+	for _, closed := range []*bool{&no, &yes} {
+		page, err := s.d.deps.Markets.ListMarkets(ctx, ports.MarketFilter{TokenIDs: []domain.TokenID{token}, Closed: closed, Limit: 1})
+		if err != nil {
+			return domain.Market{}, err
+		}
+
+		if len(page.Items) > 0 {
+			s.remember(page.Items[0])
+			return page.Items[0], nil
+		}
+	}
+
+	return domain.Market{}, domain.ErrNotFound
+}
+
+// tick is a token's market's tick size, a cent when it is not known.
+func (s *sim) tick(ctx context.Context, token domain.TokenID) decimal.Decimal {
+	if m, err := s.marketOfToken(ctx, token); err == nil && m.TickSize.IsPositive() {
+		return m.TickSize
+	}
+
+	return hundredth
+}
+
+// quote is the best bid and ask Polythought recorded for a token at t, while it was fresh:
+// the recorder writes one at least hourly while it records a token, so one older is a gap
+// in recording, not a quiet market.
+func (s *sim) quote(ctx context.Context, token domain.TokenID, t time.Time) (domain.Quote, bool, error) {
+	if s.d.deps.Quotes == nil {
+		return domain.Quote{}, false, nil
+	}
+
+	q, err := s.d.deps.Quotes.QuoteAt(ctx, token, t)
+
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return domain.Quote{}, false, nil
+	case err != nil:
+		return domain.Quote{}, false, err
+	case t.Sub(q.At) > quoteFresh:
+		return domain.Quote{}, false, nil
+	}
+
+	return q, true, nil
+}
+
+// worth is what a trader's portfolio is worth now, read once for the whole backtest.
+func (s *sim) worth(ctx context.Context, wallet domain.WalletAddress) (decimal.Decimal, error) {
+	s.mu.Lock()
+	w, ok := s.worths[wallet]
+	s.mu.Unlock()
+
+	if ok {
+		return w, nil
+	}
+
+	if s.d.deps.Portfolios == nil {
+		return decimal.Zero, fmt.Errorf("%w: a portfolio's value", testruns.ErrNotInBacktest)
+	}
+
+	w, err := s.d.deps.Portfolios.PortfolioValue(ctx, wallet)
+	if err != nil {
+		return decimal.Zero, err
+	}
+
+	s.mu.Lock()
+	s.worths[wallet] = w
+	s.mu.Unlock()
+
+	return w, nil
+}
+
+// trigger is one of the workflow's triggers, as the backtest fires it.
+type trigger struct {
+	node   domain.NodeID
+	params engine.Params
+	next   func(after time.Time) time.Time // a schedule's
+	due    time.Time                       // a schedule's next time; zero for none
+	orders bool                            // Order activity
+}
+
+// run replays the backtest's period, its runs one after the other in its simulated time,
+// and says what it came to. It stops early as ctx is done, or at its runs' cap.
+func (s *sim) run(ctx context.Context) error {
+	ctx = ports.WithClock(ctx, s.clock)
+	ctx = ports.WithUser(ctx, s.b.OwnerID)
+
+	s.point(ctx, s.b.From)
+
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		next := s.nextDue()
+
+		if next.IsZero() || !next.Before(s.b.To) {
+			if err := s.advance(ctx, s.b.To); err != nil {
+				return err
+			}
+
+			break
+		}
+
+		if err := s.advance(ctx, next); err != nil {
+			return err
+		}
+
+		if s.capped() {
+			break
+		}
+
+		for _, tr := range s.plan.triggers {
+			if tr.next == nil || !tr.due.Equal(next) {
+				continue
+			}
+
+			if err := s.fire(ctx, tr, next); err != nil {
+				return err
+			}
+
+			if s.capped() {
+				break
+			}
+		}
+
+		if s.capped() {
+			break
+		}
+	}
+
+	return nil
+}
+
+// nextDue is when the next schedule fires: zero for none.
+func (s *sim) nextDue() time.Time {
+	var next time.Time
+
+	for _, tr := range s.plan.triggers {
+		if tr.next != nil && !tr.due.IsZero() && (next.IsZero() || tr.due.Before(next)) {
+			next = tr.due
+		}
+	}
+
+	return next
+}
+
+// advance moves the clock on to t, doing what falls due on the way.
+func (s *sim) advance(ctx context.Context, t time.Time) error {
+	if err := s.clock.move(ctx, t); err != nil {
+		return err
+	}
+
+	s.progress()
+
+	return s.events(ctx)
+}
+
+// events runs the workflow's Order activity triggers on what happened to its orders.
+// Nothing happens to orders between runs until fills come from the past.
+func (s *sim) events(context.Context) error {
+	return nil
+}
+
+// fire runs a schedule at due, when the clock came to it; and says when it fires next.
+func (s *sim) fire(ctx context.Context, tr *trigger, due time.Time) error {
+	at := s.clock.Now()
+
+	if err := s.execute(ctx, tr.node, triggers.ScheduleFired(at, due, false)); err != nil {
+		return err
+	}
+
+	// A time that came while the run was still going is passed over, as a real schedule
+	// drops it.
+	after := s.clock.Now()
+	tr.due = tr.next(due)
+
+	if !tr.due.IsZero() && tr.due.Before(after) {
+		for !tr.due.IsZero() && tr.due.Before(after) {
+			tr.due = tr.next(tr.due)
+		}
+
+		s.flags.add(domain.FlagDropped, tr.node, "A time of this schedule came while a run was still going, as a Wait "+
+			"went on, and was passed over, as a real schedule drops it.")
+	}
+
+	return s.events(ctx)
+}
+
+// execute runs the workflow once from a trigger, at the clock, in the backtest's sandbox.
+func (s *sim) execute(ctx context.Context, node domain.NodeID, out engine.Ports) error {
+	s.sb.BeginRun()
+
+	res, err := s.d.deps.Executor.Execute(ctx, s.b.Workflow, node, out,
+		engine.KeepSamples(), engine.By(domain.Actor{}), engine.InSandbox(s.sb), engine.Skip(s.plan.skip...))
+	if err != nil {
+		return err
+	}
+
+	s.runs++
+
+	// The claims it made are held only by the orders placed for their items now.
+	s.sb.Trading().RunEnded(context.WithoutCancel(ctx), s.b.Workflow.ID, res.Execution.ID)
+
+	s.point(ctx, s.clock.Now())
+	s.progress()
+
+	return ctx.Err()
+}
+
+// capped says the backtest's runs reached the most it may have, noting it once.
+func (s *sim) capped() bool {
+	if s.runs < s.set.MaxRuns {
+		return false
+	}
+
+	if s.stopped == "" {
+		s.stopped = fmt.Sprintf("Stopped at %s, at the most runs a backtest may have, %d.",
+			s.clock.Now().UTC().Format(time.RFC3339), s.set.MaxRuns)
+	}
+
+	return true
+}
+
+// point keeps what the account was worth at t, at most one point an hour of the simulated
+// time, the hour's last.
+func (s *sim) point(ctx context.Context, t time.Time) {
+	cash, equity := s.worthAt(ctx, t)
+	p := domain.EquityPoint{At: t.UTC(), Cash: cash, Equity: equity}
+
+	if n := len(s.equity); n > 0 && n > s.saved && s.equity[n-1].At.Truncate(time.Hour).Equal(t.Truncate(time.Hour)) {
+		s.equity[n-1] = p
+		return
+	}
+
+	s.equity = append(s.equity, p)
+}
+
+// worthAt is the account's cash, and its cash and holdings at their last prices at t. A
+// holding with no price then counts at nothing.
+func (s *sim) worthAt(ctx context.Context, t time.Time) (decimal.Decimal, decimal.Decimal) {
+	cash, holdings := s.sb.Account(ctx)
+	equity := cash
+
+	for _, h := range holdings {
+		pt, ok, err := s.d.deps.Prices.At(ctx, h.TokenID, s.grain, t)
+		if err != nil || !ok {
+			continue
+		}
+
+		equity = equity.Add(h.Shares.Mul(pt.Price))
+	}
+
+	return cash, equity
+}
+
+// summary is what the backtest came to so far: its money, its runs and orders, and its
+// flags. Open positions count at their last prices at the clock.
+func (s *sim) summary(ctx context.Context) *domain.BacktestSummary {
+	at := s.clock.Now()
+	cash, equity := s.worthAt(ctx, at)
+
+	sum := &domain.BacktestSummary{
+		StartCash: s.b.Cash, Cash: cash, EndEquity: equity, PnL: equity.Sub(s.b.Cash), Runs: s.runs,
+		Grain: s.grain, Stopped: s.stopped, Flags: s.flags.all(),
+	}
+
+	for _, o := range s.sb.Orders() {
+		if o.Type == domain.OrderSettle {
+			sum.Payouts++
+			continue
+		}
+
+		sum.Orders++
+
+		for _, f := range o.Fills {
+			if f.Status != domain.FillFailed {
+				sum.Fills++
+			}
+		}
+	}
+
+	slices.SortStableFunc(sum.Flags, func(a, b domain.BacktestFlag) int { return cmp.Compare(a.Kind, b.Kind) })
+
+	return sum
+}
+
+// unpriced flags the holdings that have no price at the end, counted at nothing.
+func (s *sim) unpriced(ctx context.Context) {
+	_, holdings := s.sb.Account(ctx)
+
+	for _, h := range holdings {
+		if _, ok, err := s.d.deps.Prices.At(ctx, h.TokenID, s.grain, s.clock.Now()); err == nil && !ok {
+			s.flags.add(domain.FlagNote, "", fmt.Sprintf("Holding %s had no price at the end and counts at nothing.", h.TokenID))
+		}
+	}
+}
+
+// keep saves how the backtest stands, and the equity points not kept yet.
+func (s *sim) keep(ctx context.Context, b *domain.Backtest) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+
+	b.Progress = domain.BacktestProgress{At: s.clock.Now(), Runs: s.runs}
+	b.Summary = s.summary(ctx)
+
+	if err := s.d.deps.Repo.SaveBacktest(ctx, *b); err != nil {
+		s.d.log.Warn(ctx, "Backtest not saved", "backtest_id", b.ID, logging.Err(err))
+	}
+
+	// The last point may still change, until its hour is over.
+	upto := len(s.equity)
+	if !b.Status.Ended() {
+		upto--
+	}
+
+	if upto > s.saved {
+		if err := s.d.deps.Repo.AddEquity(ctx, b.ID, s.equity[s.saved:upto]); err != nil {
+			s.d.log.Warn(ctx, "Backtest's equity not saved", "backtest_id", b.ID, logging.Err(err))
+			return
+		}
+
+		s.saved = upto
+	}
+}

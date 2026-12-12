@@ -34,6 +34,7 @@ type executionsTable struct {
 	ByName          postgres.ColumnString
 	ByConfirmed     postgres.ColumnBool
 	Test            postgres.ColumnString
+	BacktestID      postgres.ColumnString
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -92,8 +93,9 @@ func newExecutionsTableImpl(schemaName, tableName, alias string) executionsTable
 		ByNameColumn          = postgres.StringColumn("by_name")
 		ByConfirmedColumn     = postgres.BoolColumn("by_confirmed")
 		TestColumn            = postgres.StringColumn("test")
-		allColumns            = postgres.ColumnList{IDColumn, WorkflowIDColumn, WorkflowVersionColumn, TriggeredByColumn, StatusColumn, StartedAtColumn, FinishedAtColumn, ErrorColumn, RunsColumn, WaitingOnColumn, WaitingUntilColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn, TestColumn}
-		mutableColumns        = postgres.ColumnList{WorkflowIDColumn, WorkflowVersionColumn, TriggeredByColumn, StatusColumn, StartedAtColumn, FinishedAtColumn, ErrorColumn, RunsColumn, WaitingOnColumn, WaitingUntilColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn, TestColumn}
+		BacktestIDColumn      = postgres.StringColumn("backtest_id")
+		allColumns            = postgres.ColumnList{IDColumn, WorkflowIDColumn, WorkflowVersionColumn, TriggeredByColumn, StatusColumn, StartedAtColumn, FinishedAtColumn, ErrorColumn, RunsColumn, WaitingOnColumn, WaitingUntilColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn, TestColumn, BacktestIDColumn}
+		mutableColumns        = postgres.ColumnList{WorkflowIDColumn, WorkflowVersionColumn, TriggeredByColumn, StatusColumn, StartedAtColumn, FinishedAtColumn, ErrorColumn, RunsColumn, WaitingOnColumn, WaitingUntilColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn, TestColumn, BacktestIDColumn}
 		defaultColumns        = postgres.ColumnList{ErrorColumn, WaitingOnColumn, ByHowColumn, ByGrantColumn, ByTokenColumn, ByNameColumn, ByConfirmedColumn}
 	)
 
@@ -118,6 +120,7 @@ func newExecutionsTableImpl(schemaName, tableName, alias string) executionsTable
 		ByName:          ByNameColumn,
 		ByConfirmed:     ByConfirmedColumn,
 		Test:            TestColumn,
+		BacktestID:      BacktestIDColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

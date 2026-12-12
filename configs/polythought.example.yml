@@ -408,6 +408,46 @@ archive:
   # Environment: POLYTHOUGHT_ARCHIVE_FILLS.
   # fills: 2
 
+backtests:
+
+  # Let users replay a workflow over a past period on a simulated clock, to see what it
+  # would have done: its orders fill on paper against history, and nothing it does
+  # reaches the outside. They run on the server in the background, one per user at a
+  # time. Off, none starts; those running finish. Applies at once.
+  # Environment: POLYTHOUGHT_BACKTESTS_ENABLED.
+  # enabled: true
+
+  # The longest period a backtest may replay. Polymarket keeps prices a minute apart for
+  # 7 days, 5 minutes apart for 60 and 30 minutes apart for 90; beyond, 3 hours apart.
+  # Environment: POLYTHOUGHT_BACKTESTS_MAX_PERIOD.
+  # max_period: "2160h"
+
+  # The most runs one backtest may have. One that reaches it stops there, saying so, its
+  # summary as it stood then. Each run is kept as an execution of the backtest's.
+  # Environment: POLYTHOUGHT_BACKTESTS_MAX_RUNS.
+  # max_runs: 10000
+
+  # Backtests that ended longer ago than this are deleted with their runs, hourly.
+  # Environment: POLYTHOUGHT_BACKTESTS_KEEP.
+  # keep: "720h"
+
+  # How many backtests run at once on the server, each a different user's; the rest wait
+  # their turn. Applies to the next to start.
+  # Environment: POLYTHOUGHT_BACKTESTS_CONCURRENCY.
+  # concurrency: 2
+
+  # How soon after an order a real trade must come for the order to fill against it: a
+  # trade at or better than its price, within this long after it, fills it, no more than
+  # that trade's size.
+  # Environment: POLYTHOUGHT_BACKTESTS_FILL_WINDOW.
+  # fill_window: "5m"
+
+  # Where there are no past trades to fill against, an order fills at the historical
+  # price plus this much for a buy, or less this much for a sell, flagged in the report.
+  # Books where nothing was recorded are made the same way.
+  # Environment: POLYTHOUGHT_BACKTESTS_ASSUMED_SPREAD.
+  # assumed_spread: 2
+
 agents:
 
   # The most a user's AI agent nodes may spend in a calendar month, UTC, in dollars to

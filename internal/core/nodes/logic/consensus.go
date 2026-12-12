@@ -105,7 +105,7 @@ func (c *Consensus) Run(ctx context.Context, rc engine.RunContext, in engine.Por
 	}
 
 	out := engine.Ports{}
-	now := c.now()
+	now := ports.Now(ctx, c.now)
 
 	// In the order they came: a trade agrees with the ones before it, this run's too.
 	for i, item := range in[engine.DefaultPort] {

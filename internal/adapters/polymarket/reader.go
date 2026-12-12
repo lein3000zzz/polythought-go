@@ -216,7 +216,14 @@ func (r *Reader) PriceHistory(ctx context.Context, f ports.PriceHistoryFilter) (
 		}
 	}
 
-	return mapPage(page, toPricePoint), nil
+	out := mapPage(page, toPricePoint)
+
+	// The settlement point comes last, on the last page.
+	if last := len(page.Items) - 1; page.NextCursor == "" && last >= 0 && page.Items[last].ResolutionSeconds == 0 {
+		out.Items[last].Settlement = true
+	}
+
+	return out, nil
 }
 
 // notFound makes client not-found errors match domain.ErrNotFound, keeping the original.

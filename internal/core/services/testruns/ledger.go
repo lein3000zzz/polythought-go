@@ -22,6 +22,9 @@ type ledger struct {
 	accounts map[domain.WorkflowID]domain.PaperAccount
 	holdings map[domain.HoldingKey]domain.Holding
 	orders   []domain.PlacedOrder // the oldest first
+
+	// touched are the orders placed or changed since the mark: a backtest's run's.
+	touched map[domain.OrderID]bool
 }
 
 func newLedger() *ledger {
@@ -286,6 +289,7 @@ func (l *ledger) Record(_ context.Context, o domain.PlacedOrder, c *ports.Ledger
 
 	o.Claims = slices.Clone(o.Claims)
 	l.orders = append(l.orders, o)
+	l.touch(o.ID)
 
 	return nil
 }
@@ -305,6 +309,7 @@ func (l *ledger) Update(_ context.Context, o domain.PlacedOrder, c *ports.Ledger
 
 	o.Claims = l.orders[i].Claims // as the database leaves them
 	l.orders[i] = o
+	l.touch(o.ID)
 
 	return nil
 }
@@ -399,6 +404,38 @@ func (l *ledger) WorkflowOpenOrders(_ context.Context, w domain.WorkflowID, mode
 }
 
 // ordersWhere are the orders that match, the oldest first.
+// mark starts counting the orders placed or changed from now, for a backtest's run.
+func (l *ledger) mark() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.touched = map[domain.OrderID]bool{}
+}
+
+// touch counts an order as placed or changed since the mark, if there is one. The caller
+// holds the lock.
+func (l *ledger) touch(id domain.OrderID) {
+	if l.touched != nil {
+		l.touched[id] = true
+	}
+}
+
+// touchedOrders are the orders placed or changed since the mark, the oldest first.
+func (l *ledger) touchedOrders() []domain.PlacedOrder {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	var out []domain.PlacedOrder
+
+	for _, o := range l.orders {
+		if l.touched[o.ID] {
+			out = append(out, o)
+		}
+	}
+
+	return out
+}
+
 func (l *ledger) ordersWhere(match func(domain.PlacedOrder) bool) []domain.PlacedOrder {
 	l.mu.Lock()
 	defer l.mu.Unlock()

@@ -31,6 +31,7 @@ import (
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
+	"github.com/tetratelabs/wazero/sys"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
@@ -391,7 +392,7 @@ func (r *Runner) code(ctx context.Context, source string, st *state) ([]byte, er
 func (r *Runner) compile(ctx context.Context, source, filename string, st *state) ([]byte, error) {
 	r.compiles.Add(1)
 
-	mod, err := r.instance(ctx)
+	mod, err := r.instance(ctx, time.Time{})
 	if err != nil {
 		return nil, err
 	}
@@ -426,7 +427,7 @@ func (r *Runner) compile(ctx context.Context, source, filename string, st *state
 
 // call runs the job's code in a fresh instance of the engine, leaving the outcome in st.
 func (r *Runner) call(ctx context.Context, job ports.CodeJob, st *state, code []byte) error {
-	mod, err := r.instance(ctx)
+	mod, err := r.instance(ctx, job.Clock)
 	if err != nil {
 		return err
 	}
@@ -459,14 +460,32 @@ func (r *Runner) call(ctx context.Context, job ports.CodeJob, st *state, code []
 	return st.read(ctx, mod)
 }
 
-// instance is a fresh instance of the engine, for one compile or one run.
-func (r *Runner) instance(ctx context.Context) (api.Module, error) {
-	return r.rt.InstantiateModule(ctx, r.engine, wazero.NewModuleConfig().
+// instance is a fresh instance of the engine, for one compile or one run. Its time of
+// day is the real one, or, for a backtest, starts at clock and goes on as the run does.
+func (r *Runner) instance(ctx context.Context, clock time.Time) (api.Module, error) {
+	cfg := wazero.NewModuleConfig().
 		WithName("").
 		WithStartFunctions("_initialize").
 		WithSysWalltime().
 		WithSysNanotime().
-		WithRandSource(rand.Reader))
+		WithRandSource(rand.Reader)
+
+	if !clock.IsZero() {
+		cfg = cfg.WithWalltime(simulated(clock), sys.ClockResolution(time.Millisecond))
+	}
+
+	return r.rt.InstantiateModule(ctx, r.engine, cfg)
+}
+
+// simulated is a time of day that starts at clock and goes on as the real one does.
+func simulated(clock time.Time) sys.Walltime {
+	began := time.Now()
+
+	return func() (int64, int32) {
+		t := clock.Add(time.Since(began))
+
+		return t.Unix(), int32(t.Nanosecond())
+	}
 }
 
 // place copies b into the instance, with a NUL byte after it, and says where; 0 when

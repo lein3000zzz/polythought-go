@@ -62,7 +62,7 @@ func (*PriceChange) Type() engine.NodeType {
 
 func (n *PriceChange) Run(ctx context.Context, rc engine.RunContext, in engine.Ports) (engine.Ports, error) {
 	out := engine.Ports{}
-	now := n.now()
+	now := ports.Now(ctx, n.now)
 
 	for i, item := range in[engine.DefaultPort] {
 		src := engine.ItemRef{Port: engine.DefaultPort, Index: i}

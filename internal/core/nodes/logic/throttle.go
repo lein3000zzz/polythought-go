@@ -137,7 +137,7 @@ func (t *Throttle) Run(ctx context.Context, rc engine.RunContext, in engine.Port
 		byKey[key] = append(byKey[key], e)
 	}
 
-	now := t.now()
+	now := ports.Now(ctx, t.now)
 	through := map[string]bool{}
 	claims := map[string]domain.Claim{} // filling: each item's, by its member
 

@@ -108,6 +108,8 @@ var routeScopes = map[string]access{
 	"POST /api/v1/workflows/:id/run":                    need(domain.ScopeBuild),
 	"POST /api/v1/workflows/:id/test-runs":              need(domain.ScopeBuild), // it changes nothing real, but runs it, credentials and all
 	"POST /api/v1/workflows/:id/test-runs/trades":       need(domain.ScopeRead),  // it reads, running nothing
+	"POST /api/v1/workflows/:id/backtests":              need(domain.ScopeBuild), // as a test run, over a past period
+	"POST /api/v1/workflows/:id/backtests/:bid/cancel":  need(domain.ScopeBuild),
 	"POST /api/v1/workflows/:id/executions/:eid/cancel": need(domain.ScopeBuild),
 	// A run's task is the user's to hand back or answer at a browser; agents answer theirs
 	// over MCP (D413).

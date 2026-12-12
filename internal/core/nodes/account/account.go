@@ -285,7 +285,7 @@ func (n *Balance) Run(ctx context.Context, rc engine.RunContext, in engine.Ports
 			"walletId": string(id),
 			"signer":   string(creds.Signer),
 			"balance":  balance,
-			"at":       n.now().UTC(),
+			"at":       ports.Now(ctx, n.now).UTC(),
 		}})
 
 		return nil

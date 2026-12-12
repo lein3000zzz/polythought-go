@@ -510,6 +510,84 @@ func (_c *MockDatasetRepository_Latest_Call) RunAndReturn(run func(ctx context.C
 	return _c
 }
 
+// LatestBefore provides a mock function for the type MockDatasetRepository
+func (_mock *MockDatasetRepository) LatestBefore(ctx context.Context, id domain.DatasetID, key string, before time.Time) (domain.DatasetRow, error) {
+	ret := _mock.Called(ctx, id, key, before)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LatestBefore")
+	}
+
+	var r0 domain.DatasetRow
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.DatasetID, string, time.Time) (domain.DatasetRow, error)); ok {
+		return returnFunc(ctx, id, key, before)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.DatasetID, string, time.Time) domain.DatasetRow); ok {
+		r0 = returnFunc(ctx, id, key, before)
+	} else {
+		r0 = ret.Get(0).(domain.DatasetRow)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.DatasetID, string, time.Time) error); ok {
+		r1 = returnFunc(ctx, id, key, before)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockDatasetRepository_LatestBefore_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LatestBefore'
+type MockDatasetRepository_LatestBefore_Call struct {
+	*mock.Call
+}
+
+// LatestBefore is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id domain.DatasetID
+//   - key string
+//   - before time.Time
+func (_e *MockDatasetRepository_Expecter) LatestBefore(ctx any, id any, key any, before any) *MockDatasetRepository_LatestBefore_Call {
+	return &MockDatasetRepository_LatestBefore_Call{Call: _e.mock.On("LatestBefore", ctx, id, key, before)}
+}
+
+func (_c *MockDatasetRepository_LatestBefore_Call) Run(run func(ctx context.Context, id domain.DatasetID, key string, before time.Time)) *MockDatasetRepository_LatestBefore_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.DatasetID
+		if args[1] != nil {
+			arg1 = args[1].(domain.DatasetID)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockDatasetRepository_LatestBefore_Call) Return(datasetRow domain.DatasetRow, err error) *MockDatasetRepository_LatestBefore_Call {
+	_c.Call.Return(datasetRow, err)
+	return _c
+}
+
+func (_c *MockDatasetRepository_LatestBefore_Call) RunAndReturn(run func(ctx context.Context, id domain.DatasetID, key string, before time.Time) (domain.DatasetRow, error)) *MockDatasetRepository_LatestBefore_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // List provides a mock function for the type MockDatasetRepository
 func (_mock *MockDatasetRepository) List(ctx context.Context, owner domain.UserID) ([]domain.Dataset, error) {
 	ret := _mock.Called(ctx, owner)
@@ -648,6 +726,86 @@ func (_c *MockDatasetRepository_Newest_Call) Return(datasetRows []domain.Dataset
 }
 
 func (_c *MockDatasetRepository_Newest_Call) RunAndReturn(run func(ctx context.Context, id domain.DatasetID, n int) ([]domain.DatasetRow, error)) *MockDatasetRepository_Newest_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// NewestBefore provides a mock function for the type MockDatasetRepository
+func (_mock *MockDatasetRepository) NewestBefore(ctx context.Context, id domain.DatasetID, n int, before time.Time) ([]domain.DatasetRow, error) {
+	ret := _mock.Called(ctx, id, n, before)
+
+	if len(ret) == 0 {
+		panic("no return value specified for NewestBefore")
+	}
+
+	var r0 []domain.DatasetRow
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.DatasetID, int, time.Time) ([]domain.DatasetRow, error)); ok {
+		return returnFunc(ctx, id, n, before)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.DatasetID, int, time.Time) []domain.DatasetRow); ok {
+		r0 = returnFunc(ctx, id, n, before)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.DatasetRow)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.DatasetID, int, time.Time) error); ok {
+		r1 = returnFunc(ctx, id, n, before)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockDatasetRepository_NewestBefore_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'NewestBefore'
+type MockDatasetRepository_NewestBefore_Call struct {
+	*mock.Call
+}
+
+// NewestBefore is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id domain.DatasetID
+//   - n int
+//   - before time.Time
+func (_e *MockDatasetRepository_Expecter) NewestBefore(ctx any, id any, n any, before any) *MockDatasetRepository_NewestBefore_Call {
+	return &MockDatasetRepository_NewestBefore_Call{Call: _e.mock.On("NewestBefore", ctx, id, n, before)}
+}
+
+func (_c *MockDatasetRepository_NewestBefore_Call) Run(run func(ctx context.Context, id domain.DatasetID, n int, before time.Time)) *MockDatasetRepository_NewestBefore_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.DatasetID
+		if args[1] != nil {
+			arg1 = args[1].(domain.DatasetID)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockDatasetRepository_NewestBefore_Call) Return(datasetRows []domain.DatasetRow, err error) *MockDatasetRepository_NewestBefore_Call {
+	_c.Call.Return(datasetRows, err)
+	return _c
+}
+
+func (_c *MockDatasetRepository_NewestBefore_Call) RunAndReturn(run func(ctx context.Context, id domain.DatasetID, n int, before time.Time) ([]domain.DatasetRow, error)) *MockDatasetRepository_NewestBefore_Call {
 	_c.Call.Return(run)
 	return _c
 }

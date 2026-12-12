@@ -27,6 +27,7 @@ Items that fail stop the execution, unless **Continue on failure** is on: then t
 | Answer schema (`schema`) | text | no |  | A JSON Schema each answer keeps to, which the model is told: an answer that does not fails its item. Empty for any JSON. |
 | Answer field (`field`) | text | no | `prediction` | Where the answer goes on the item. |
 | Wait (`wait`) | duration, e.g. `30s`, `5m`, `1h` | no | `30s` | How long to wait for the answers, up to the instance's most: 5 minutes unless an admin says. |
+| In backtests (`inBacktests`) | text | no | `refuse` | What a backtest does with this node, which cannot see the past as it was. refuse: the backtest does not start, and says so. live: it runs as it would now, seeing today, and the report flags it. skip: it does not run, and its items go on unchanged out of its first output. One of `refuse`, `live`, `skip`. |
 
 ## Items
 

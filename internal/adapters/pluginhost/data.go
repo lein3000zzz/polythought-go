@@ -128,7 +128,7 @@ func (a *api) GetPriceHistory(ctx context.Context, req *pluginv1.GetPriceHistory
 			return nil, errNoSource
 		}
 
-		f, err := historyFilter(req, time.Now())
+		f, err := historyFilter(req, ports.Now(ctx, nil))
 		if err != nil {
 			return nil, err
 		}

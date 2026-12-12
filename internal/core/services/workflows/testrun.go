@@ -701,3 +701,17 @@ func hider(values []string) func(string) string {
 func (s *Service) PruneTestRuns(ctx context.Context, retention time.Duration) (int64, error) {
 	return s.executions.DeleteTestsBefore(ctx, s.now().Add(-retention))
 }
+
+// Backtestable is one of the user's workflows as saved, checked as running it is, its
+// credentials the caller's to use: what a backtest replays.
+func (s *Service) Backtestable(ctx context.Context, p auth.Principal, id domain.WorkflowID) (domain.Workflow, error) {
+	w, _, err := s.testable(ctx, p, id, nil)
+
+	return w, err
+}
+
+// ForCaller is a test run, or a backtest's run, as the caller may see it: for a token or
+// an agent not let see personal settings, their values hidden wherever they turn up.
+func (s *Service) ForCaller(p auth.Principal, e domain.Execution) domain.Execution {
+	return s.testForCaller(p, e)
+}

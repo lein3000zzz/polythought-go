@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +40,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/ai"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/backtests"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/code"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/confirmations"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/credentials"
@@ -176,6 +178,8 @@ type app struct {
 	plugins         *plugins.Service
 	pluginRuntime   *pluginhost.Runtime
 	sandboxed       sandboxedPorts // the ports nodes act through, which a test run keeps to itself
+	reads           backtestReads  // the ports nodes read through, which a backtest answers as of its clock
+	backtests       *backtests.Service
 
 	restartOnce sync.Once
 	restartc    chan struct{} // closed when an admin asked for a restart
@@ -578,6 +582,31 @@ func quoteSettings(s *settings.Snapshot) quotes.Settings {
 	}
 }
 
+// backtestSettings are how the admin lets backtests run.
+func backtestSettings(s *settings.Snapshot) backtests.Settings {
+	return backtests.Settings{
+		On: s.Bool(config.KeyBacktestsOn), MaxPeriod: s.Duration(config.KeyBacktestMaxPeriod),
+		MaxRuns: s.Int(config.KeyBacktestMaxRuns), Keep: s.Duration(config.KeyBacktestKeep),
+		Concurrency: s.Int(config.KeyBacktestConcurrency), FillWindow: s.Duration(config.KeyBacktestFillWindow),
+		Spread:      decimal.New(int64(s.Int(config.KeyBacktestSpread)), -2),
+		MinInterval: s.Duration(config.KeyScheduleMinInterval),
+	}
+}
+
+// ownWallets says whether an address is one of a user's linked wallets.
+func ownWallets(repo ports.WalletRepository) func(context.Context, domain.UserID, domain.WalletAddress) (bool, error) {
+	return func(ctx context.Context, owner domain.UserID, wallet domain.WalletAddress) (bool, error) {
+		linked, err := repo.ListForUser(ctx, owner)
+		if err != nil {
+			return false, err
+		}
+
+		return slices.ContainsFunc(linked, func(w domain.Wallet) bool {
+			return strings.EqualFold(string(w.Address), string(wallet))
+		}), nil
+	}
+}
+
 // archiveSettings are how the admin has the trade archive keep markets' trades.
 func archiveSettings(s *settings.Snapshot) tradearchive.Settings {
 	return tradearchive.Settings{
@@ -735,6 +764,28 @@ type sandboxedPorts struct {
 	asker     testruns.Asker
 	reminder  testruns.Reminder
 	store     testruns.PluginStore
+}
+
+// backtestReads are the ports nodes, code and plugins read Polymarket through: as always,
+// but in a backtest as of its simulated clock.
+type backtestReads struct {
+	markets    testruns.Markets
+	events     testruns.Events
+	books      testruns.BookReads
+	history    testruns.History
+	trades     testruns.Trades
+	positions  testruns.Positions
+	account    testruns.Account
+	portfolios testruns.Portfolios
+}
+
+func newBacktestReads(pmc *polymarket, books ports.OrderBookReader) backtestReads {
+	return backtestReads{
+		markets: testruns.Markets{Real: pmc.reader}, events: testruns.Events{Real: pmc.reader},
+		books: testruns.BookReads{Real: books}, history: testruns.History{Real: pmc.reader},
+		trades: testruns.Trades{Real: pmc.reader}, positions: testruns.Positions{Real: pmc.reader},
+		account: testruns.Account{Real: pmc.account}, portfolios: testruns.Portfolios{Real: pmc.reader},
+	}
 }
 
 // laterTrading is the trading service, made after the wallets service that asks it which
@@ -1139,9 +1190,12 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 	})
 	a.util.OnShutdown(a.tradeArchive.Close)
 
+	// What nodes, code and plugins read of Polymarket: in a backtest, as it was then.
+	a.reads = newBacktestReads(&pmc, a.quotes.Books(pmc.reader))
+
 	a.code = code.New(compiler, runner, code.Data{
-		Markets: pmc.reader, Events: pmc.reader, OrderBooks: a.quotes.Books(pmc.reader), Wallets: a.wallets, Positions: pmc.reader,
-		History: pmc.reader, Exposures: testruns.Exposures{Real: laterTrading{a}},
+		Markets: a.reads.markets, Events: a.reads.events, OrderBooks: a.reads.books, Wallets: a.wallets,
+		Positions: a.reads.positions, History: a.reads.history, Exposures: testruns.Exposures{Real: laterTrading{a}},
 	})
 
 	// Every trade on Polymarket, while anyone follows a trader, with the Data API
@@ -1293,13 +1347,13 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 	}
 
 	err = nodes.Register(a.registry, nodes.Deps{
-		Markets:      pmc.reader,
-		Events:       pmc.reader,
-		OrderBooks:   a.quotes.Books(pmc.reader),
-		PriceHistory: pmc.reader,
-		Trades:       pmc.reader,
-		Positions:    pmc.reader,
-		Account:      pmc.account,
+		Markets:      a.reads.markets,
+		Events:       a.reads.events,
+		OrderBooks:   a.reads.books,
+		PriceHistory: a.reads.history,
+		Trades:       a.reads.trades,
+		Positions:    a.reads.positions,
+		Account:      a.reads.account,
 		Wallets:      a.wallets,
 		Webhooks:     testruns.Webhooks{Real: webhooks},
 		HTTP:         testruns.HTTP{Real: requests},
@@ -1332,7 +1386,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		Batches:       trades,
 		OrderEvents:   trades,
 		TradingRules:  pmc.reader,
-		Portfolios:    pmc.reader,
+		Portfolios:    a.reads.portfolios,
 		Memory:        testruns.Memory{Real: a.nodeMemory},
 		Logger:        a.util.Logger,
 		MinInterval:   current.Duration(config.KeyScheduleMinInterval),
@@ -1441,6 +1495,24 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 	})
 	a.memory = memory.New(a.nodeMemory, a.workflows, a.util.Logger)
 	a.handleConfirmed()
+
+	// Backtests: a workflow replayed over a past period on a simulated clock, in a sandbox
+	// as a test run's, its runs sharing it; serve runs their queue.
+	a.backtests = backtests.New(backtests.Deps{
+		Repo: postgres.NewBacktests(a.db), Runs: executions, Workflows: a.workflows, Types: a.customNodes,
+		Executor: executor, Sandboxes: sandboxes,
+		Markets: pmc.reader, Events: pmc.reader, History: pmc.reader, Trades: pmc.reader, Portfolios: pmc.reader,
+		Rules: pmc.reader, Prices: backtests.NewPrices(pmc.reader, nil), Quotes: postgres.NewQuotes(a.db),
+		Datasets: postgres.NewDatasets(a.db), Owned: ownWallets(postgres.NewWallets(a.db)),
+		Settings:     func() backtests.Settings { return backtestSettings(a.settings.Current()) },
+		PaperBalance: paperBalance,
+		Personal:     paramsWhere(a.registry, func(p engine.ParamSpec) bool { return p.Sensitive }),
+		Logger:       a.util.Logger,
+	})
+	a.util.OnShutdown(func(context.Context) error {
+		a.backtests.Wait()
+		return nil
+	})
 
 	if a.library, err = library.New(postgres.NewTemplates(a.db), a.workflows, a.registry, a.util.Logger,
 		library.WithOwnTypes(a.customNodes), library.WithCustomNodes(a.customNodes),

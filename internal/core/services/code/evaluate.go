@@ -48,7 +48,7 @@ func (s *Service) Evaluate(ctx context.Context, e engine.Evaluation) ([][]engine
 		return nil, fmt.Errorf("code: the items: %w", err)
 	}
 
-	res, err := s.runner.Run(ctx, ports.CodeJob{Source: evaluator(js, e.All != nil), Entry: "__evaluate", Input: input})
+	res, err := s.runner.Run(ctx, ports.CodeJob{Source: evaluator(js, e.All != nil), Entry: "__evaluate", Input: input, Clock: clockOf(ctx)})
 	if err != nil {
 		return nil, err
 	}

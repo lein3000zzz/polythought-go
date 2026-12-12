@@ -29,6 +29,11 @@ type TestRun struct {
 	// address: hidden wherever they turn up in it from those who may not see them. Never
 	// shown.
 	Personal []string
+
+	// Backtest is the backtest it is a run of; empty for a test run. A backtest's runs
+	// share one paper account: Account is it as the run left it, and its orders those the
+	// run placed or changed.
+	Backtest BacktestID
 }
 
 // TestAccount is a test run's own paper account, as the run left it.

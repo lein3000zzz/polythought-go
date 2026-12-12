@@ -94,6 +94,7 @@ func (*Airport) Type() engine.NodeType {
 			},
 			unitParam(),
 			{Name: "field", Label: "Reading field", Kind: engine.ParamString, Default: "airport", Description: "Where the reading goes on the item."},
+			engine.InBacktestsParam(),
 		},
 	}
 }
@@ -160,7 +161,7 @@ func (n *Airport) Run(ctx context.Context, rc engine.RunContext, in engine.Ports
 			j = map[string]any{}
 		}
 
-		j[ask.field] = readingJSON(ask, got[ask.station], n.now())
+		j[ask.field] = readingJSON(ask, got[ask.station], ports.Now(ctx, n.now))
 		out.Add(engine.DefaultPort, engine.Item{JSON: j, Source: []engine.ItemRef{src}})
 	}
 

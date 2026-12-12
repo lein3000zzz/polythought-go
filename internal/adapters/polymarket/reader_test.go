@@ -242,7 +242,7 @@ func TestReader(t *testing.T) {
 			name: "price history without a range asks for everything",
 			setup: func(m clientMocks) {
 				m.data.EXPECT().PriceHistory(mock.Anything, pm.PriceHistoryQuery{TokenID: "t1", Interval: "max", BucketSeconds: 3600}).
-					Return(pm.Page[pm.PricePoint]{Items: []pm.PricePoint{{Timestamp: 1791450000, Price: dec("0.42")}}}, nil)
+					Return(pm.Page[pm.PricePoint]{Items: []pm.PricePoint{{Timestamp: 1791450000, Price: dec("0.42"), ResolutionSeconds: 3600}}}, nil)
 			},
 			call: func(ctx context.Context, r *Reader) (any, error) {
 				return r.PriceHistory(ctx, ports.PriceHistoryFilter{TokenID: "t1", Bucket: time.Hour})
@@ -555,6 +555,14 @@ func TestReaderPriceHistoryWindow(t *testing.T) {
 		return domain.PricePoint{At: time.Unix(ts, 0).UTC(), Price: dec(price)}
 	}
 
+	// settled is a market's settlement point, its history's last, marked so.
+	settled := func(ts int64, price string) domain.PricePoint {
+		p := at(ts, price)
+		p.Settlement = true
+
+		return p
+	}
+
 	query := func(start, end int64) pm.PriceHistoryQuery {
 		return pm.PriceHistoryQuery{TokenID: "t1", Start: start, End: end, BucketSeconds: int(day)}
 	}
@@ -591,7 +599,7 @@ func TestReaderPriceHistoryWindow(t *testing.T) {
 		got, err := r.PriceHistory(ctx, ports.PriceHistoryFilter{TokenID: "t1", Since: now.Add(-30 * 24 * time.Hour), Bucket: 24 * time.Hour})
 		require.NoError(t, err)
 		assert.Equal(t, []domain.PricePoint{
-			at(s, "0.40"), at(s+day, "0.42"), at(m, "0.45"), at(m+day, "0.5"), at(m+2*day, "0.55"), at(n-30, "0.98"), at(n-29, "1"),
+			at(s, "0.40"), at(s+day, "0.42"), at(m, "0.45"), at(m+day, "0.5"), at(m+2*day, "0.55"), at(n-30, "0.98"), settled(n-29, "1"),
 		}, got.Items)
 		assert.Empty(t, got.NextCursor)
 	})
@@ -635,7 +643,7 @@ func TestReaderPriceHistoryWindow(t *testing.T) {
 
 		got, err := r.PriceHistory(ctx, ports.PriceHistoryFilter{TokenID: "t1", Since: time.Unix(s, 0), Bucket: 24 * time.Hour})
 		require.NoError(t, err)
-		assert.Equal(t, []domain.PricePoint{at(s, "0.3"), at(m-100, "0.01"), at(m-99, "0")}, got.Items)
+		assert.Equal(t, []domain.PricePoint{at(s, "0.3"), at(m-100, "0.01"), settled(m-99, "0")}, got.Items)
 	})
 
 	t.Run("a window with an end keeps nothing from it on", func(t *testing.T) {

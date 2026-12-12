@@ -101,6 +101,7 @@ func (*LocalAgent) Type() engine.NodeType {
 				Description: "How long to wait for the answer before the items fail, e.g. 10m or 2h. At most the instance's " +
 					"longest wait, 7 days unless an admin changed it.",
 			},
+			engine.InBacktestsParam(),
 		},
 	}
 }
@@ -122,7 +123,7 @@ type localState struct {
 	Timeout  string          `json:"timeout"`
 }
 
-func (n *LocalAgent) Run(_ context.Context, rc engine.RunContext, in engine.Ports) (engine.Ports, error) {
+func (n *LocalAgent) Run(ctx context.Context, rc engine.RunContext, in engine.Ports) (engine.Ports, error) {
 	items := in[engine.DefaultPort]
 	if len(items) == 0 {
 		return engine.Ports{}, nil
@@ -201,11 +202,11 @@ func (n *LocalAgent) Run(_ context.Context, rc engine.RunContext, in engine.Port
 		return nil, err
 	}
 
-	return nil, &engine.Wait{Until: n.now().Add(timeout), Key: key, Task: task, State: state}
+	return nil, &engine.Wait{Until: ports.Now(ctx, n.now).Add(timeout), Key: key, Task: task, State: state}
 }
 
 // Resume sends the items on with the agent's answer, or fails them with why there is none.
-func (n *LocalAgent) Resume(_ context.Context, _ engine.RunContext, in engine.Ports, r engine.Resumption) (engine.Ports, error) {
+func (n *LocalAgent) Resume(ctx context.Context, _ engine.RunContext, in engine.Ports, r engine.Resumption) (engine.Ports, error) {
 	var st localState
 	if err := fromMap(r.State, &st); err != nil {
 		return nil, err
@@ -222,7 +223,7 @@ func (n *LocalAgent) Resume(_ context.Context, _ engine.RunContext, in engine.Po
 	}
 
 	task := ports.WaitTask{AnswerAs: st.AnswerAs, Schema: st.Schema}
-	at := n.now().UTC().Format(time.RFC3339)
+	at := ports.Now(ctx, n.now).UTC().Format(time.RFC3339)
 	out := engine.Ports{}
 
 	if st.Call == CallTogether {

@@ -83,6 +83,21 @@ type Deps struct {
 	// Claims is the node memory the claims of orders count in, as they fill (see
 	// domain.Claim); optional: without it, orders keep no claims.
 	Claims ports.ClaimMemory
+
+	// Market fills paper orders from the past in place of the live book, for a backtest;
+	// optional.
+	Market PaperMarket
+}
+
+// PaperMarket is where a backtest's paper orders fill: the past, at its simulated time.
+type PaperMarket interface {
+	// Take fills a marketable order, or the part of a resting one that crosses, as the
+	// market would have at its time: its fills, its status, and why when it did not fill
+	// wholly.
+	Take(ctx context.Context, o domain.PlacedOrder, fees domain.FeeSchedule) ([]domain.OrderFill, domain.OrderStatus, string, error)
+	// Ahead is what rests ahead of an order resting at its price at its time: null when
+	// that is not known, and only trades through its price fill it then.
+	Ahead(ctx context.Context, o domain.PlacedOrder) (decimal.NullDecimal, error)
 }
 
 // History keeps a workflow's switches: the history service.
@@ -247,17 +262,10 @@ func (s *Service) placeIn(ctx context.Context, req domain.OrderRequest, t domain
 			need.StringFixed(2), free.StringFixed(2), left))
 	}
 
-	books, err := s.d.Books.OrderBooks(ctx, o.TokenID)
-	if err != nil {
-		return domain.PlacedOrder{}, fmt.Errorf("the order book: %w", err)
+	if o.Fills, o.Status, o.Reason, err = s.take(ctx, o, rules.Fees); err != nil {
+		return domain.PlacedOrder{}, err
 	}
 
-	var book domain.OrderBook
-	if len(books) > 0 {
-		book = books[0]
-	}
-
-	o.Fills, o.Status, o.Reason = fill(o.OrderRequest, book, rules.Fees, o.CreatedAt)
 	if len(o.Fills) == 0 {
 		return o, s.d.Ledger.Record(ctx, o, nil)
 	}
@@ -328,6 +336,28 @@ func (s *Service) prepare(ctx context.Context, req domain.OrderRequest, t domain
 	}
 
 	return o, rules, false, nil
+}
+
+// take fills a marketable paper order: against the live book, as the CLOB would at once, or
+// for a backtest against the past.
+func (s *Service) take(ctx context.Context, o domain.PlacedOrder, fees domain.FeeSchedule) ([]domain.OrderFill, domain.OrderStatus, string, error) {
+	if s.d.Market != nil {
+		return s.d.Market.Take(ctx, o, fees)
+	}
+
+	books, err := s.d.Books.OrderBooks(ctx, o.TokenID)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("the order book: %w", err)
+	}
+
+	var book domain.OrderBook
+	if len(books) > 0 {
+		book = books[0]
+	}
+
+	fills, status, reason := fill(o.OrderRequest, book, fees, o.CreatedAt)
+
+	return fills, status, reason, nil
 }
 
 func (s *Service) refuse(ctx context.Context, o domain.PlacedOrder, reason string) (domain.PlacedOrder, error) {

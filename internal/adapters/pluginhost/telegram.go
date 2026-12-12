@@ -82,7 +82,7 @@ func (a *api) AskQuestion(ctx context.Context, req *pluginv1.AskQuestionRequest)
 			return nil, errNoSource
 		}
 
-		q, err := a.question(req, time.Now())
+		q, err := a.question(req, ports.Now(ctx, nil))
 		if err != nil {
 			return nil, err
 		}

@@ -82,6 +82,10 @@ type Sandbox struct {
 	memory  *memory
 	store   *store
 
+	// past, for a backtest's sandbox, is the backtest's: what its nodes read as of its
+	// clock. Nil for a test run.
+	past *backtest
+
 	mu    sync.Mutex
 	sent  []domain.Sent
 	kept  int // bytes of payload kept
@@ -236,6 +240,10 @@ func taskAnswer(t *ports.WaitTask, answer any) (map[string]any, error) {
 // Report is what the run did instead of acting: its paper account as it left it, what it
 // would have sent and its notes.
 func (s *Sandbox) Report(ctx context.Context) *domain.TestRun {
+	if s.past != nil {
+		return s.backtestReport(ctx)
+	}
+
 	acc := domain.TestAccount{StartedWith: s.balance, Cash: s.balance}
 
 	if a, err := s.ledger.PaperAccount(ctx, s.run.Workflow.ID); err == nil {

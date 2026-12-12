@@ -23,6 +23,9 @@ type Dataset struct {
 	Bytes              int64
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	// ReplacedAt is when its rows were last replaced whole, its rows before then gone; zero
+	// for never. A backtest reads one replaced after its time as it is now.
+	ReplacedAt time.Time
 }
 
 // DatasetRow is one row, as stored.

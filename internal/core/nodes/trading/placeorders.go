@@ -120,7 +120,7 @@ func (n *PlaceOrders) Run(ctx context.Context, rc engine.RunContext, in engine.P
 		)
 
 		for r, row := range rows {
-			req, err := n.request(rc, p, item.JSON, row)
+			req, err := n.request(ctx, rc, p, item.JSON, row)
 			if err != nil {
 				out.Fail(n.result(item, r, row, nil), src, fmt.Errorf("order %d: %w", r, err))
 				continue
@@ -184,7 +184,7 @@ func (n *PlaceOrders) result(item engine.Item, r int, row engine.Params, o *doma
 }
 
 // request is a row's order, the item's trader its copier when there is one (D92).
-func (n *PlaceOrders) request(rc engine.RunContext, p engine.Params, j map[string]any, row engine.Params) (domain.OrderRequest, error) {
+func (n *PlaceOrders) request(ctx context.Context, rc engine.RunContext, p engine.Params, j map[string]any, row engine.Params) (domain.OrderRequest, error) {
 	req := domain.OrderRequest{WorkflowID: rc.WorkflowID, OwnerID: rc.OwnerID, ExecutionID: rc.ExecutionID, NodeID: rc.NodeID, By: rc.By}
 
 	if who, ok := j["trader"].(map[string]any); ok {
@@ -233,7 +233,7 @@ func (n *PlaceOrders) request(rc engine.RunContext, p engine.Params, j map[strin
 			return req, err
 		}
 
-		req.Expires = n.now().Add(after).UTC()
+		req.Expires = ports.Now(ctx, n.now).Add(after).UTC()
 	}
 
 	return req, nil

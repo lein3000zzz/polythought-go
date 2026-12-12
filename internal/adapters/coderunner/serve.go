@@ -82,7 +82,7 @@ func Serve() error {
 		limits = m.Job.Limits
 		debug.SetMemoryLimit(memoryCap(limits.Memory, Headroom))
 
-		j := ports.CodeJob{Source: m.Job.Source, Entry: m.Job.Entry, Input: m.Job.Input, Limits: limits}
+		j := ports.CodeJob{Source: m.Job.Source, Entry: m.Job.Entry, Input: m.Job.Input, Limits: limits, Clock: m.Job.Clock}
 		if m.Job.Hosted {
 			j.Host = asker(in, send, m.ID, room(limits))
 		}

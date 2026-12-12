@@ -137,3 +137,18 @@ func orderEventItem(e domain.OrderEvent) map[string]any {
 		"at":    e.At,
 	}
 }
+
+// OrderActivityOutput is what an Order activity trigger set as p emits for e, and false
+// for an event it does not start on: for a backtest, which hands it its own orders' events.
+func OrderActivityOutput(p engine.Params, e domain.OrderEvent) (engine.Ports, bool, error) {
+	wanted, err := p.Strings("events")
+	if err != nil {
+		return nil, false, err
+	}
+
+	if !slices.Contains(wanted, string(e.Kind)) {
+		return nil, false, nil
+	}
+
+	return engine.Ports{engine.DefaultPort: {{JSON: orderEventItem(e)}}}, true, nil
+}

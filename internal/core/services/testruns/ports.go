@@ -447,12 +447,28 @@ func (d Datasets) Record(ctx context.Context, set domain.Dataset, rows []json.Ra
 	return refused, nil
 }
 
+// Latest and Newest read the dataset as it is, or in a backtest as it was: the rows recorded
+// before its clock.
 func (d Datasets) Latest(ctx context.Context, set domain.Dataset, key string) (domain.DatasetRow, error) {
-	return d.Real.Latest(ctx, set, key)
+	r, err := d.reads(ctx)
+	if err != nil {
+		return domain.DatasetRow{}, err
+	}
+
+	return r.Latest(ctx, set, key)
 }
 
 func (d Datasets) Newest(ctx context.Context, set domain.Dataset, n int) ([]domain.DatasetRow, error) {
-	return d.Real.Newest(ctx, set, n)
+	r, err := d.reads(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return r.Newest(ctx, set, n)
+}
+
+func (d Datasets) reads(ctx context.Context) (DatasetReads, error) {
+	return reader[DatasetReads](ctx, d.Real, func(p Past) DatasetReads { return p.Datasets }, "datasets")
 }
 
 var _ ports.NodeMemory = Memory{}

@@ -83,6 +83,15 @@ const (
 	KeyQuotesKeep      = "quotes.keep"
 	KeyQuotesMaxTokens = "quotes.max_tokens"
 
+	// Backtests: a workflow replayed over a past period on a simulated clock.
+	KeyBacktestsOn         = "backtests.enabled"
+	KeyBacktestMaxPeriod   = "backtests.max_period"
+	KeyBacktestMaxRuns     = "backtests.max_runs"
+	KeyBacktestKeep        = "backtests.keep"
+	KeyBacktestConcurrency = "backtests.concurrency"
+	KeyBacktestFillWindow  = "backtests.fill_window"
+	KeyBacktestSpread      = "backtests.assumed_spread"
+
 	// The trade archive: markets' past trades, paged back from Polymarket and kept.
 	KeyArchiveOn     = "archive.trades"
 	KeyArchiveMonths = "archive.months"
@@ -195,6 +204,7 @@ const (
 	groupTrading    = "Trading"
 	groupQuotes     = "Recorded quotes"
 	groupArchive    = "Trade archive"
+	groupBacktests  = "Backtests"
 	groupAgents     = "AI agents"
 	groupMCP        = "Agents over MCP"
 	groupNetwork    = "Network"
@@ -553,6 +563,50 @@ func Settings() (*settings.Registry, error) {
 			Description: "How many markets the archive reads from Polymarket at once. Each takes about a page a second, " +
 				"from the same budget of requests the server's other reads take, a turn among theirs. Applies at once.",
 			Kind: settings.KindInt, Default: 2, Check: between(1, 8),
+		},
+		settings.Spec{
+			Key: KeyBacktestsOn, Group: groupBacktests, Label: "Backtests",
+			Description: "Let users replay a workflow over a past period on a simulated clock, to see what it would have " +
+				"done: its orders fill on paper against history, and nothing it does reaches the outside. They run on " +
+				"the server in the background, one per user at a time. Off, none starts; those running finish. Applies " +
+				"at once.",
+			Kind: settings.KindBool, Default: true,
+		},
+		settings.Spec{
+			Key: KeyBacktestMaxPeriod, Group: groupBacktests, Label: "Longest period",
+			Description: "The longest period a backtest may replay. Polymarket keeps prices a minute apart for 7 days, " +
+				"5 minutes apart for 60 and 30 minutes apart for 90; beyond, 3 hours apart.",
+			Kind: settings.KindDuration, Default: 90 * 24 * time.Hour, Check: within(time.Hour, 3650*24*time.Hour),
+		},
+		settings.Spec{
+			Key: KeyBacktestMaxRuns, Group: groupBacktests, Label: "Most runs",
+			Description: "The most runs one backtest may have. One that reaches it stops there, saying so, its summary " +
+				"as it stood then. Each run is kept as an execution of the backtest's.",
+			Kind: settings.KindInt, Default: 10_000, Check: between(1, 1_000_000),
+		},
+		settings.Spec{
+			Key: KeyBacktestKeep, Group: groupBacktests, Label: "Keep reports for",
+			Description: "Backtests that ended longer ago than this are deleted with their runs, hourly.",
+			Kind:        settings.KindDuration, Default: 30 * 24 * time.Hour, Check: within(time.Hour, 3650*24*time.Hour),
+		},
+		settings.Spec{
+			Key: KeyBacktestConcurrency, Group: groupBacktests, Label: "Backtests at once",
+			Description: "How many backtests run at once on the server, each a different user's; the rest wait their " +
+				"turn. Applies to the next to start.",
+			Kind: settings.KindInt, Default: 2, Check: between(1, 32),
+		},
+		settings.Spec{
+			Key: KeyBacktestFillWindow, Group: groupBacktests, Label: "Fill window",
+			Description: "How soon after an order a real trade must come for the order to fill against it: a trade at " +
+				"or better than its price, within this long after it, fills it, no more than that trade's size.",
+			Kind: settings.KindDuration, Default: 5 * time.Minute, Check: within(time.Second, time.Hour),
+		},
+		settings.Spec{
+			Key: KeyBacktestSpread, Group: groupBacktests, Label: "Assumed spread (cents)",
+			Description: "Where there are no past trades to fill against, an order fills at the historical price plus " +
+				"this much for a buy, or less this much for a sell, flagged in the report. Books where nothing was " +
+				"recorded are made the same way.",
+			Kind: settings.KindInt, Default: 2, Check: between(0, 50),
 		},
 		settings.Spec{
 			Key: KeyAgentDollars, Group: groupAgents, Label: "Max $ a month of agent spend",

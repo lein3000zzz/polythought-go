@@ -33,6 +33,7 @@ Items that fail stop the execution, unless **Continue on failure** is on: then t
 | Read the answer as (`response`) | text | no | `auto` | auto: JSON when it says it is, text otherwise. json: JSON, failing the item if it is not. One of `auto`, `json`, `text`. |
 | Answer field (`field`) | text | no | `response` | Where the answer goes on the item. |
 | Timeout (`timeout`) | duration, e.g. `30s`, `5m`, `1h` | no | `10s` | How long a request may take, redirects and all; at most a minute. |
+| In backtests (`inBacktests`) | text | no | `refuse` | What a backtest does with this node, which cannot see the past as it was. refuse: the backtest does not start, and says so. live: it runs as it would now, seeing today, and the report flags it. skip: it does not run, and its items go on unchanged out of its first output. One of `refuse`, `live`, `skip`. |
 
 ## Items
 
