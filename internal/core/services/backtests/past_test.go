@@ -120,11 +120,12 @@ func TestPastPriceHistoryStopsAtTheClock(t *testing.T) {
 	page, err := p.PriceHistory(ctx, ports.PriceHistoryFilter{TokenID: "yes", Since: june1, Bucket: time.Hour})
 	require.NoError(t, err)
 
-	require.Len(t, page.Items, 4, "from June 1 to the clock, 3 o'clock, each hour")
+	// The point stamped 3 o'clock stands for the hour from then: not known at 3.
+	require.Len(t, page.Items, 3, "from June 1 to the last hour ended by the clock, 3 o'clock")
 
-	for _, pt := range page.Items {
+	for i, pt := range page.Items {
 		assert.False(t, pt.Settlement, "the settlement point the history ends with is dropped")
-		assert.False(t, pt.At.After(at))
+		assert.Equal(t, june1.Add(time.Duration(i)*time.Hour), pt.At, "at the time Polymarket stamped it")
 	}
 
 	asked := w.market.asked[len(w.market.asked)-1]

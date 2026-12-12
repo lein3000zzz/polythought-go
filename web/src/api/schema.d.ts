@@ -3541,7 +3541,7 @@ export interface components {
         BacktestSummary: {
             /** @description Cash is its paper cash at the end. */
             cash: string;
-            /** @description EndEquity is its cash and its open positions, each at its last price at the end. */
+            /** @description EndEquity is its cash and its open positions, each at its last price known at the end. */
             endEquity: string;
             fills: number;
             /** @description Flags are where it could not be wholly true to the past. */
@@ -3549,6 +3549,7 @@ export interface components {
             /**
              * @description GrainSeconds is the step of the prices it went by: the finest Polymarket keeps for
              *     its period, a minute for the last 7 days, 5 minutes for 60, 30 for 90, 3 hours beyond.
+             *     A price counts only once its bucket ended, so its prices lag by up to one bucket.
              */
             grainSeconds: number;
             orders: number;

@@ -1,6 +1,7 @@
 package backtests
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -496,11 +497,13 @@ func cents(d decimal.Decimal) string {
 	return d.Mul(decimal.NewFromInt(100)).String()
 }
 
-// PriceHistory is a token's history up to the clock, without the settlement point a
-// resolved market's history ends with.
+// PriceHistory is a token's history as known at the clock: each point once its bucket
+// ended, at the time Polymarket stamped it, and without the settlement point a resolved
+// market's history ends with. A point's bucket is its own, where Polymarket says; else the
+// one asked for; else the backtest's grain.
 func (p *past) PriceHistory(ctx context.Context, f ports.PriceHistoryFilter) (ports.Page[domain.PricePoint], error) {
 	t := p.s.clock.Now()
-	end := t.Add(time.Second) // Until is exclusive; a point at the clock was known then
+	end := t.Add(time.Second) // Until is exclusive
 
 	if f.Since.After(t) {
 		return ports.Page[domain.PricePoint]{Items: []domain.PricePoint{}}, nil
@@ -515,8 +518,10 @@ func (p *past) PriceHistory(ctx context.Context, f ports.PriceHistoryFilter) (po
 		return ports.Page[domain.PricePoint]{}, err
 	}
 
+	bucket := cmp.Or(f.Bucket, p.s.grain)
+
 	page.Items = slices.DeleteFunc(slices.Clone(page.Items), func(pt domain.PricePoint) bool {
-		return pt.Settlement || pt.At.After(t)
+		return pt.Settlement || pt.At.Add(cmp.Or(pt.Bucket, bucket)).After(t)
 	})
 
 	return page, nil

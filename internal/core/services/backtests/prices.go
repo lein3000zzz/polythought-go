@@ -29,7 +29,7 @@ func grainFor(now, from time.Time) time.Duration {
 	case age <= 90*day:
 		return 30 * time.Minute
 	default:
-		return 3 * time.Hour
+		return coarsest
 	}
 }
 
@@ -144,46 +144,62 @@ func (p *Prices) read(ctx context.Context, token domain.TokenID, grain time.Dura
 	}
 }
 
-// At is a token's last price at or before t, looking back no further than lookBack: false
-// for none.
-func (p *Prices) At(ctx context.Context, token domain.TokenID, grain time.Duration, t time.Time) (domain.PricePoint, bool, error) {
-	for back := time.Duration(0); back <= lookBack; back += day {
-		at := t.Add(-back)
+// known is when a backtest takes a price read at a grain to be known: once its bucket
+// ended. Polymarket stamps each point at a bucket's edge, and does not say whether its
+// price is the one at that moment or one from the bucket that starts there. A backtest
+// takes the later, so its prices lag by up to a bucket, and it never sees one early. The
+// bucket is the point's own, where Polymarket says, and no narrower than the grain.
+func known(pt domain.PricePoint, grain time.Duration) time.Time {
+	return pt.At.Add(max(pt.Bucket, grain))
+}
 
-		points, err := p.Day(ctx, token, grain, at)
+// At is a token's last price known at t, looking back no further than lookBack: false for
+// none.
+func (p *Prices) At(ctx context.Context, token domain.TokenID, grain time.Duration, t time.Time) (domain.PricePoint, bool, error) {
+	upto := t.Add(-grain) // a point stamped after it was not known by t
+
+	for back := time.Duration(0); back <= lookBack; back += day {
+		points, err := p.Day(ctx, token, grain, upto.Add(-back))
 		if err != nil {
 			return domain.PricePoint{}, false, err
 		}
 
-		// The last point at or before t.
-		i, _ := slices.BinarySearchFunc(points, t, func(pt domain.PricePoint, t time.Time) int {
-			if pt.At.After(t) {
+		// The points stamped by upto, the last first: the first of them known by t.
+		i, _ := slices.BinarySearchFunc(points, upto, func(pt domain.PricePoint, upto time.Time) int {
+			if pt.At.After(upto) {
 				return 1
 			}
 
 			return -1
 		})
 
-		if i > 0 {
-			return points[i-1], true, nil
+		for j := i - 1; j >= 0; j-- {
+			if !known(points[j], grain).After(t) {
+				return points[j], true, nil
+			}
 		}
 	}
 
 	return domain.PricePoint{}, false, nil
 }
 
-// Window are a token's prices from since to until, both included, the oldest first.
+// coarsest is the widest bucket Polymarket keeps prices at.
+const coarsest = 3 * time.Hour
+
+// Window are a token's prices that came to be known from since to until, both included,
+// the oldest first.
 func (p *Prices) Window(ctx context.Context, token domain.TokenID, grain time.Duration, since, until time.Time) ([]domain.PricePoint, error) {
 	var out []domain.PricePoint
 
-	for d := since.UTC().Truncate(day); !d.After(until); d = d.Add(day) {
+	// A point known at since was stamped up to a bucket before it.
+	for d := since.Add(-max(grain, coarsest)).UTC().Truncate(day); d.Before(until); d = d.Add(day) {
 		points, err := p.Day(ctx, token, grain, d)
 		if err != nil {
 			return nil, err
 		}
 
 		for _, pt := range points {
-			if !pt.At.Before(since) && !pt.At.After(until) {
+			if k := known(pt, grain); !k.Before(since) && !k.After(until) {
 				out = append(out, pt)
 			}
 		}

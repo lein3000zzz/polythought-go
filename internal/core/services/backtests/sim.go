@@ -371,8 +371,8 @@ func (s *sim) point(ctx context.Context, t time.Time) {
 	s.equity = append(s.equity, p)
 }
 
-// worthAt is the account's cash, and its cash and holdings at their last prices at t. A
-// holding with no price then counts at nothing.
+// worthAt is the account's cash, and its cash and holdings at their last prices known at
+// t. A holding with no price then counts at nothing.
 func (s *sim) worthAt(ctx context.Context, t time.Time) (decimal.Decimal, decimal.Decimal) {
 	cash, holdings := s.sb.Account(ctx)
 	equity := cash
@@ -390,7 +390,7 @@ func (s *sim) worthAt(ctx context.Context, t time.Time) (decimal.Decimal, decima
 }
 
 // summary is what the backtest came to so far: its money, its runs and orders, and its
-// flags. Open positions count at their last prices at the clock.
+// flags. Open positions count at their last prices known at the clock.
 func (s *sim) summary(ctx context.Context) *domain.BacktestSummary {
 	at := s.clock.Now()
 	cash, equity := s.worthAt(ctx, at)

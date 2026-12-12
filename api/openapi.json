@@ -1036,7 +1036,7 @@
                         "type": "string"
                     },
                     "endEquity": {
-                        "description": "EndEquity is its cash and its open positions, each at its last price at the end.",
+                        "description": "EndEquity is its cash and its open positions, each at its last price known at the end.",
                         "type": "string"
                     },
                     "fills": {
@@ -1051,7 +1051,7 @@
                         "uniqueItems": false
                     },
                     "grainSeconds": {
-                        "description": "GrainSeconds is the step of the prices it went by: the finest Polymarket keeps for\nits period, a minute for the last 7 days, 5 minutes for 60, 30 for 90, 3 hours beyond.",
+                        "description": "GrainSeconds is the step of the prices it went by: the finest Polymarket keeps for\nits period, a minute for the last 7 days, 5 minutes for 60, 30 for 90, 3 hours beyond.\nA price counts only once its bucket ended, so its prices lag by up to one bucket.",
                         "type": "integer"
                     },
                     "orders": {

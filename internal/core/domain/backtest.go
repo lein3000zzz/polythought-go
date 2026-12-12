@@ -62,14 +62,15 @@ type BacktestProgress struct {
 type BacktestSummary struct {
 	StartCash decimal.Decimal
 	Cash      decimal.Decimal // at the end
-	// EndEquity is its cash and its open positions, each at its last price at the end.
+	// EndEquity is its cash and its open positions, each at its last price known at the end.
 	EndEquity decimal.Decimal
 	PnL       decimal.Decimal
 	Runs      int
 	Orders    int // placed, refused ones included
 	Fills     int
 	Payouts   int // holdings paid out as their markets resolved
-	// Grain is the finest step of the prices kept for its period, which it went by.
+	// Grain is the finest step of the prices kept for its period, which it went by. A price
+	// counts only once its bucket ended, so its prices lag by up to one bucket.
 	Grain time.Duration
 	// Stopped says why it ended before its period did, if it did: its runs reached the
 	// most a backtest may have, say.

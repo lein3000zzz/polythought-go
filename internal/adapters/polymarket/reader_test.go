@@ -247,7 +247,7 @@ func TestReader(t *testing.T) {
 			call: func(ctx context.Context, r *Reader) (any, error) {
 				return r.PriceHistory(ctx, ports.PriceHistoryFilter{TokenID: "t1", Bucket: time.Hour})
 			},
-			want: ports.Page[domain.PricePoint]{Items: []domain.PricePoint{{At: time.Unix(1791450000, 0).UTC(), Price: dec("0.42")}}},
+			want: ports.Page[domain.PricePoint]{Items: []domain.PricePoint{{At: time.Unix(1791450000, 0).UTC(), Price: dec("0.42"), Bucket: time.Hour}}},
 		},
 		{
 			name: "price history with a closed range",
@@ -284,7 +284,7 @@ func TestReader(t *testing.T) {
 			call: func(ctx context.Context, r *Reader) (any, error) {
 				return r.PriceHistory(ctx, ports.PriceHistoryFilter{TokenID: "t1", Until: until, Limit: 5})
 			},
-			want: ports.Page[domain.PricePoint]{Items: []domain.PricePoint{{At: time.Unix(until.Unix()-60, 0).UTC(), Price: dec("0.4")}}},
+			want: ports.Page[domain.PricePoint]{Items: []domain.PricePoint{{At: time.Unix(until.Unix()-60, 0).UTC(), Price: dec("0.4"), Bucket: time.Minute}}},
 		},
 	}
 
@@ -551,13 +551,17 @@ func TestReaderPriceHistoryWindow(t *testing.T) {
 		return pm.PricePoint{Timestamp: ts, Price: dec(price), ResolutionSeconds: res}
 	}
 
-	at := func(ts int64, price string) domain.PricePoint {
-		return domain.PricePoint{At: time.Unix(ts, 0).UTC(), Price: dec(price)}
+	// in is a point as the reader gives it, with the bucket Polymarket said it stands for.
+	in := func(ts int64, price string, bucket time.Duration) domain.PricePoint {
+		return domain.PricePoint{At: time.Unix(ts, 0).UTC(), Price: dec(price), Bucket: bucket}
 	}
 
-	// settled is a market's settlement point, its history's last, marked so.
+	// at is a point of a day's bucket, as most here are.
+	at := func(ts int64, price string) domain.PricePoint { return in(ts, price, 24*time.Hour) }
+
+	// settled is a market's settlement point, its history's last, marked so: it has no bucket.
 	settled := func(ts int64, price string) domain.PricePoint {
-		p := at(ts, price)
+		p := in(ts, price, 0)
 		p.Settlement = true
 
 		return p
@@ -599,7 +603,7 @@ func TestReaderPriceHistoryWindow(t *testing.T) {
 		got, err := r.PriceHistory(ctx, ports.PriceHistoryFilter{TokenID: "t1", Since: now.Add(-30 * 24 * time.Hour), Bucket: 24 * time.Hour})
 		require.NoError(t, err)
 		assert.Equal(t, []domain.PricePoint{
-			at(s, "0.40"), at(s+day, "0.42"), at(m, "0.45"), at(m+day, "0.5"), at(m+2*day, "0.55"), at(n-30, "0.98"), settled(n-29, "1"),
+			at(s, "0.40"), at(s+day, "0.42"), at(m, "0.45"), at(m+day, "0.5"), at(m+2*day, "0.55"), in(n-30, "0.98", 0), settled(n-29, "1"),
 		}, got.Items)
 		assert.Empty(t, got.NextCursor)
 	})
@@ -643,7 +647,7 @@ func TestReaderPriceHistoryWindow(t *testing.T) {
 
 		got, err := r.PriceHistory(ctx, ports.PriceHistoryFilter{TokenID: "t1", Since: time.Unix(s, 0), Bucket: 24 * time.Hour})
 		require.NoError(t, err)
-		assert.Equal(t, []domain.PricePoint{at(s, "0.3"), at(m-100, "0.01"), settled(m-99, "0")}, got.Items)
+		assert.Equal(t, []domain.PricePoint{at(s, "0.3"), in(m-100, "0.01", 0), settled(m-99, "0")}, got.Items)
 	})
 
 	t.Run("a window with an end keeps nothing from it on", func(t *testing.T) {
@@ -735,7 +739,7 @@ func TestReaderPriceHistoryWindow(t *testing.T) {
 			TokenID: "t1", Since: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), Until: time.Unix(e, 0), Bucket: time.Hour,
 		})
 		require.NoError(t, err)
-		assert.Equal(t, []domain.PricePoint{at(begin, "0.5")}, got.Items)
+		assert.Equal(t, []domain.PricePoint{in(begin, "0.5", time.Hour)}, got.Items)
 	})
 
 	t.Run("a cursor that is not a time", func(t *testing.T) {

@@ -187,7 +187,9 @@ func toPosition(p pm.Position) domain.Position {
 }
 
 func toPricePoint(p pm.PricePoint) domain.PricePoint {
-	return domain.PricePoint{At: time.Unix(p.Timestamp, 0).UTC(), Price: p.Price}
+	return domain.PricePoint{
+		At: time.Unix(p.Timestamp, 0).UTC(), Price: p.Price, Bucket: time.Duration(p.ResolutionSeconds) * time.Second,
+	}
 }
 
 // toSettlement is a resolved market's settlement point, which its history ends with.

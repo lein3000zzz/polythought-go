@@ -286,8 +286,9 @@ func (m *pastMarket) GetEventBySlug(ctx context.Context, _ string) (domain.Event
 	return m.GetEvent(ctx, "e1")
 }
 
-// PriceHistory serves a point every bucket from Since to Until, and for a resolved market
-// its settlement after them: at Until, whatever Until is.
+// PriceHistory serves a point every bucket from Since to Until, each stamped at its bucket's
+// start and saying its bucket, and for a resolved market its settlement after them: at
+// Until, whatever Until is.
 func (m *pastMarket) PriceHistory(_ context.Context, f ports.PriceHistoryFilter) (ports.Page[domain.PricePoint], error) {
 	m.mu.Lock()
 	m.asked = append(m.asked, f)
@@ -306,7 +307,7 @@ func (m *pastMarket) PriceHistory(_ context.Context, f ports.PriceHistoryFilter)
 			continue
 		}
 
-		out = append(out, domain.PricePoint{At: t, Price: m.price(f.TokenID, t)})
+		out = append(out, domain.PricePoint{At: t, Price: m.price(f.TokenID, t), Bucket: bucket})
 	}
 
 	if !m.closes.IsZero() && (f.TokenID == "yes" || f.TokenID == "no") {
