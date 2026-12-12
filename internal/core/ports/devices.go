@@ -22,8 +22,9 @@ type DeviceRepository interface {
 	// Revoke revokes one of the user's devices at at, and drops its tokens and nonces at
 	// once; domain.ErrNotFound when the user has no such device, or it is revoked.
 	Revoke(ctx context.Context, user domain.UserID, id domain.DeviceID, at time.Time) error
-	// RevokeAll revokes every device of the user at at, as Revoke does each, and says
-	// which it revoked.
+	// RevokeAll revokes every device of the user at at, as Revoke does each, drops the
+	// user's pairing code, and says which devices it revoked. A Create of the user's that
+	// is under way when it starts is revoked too.
 	RevokeAll(ctx context.Context, user domain.UserID, at time.Time) ([]domain.DeviceID, error)
 	// Touch notes the device was seen at at.
 	Touch(ctx context.Context, id domain.DeviceID, at time.Time) error

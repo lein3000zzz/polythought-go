@@ -114,7 +114,8 @@ device is signed out. A device stays signed in while it is used at least once in
 a user has at most 10; an admin sets both under **Config, Accounts**. Every new phone is told
 to its owner, on Telegram and by mail. Settings lists the phones, and revoking one ends its
 tokens and its event streams at once. Changing or resetting the password signs every phone
-out. A phone's token works on `/api/v1` only, never at `/mcp`.
+out, and ends a pairing code not used yet. A phone's token works on `/api/v1` only, never at
+`/mcp`.
 
 A phone reads as its user, and does what lowers risk: switching a workflow off, turning the
 kill switch on, refusing a held action, cancelling a resting order, a run or a backtest. Of

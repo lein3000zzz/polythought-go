@@ -219,6 +219,59 @@ func TestDevices(t *testing.T) {
 		assert.Empty(t, ids)
 	})
 
+	t.Run("all a user's drops their pairing code too, with no phone signed in", func(t *testing.T) {
+		erin := seedUser(t, db, "erin@x.io", domain.RoleUser)
+		require.NoError(t, repo.SavePairing(ctx, erin.ID, hashOf("ERIN"), at.Add(10*time.Minute)))
+		require.NoError(t, repo.SavePairing(ctx, bob.ID, hashOf("BOB"), at.Add(10*time.Minute)))
+
+		ids, err := repo.RevokeAll(ctx, erin.ID, at)
+		require.NoError(t, err)
+		assert.Empty(t, ids)
+
+		_, err = repo.TakePairing(ctx, hashOf("ERIN"), at)
+		require.ErrorIs(t, err, domain.ErrNotFound, "a code made before signs no phone in after")
+
+		user, err := repo.TakePairing(ctx, hashOf("BOB"), at)
+		require.NoError(t, err, "another user's stays")
+		assert.Equal(t, bob.ID, user)
+	})
+
+	t.Run("all a user's waits for a sign-in under way, and revokes it too", func(t *testing.T) {
+		fay := seedUser(t, db, "fay@x.io", domain.RoleUser)
+		late := phoneOf(fay.ID, "Late", at)
+
+		type revoked struct {
+			ids []domain.DeviceID
+			err error
+		}
+
+		done := make(chan revoked, 1)
+
+		err := db.WithinTx(ctx, func(ctx context.Context) error {
+			if err := repo.Create(ctx, late, 5, idle, phoneTokens(late, "pd_late", "pdr_late", at)); err != nil {
+				return err
+			}
+
+			go func() {
+				ids, err := repo.RevokeAll(context.Background(), fay.ID, at)
+				done <- revoked{ids, err}
+			}()
+
+			// It waits for the sign-in's transaction, the user's row locked.
+			time.Sleep(300 * time.Millisecond)
+
+			return nil
+		})
+		require.NoError(t, err)
+
+		got := <-done
+		require.NoError(t, got.err)
+		assert.Equal(t, []domain.DeviceID{late.ID}, got.ids, "the sign-in that was under way is revoked too")
+
+		_, err = repo.Access(ctx, hashOf("pd_late"))
+		require.ErrorIs(t, err, domain.ErrNotFound)
+	})
+
 	t.Run("pruned once ended", func(t *testing.T) {
 		n, err := repo.Prune(ctx, at.Add(48*time.Hour), at.Add(3*time.Hour))
 		require.NoError(t, err)

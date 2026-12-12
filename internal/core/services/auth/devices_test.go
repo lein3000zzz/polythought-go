@@ -110,10 +110,15 @@ type phones struct {
 	cfg   *auth.Config // read on every use, as the settings are
 }
 
-func newPhones(t *testing.T, cfg func(*auth.Config)) phones {
+func newPhones(t *testing.T, cfg func(*auth.Config), extra ...auth.Option) phones {
 	t.Helper()
 
-	d := newDeps(t)
+	return newPhonesWith(t, newDeps(t), cfg, extra...)
+}
+
+func newPhonesWith(t *testing.T, d deps, cfg func(*auth.Config), extra ...auth.Option) phones {
+	t.Helper()
+
 	d.allow(true)
 
 	c := auth.DefaultConfig()
@@ -132,10 +137,11 @@ func newPhones(t *testing.T, cfg func(*auth.Config)) phones {
 	svc, err := auth.New(c, auth.Repositories{
 		Users: d.users, Sessions: d.sessions, Tokens: d.tokens, Invites: d.invites, EmailTokens: d.links, Tx: d.tx,
 		JoinRequests: d.joins, Devices: p.repo,
-	}, d.hasher, d.limiter, logging.Noop(),
+	}, d.hasher, d.limiter, logging.Noop(), append([]auth.Option{
 		auth.WithClock(p.clock.now), auth.WithLater(func(f func()) { f() }),
 		auth.WithLiveConfig(func() auth.Config { return *p.cfg }),
-		auth.WithDeviceNotifier(p.told), auth.WithDeviceEnded(p.told.end))
+		auth.WithDeviceNotifier(p.told), auth.WithDeviceEnded(p.told.end),
+	}, extra...)...)
 	require.NoError(t, err)
 
 	p.svc = svc
@@ -566,9 +572,10 @@ func TestDeviceManagement(t *testing.T) {
 		require.ErrorIs(t, p.svc.RevokeDevice(ctx, other, c.Device.ID), domain.ErrNotFound, "never another user's")
 	})
 
-	t.Run("a new password signs every phone out", func(t *testing.T) {
+	t.Run("a new password signs every phone out, and drops the code out", func(t *testing.T) {
 		p := newPhones(t, nil)
 		phone := p.login(t)
+		code := p.pairingOut(t)
 
 		p.d.users.EXPECT().PasswordHash(mock.Anything, p.user.ID).Return(userHash, nil)
 		p.d.hasher.EXPECT().Verify(goodPass, userHash).Return(true, false, nil).Once()
@@ -578,10 +585,76 @@ func TestDeviceManagement(t *testing.T) {
 
 		require.NoError(t, p.svc.ChangePassword(ctx, sessionPrincipal(p.user), goodPass, "a brand new passphrase"))
 
-		_, err := p.svc.AuthenticateDevice(ctx, phone.Access)
-		require.ErrorIs(t, err, domain.ErrUnauthenticated)
-		assert.Equal(t, []domain.DeviceID{phone.Device.ID}, p.told.ended)
+		p.signedOut(t, phone, code)
 	})
+
+	t.Run("a reset signs every phone out, and drops the code out", func(t *testing.T) {
+		d := newDeps(t)
+		d.mail.EXPECT().SetUp().Return(true)
+		d.mail.EXPECT().SendPasswordChanged(mock.Anything, "u1@example.com", now).Return(nil)
+
+		p := newPhonesWith(t, d, nil, auth.WithAccountMail(d.mail))
+		phone := p.login(t)
+		code := p.pairingOut(t)
+
+		p.d.hasher.EXPECT().Hash(newPass).Return("$new", nil)
+		p.d.links.EXPECT().Take(mock.Anything, sha("tok"), domain.EmailTokenReset, now).Return(p.user.ID, nil)
+		p.d.users.EXPECT().SetPasswordHash(mock.Anything, p.user.ID, "$new", now).Return(nil)
+		p.d.links.EXPECT().DeleteForUser(mock.Anything, p.user.ID, domain.EmailTokenReset).Return(nil)
+		p.d.sessions.EXPECT().DeleteForUser(mock.Anything, p.user.ID, domain.SessionID("")).Return(nil)
+
+		_, err := p.svc.ResetPassword(ctx, "tok", newPass, "1.2.3.4")
+		require.NoError(t, err)
+
+		p.signedOut(t, phone, code)
+	})
+
+	t.Run("a disable signs every phone out, and drops the code out for when it ends", func(t *testing.T) {
+		p := newPhones(t, nil)
+		phone := p.login(t)
+		code := p.pairingOut(t)
+
+		yes := true
+
+		p.d.users.EXPECT().LockActiveAdmins(mock.Anything).Return(1, nil)
+		p.d.users.EXPECT().Update(mock.Anything, mock.MatchedBy(func(u domain.User) bool { return u.Disabled() })).Return(nil)
+		p.d.sessions.EXPECT().DeleteForUser(mock.Anything, p.user.ID, domain.SessionID("")).Return(nil)
+
+		_, err := p.svc.UpdateUser(ctx, sessionPrincipal(user("admin", domain.RoleAdmin)), p.user.ID, auth.UserUpdate{Disabled: &yes})
+		require.NoError(t, err)
+
+		// The users mock still has them enabled, as they are once an admin enables them
+		// again within the code's ten minutes.
+		p.signedOut(t, phone, code)
+	})
+}
+
+// pairingOut is a pairing code made at a browser and not used yet.
+func (p phones) pairingOut(t *testing.T) string {
+	t.Helper()
+
+	pairing, err := p.svc.CreatePairing(context.Background(), sessionPrincipal(p.user))
+	require.NoError(t, err)
+
+	return pairing.Code
+}
+
+// signedOut checks the phone is signed out, and the code made before signs no phone in.
+func (p phones) signedOut(t *testing.T, phone auth.DeviceTokens, code string) {
+	t.Helper()
+
+	ctx := context.Background()
+
+	_, err := p.svc.AuthenticateDevice(ctx, phone.Access)
+	require.ErrorIs(t, err, domain.ErrUnauthenticated)
+
+	_, err = p.svc.RefreshDevice(ctx, phone.Refresh)
+	require.ErrorIs(t, err, domain.ErrUnauthenticated)
+
+	assert.Equal(t, []domain.DeviceID{phone.Device.ID}, p.told.ended)
+
+	_, err = p.svc.Pair(ctx, auth.PairInput{DeviceInput: p.input(t), Code: code})
+	require.ErrorIs(t, err, domain.ErrInvalidPairingCode, "a code made before signs no phone in after")
 }
 
 func TestDevicePrincipal(t *testing.T) {

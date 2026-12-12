@@ -139,6 +139,12 @@ func (f *fakeDevices) RevokeAll(_ context.Context, user domain.UserID, at time.T
 		}
 	}
 
+	for h, p := range f.pairings {
+		if p.user == user {
+			delete(f.pairings, h)
+		}
+	}
+
 	return ids, nil
 }
 

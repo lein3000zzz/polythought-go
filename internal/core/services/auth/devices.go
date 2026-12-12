@@ -416,8 +416,9 @@ func (s *Service) revokeDevice(ctx context.Context, user domain.UserID, id domai
 	s.deviceEnded(ctx, id)
 }
 
-// revokeAllDevices signs every phone of the user out: their password changed, or an admin
-// disabled them.
+// revokeAllDevices signs every phone of the user out, and drops the pairing code they have
+// out: their password changed, or an admin disabled them. A code made before must not sign
+// a phone in after.
 func (s *Service) revokeAllDevices(ctx context.Context, user domain.UserID) error {
 	if s.repos.Devices == nil {
 		return nil

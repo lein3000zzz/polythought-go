@@ -183,6 +183,9 @@ func (r *Devices) Revoke(ctx context.Context, user domain.UserID, id domain.Devi
 	})
 }
 
+// RevokeAll locks the user's row first, as Create does: a sign-in that is still adding its
+// device finishes first, and is revoked here too, or starts after. It drops the user's
+// pairing code with the devices, so no phone signs in by a code made before.
 func (r *Devices) RevokeAll(ctx context.Context, user domain.UserID, at time.Time) ([]domain.DeviceID, error) {
 	uid, err := parseID(user)
 	if err != nil {
@@ -192,11 +195,25 @@ func (r *Devices) RevokeAll(ctx context.Context, user domain.UserID, at time.Tim
 	var ids []domain.DeviceID
 
 	err = r.db.WithinTx(ctx, func(ctx context.Context) error {
+		var users []model.Users
+
+		err := jet.SELECT(table.Users.ID).FROM(table.Users).WHERE(table.Users.ID.EQ(jet.UUID(uid))).
+			FOR(jet.UPDATE()).QueryContext(ctx, r.db.conn(ctx), &users)
+		if err != nil {
+			return err
+		}
+
+		_, err = table.DevicePairingCodes.DELETE().WHERE(table.DevicePairingCodes.UserID.EQ(jet.UUID(uid))).
+			ExecContext(ctx, r.db.conn(ctx))
+		if err != nil {
+			return err
+		}
+
 		t := table.Devices
 
 		var rows []model.Devices
 
-		err := t.UPDATE(t.RevokedAt).SET(jet.TimestampzT(at)).
+		err = t.UPDATE(t.RevokedAt).SET(jet.TimestampzT(at)).
 			WHERE(t.UserID.EQ(jet.UUID(uid)).AND(t.RevokedAt.IS_NULL())).
 			RETURNING(t.ID).
 			QueryContext(ctx, r.db.conn(ctx), &rows)
