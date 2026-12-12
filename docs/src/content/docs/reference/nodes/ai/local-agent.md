@@ -30,6 +30,7 @@ Items that fail stop the execution, unless **Continue on failure** is on: then t
 | JSON schema (`schema`) | text | no |  | Answering to a schema: the answer's, for nested shapes. |
 | Answer field (`field`) | text | no | `answer` | Where the answer goes on the item. |
 | Timeout (`timeout`) | duration, e.g. `30s`, `5m`, `1h` | no | `10m` | How long to wait for the answer before the items fail, e.g. 10m or 2h. At most the instance's longest wait, 7 days unless an admin changed it. |
+| In backtests (`inBacktests`) | text | no | `refuse` | What a backtest does with this node, which cannot see the past as it was. refuse: the backtest does not start, and says so. live: it runs as it would now, seeing today, and the report flags it. skip: it does not run, and its items go on unchanged out of its first output. One of `refuse`, `live`, `skip`. |
 
 ### Fields columns
 

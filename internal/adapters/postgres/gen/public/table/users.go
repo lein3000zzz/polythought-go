@@ -56,6 +56,8 @@ type usersTable struct {
 	Shortcuts                postgres.ColumnString
 	Dashboard                postgres.ColumnString
 	DataChosen               postgres.ColumnBool
+	MaxMarketPaper           postgres.ColumnFloat
+	MaxMarketLive            postgres.ColumnFloat
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -136,8 +138,10 @@ func newUsersTableImpl(schemaName, tableName, alias string) usersTable {
 		ShortcutsColumn                = postgres.StringColumn("shortcuts")
 		DashboardColumn                = postgres.StringColumn("dashboard")
 		DataChosenColumn               = postgres.BoolColumn("data_chosen")
-		allColumns                     = postgres.ColumnList{IDColumn, EmailColumn, EmailNormalizedColumn, PasswordHashColumn, RoleColumn, EmailVerifiedAtColumn, DisabledAtColumn, CreatedAtColumn, UpdatedAtColumn, CodeChosenColumn, LiveStoppedAtColumn, MaxLiveOrderColumn, MaxLiveDayColumn, MaxAgentDollarsColumn, MaxAgentInputColumn, MaxAgentOutputColumn, MaxAgentTotalColumn, KillStopsAgentsColumn, AgentsSeePersonalColumn, AgentsMayDeleteColumn, AgentsMayShareColumn, AgentsUseCredentialsColumn, AgentsMayAnswerColumn, UnconfirmedGoLiveColumn, UnconfirmedRunColumn, UnconfirmedChangeColumn, UnconfirmedKillOffColumn, AskInAgentColumn, UnconfirmedRoleColumn, UnconfirmedDisableColumn, UnconfirmedCapsColumn, UnconfirmedCodeColumn, UnconfirmedConfigColumn, UnconfirmedRestartColumn, UnconfirmedPluginApproveColumn, UnconfirmedPluginChangeColumn, ShortcutsColumn, DashboardColumn, DataChosenColumn}
-		mutableColumns                 = postgres.ColumnList{EmailColumn, EmailNormalizedColumn, PasswordHashColumn, RoleColumn, EmailVerifiedAtColumn, DisabledAtColumn, CreatedAtColumn, UpdatedAtColumn, CodeChosenColumn, LiveStoppedAtColumn, MaxLiveOrderColumn, MaxLiveDayColumn, MaxAgentDollarsColumn, MaxAgentInputColumn, MaxAgentOutputColumn, MaxAgentTotalColumn, KillStopsAgentsColumn, AgentsSeePersonalColumn, AgentsMayDeleteColumn, AgentsMayShareColumn, AgentsUseCredentialsColumn, AgentsMayAnswerColumn, UnconfirmedGoLiveColumn, UnconfirmedRunColumn, UnconfirmedChangeColumn, UnconfirmedKillOffColumn, AskInAgentColumn, UnconfirmedRoleColumn, UnconfirmedDisableColumn, UnconfirmedCapsColumn, UnconfirmedCodeColumn, UnconfirmedConfigColumn, UnconfirmedRestartColumn, UnconfirmedPluginApproveColumn, UnconfirmedPluginChangeColumn, ShortcutsColumn, DashboardColumn, DataChosenColumn}
+		MaxMarketPaperColumn           = postgres.FloatColumn("max_market_paper")
+		MaxMarketLiveColumn            = postgres.FloatColumn("max_market_live")
+		allColumns                     = postgres.ColumnList{IDColumn, EmailColumn, EmailNormalizedColumn, PasswordHashColumn, RoleColumn, EmailVerifiedAtColumn, DisabledAtColumn, CreatedAtColumn, UpdatedAtColumn, CodeChosenColumn, LiveStoppedAtColumn, MaxLiveOrderColumn, MaxLiveDayColumn, MaxAgentDollarsColumn, MaxAgentInputColumn, MaxAgentOutputColumn, MaxAgentTotalColumn, KillStopsAgentsColumn, AgentsSeePersonalColumn, AgentsMayDeleteColumn, AgentsMayShareColumn, AgentsUseCredentialsColumn, AgentsMayAnswerColumn, UnconfirmedGoLiveColumn, UnconfirmedRunColumn, UnconfirmedChangeColumn, UnconfirmedKillOffColumn, AskInAgentColumn, UnconfirmedRoleColumn, UnconfirmedDisableColumn, UnconfirmedCapsColumn, UnconfirmedCodeColumn, UnconfirmedConfigColumn, UnconfirmedRestartColumn, UnconfirmedPluginApproveColumn, UnconfirmedPluginChangeColumn, ShortcutsColumn, DashboardColumn, DataChosenColumn, MaxMarketPaperColumn, MaxMarketLiveColumn}
+		mutableColumns                 = postgres.ColumnList{EmailColumn, EmailNormalizedColumn, PasswordHashColumn, RoleColumn, EmailVerifiedAtColumn, DisabledAtColumn, CreatedAtColumn, UpdatedAtColumn, CodeChosenColumn, LiveStoppedAtColumn, MaxLiveOrderColumn, MaxLiveDayColumn, MaxAgentDollarsColumn, MaxAgentInputColumn, MaxAgentOutputColumn, MaxAgentTotalColumn, KillStopsAgentsColumn, AgentsSeePersonalColumn, AgentsMayDeleteColumn, AgentsMayShareColumn, AgentsUseCredentialsColumn, AgentsMayAnswerColumn, UnconfirmedGoLiveColumn, UnconfirmedRunColumn, UnconfirmedChangeColumn, UnconfirmedKillOffColumn, AskInAgentColumn, UnconfirmedRoleColumn, UnconfirmedDisableColumn, UnconfirmedCapsColumn, UnconfirmedCodeColumn, UnconfirmedConfigColumn, UnconfirmedRestartColumn, UnconfirmedPluginApproveColumn, UnconfirmedPluginChangeColumn, ShortcutsColumn, DashboardColumn, DataChosenColumn, MaxMarketPaperColumn, MaxMarketLiveColumn}
 		defaultColumns                 = postgres.ColumnList{CodeChosenColumn, KillStopsAgentsColumn, AgentsSeePersonalColumn, AgentsMayDeleteColumn, AgentsMayShareColumn, AgentsUseCredentialsColumn, AgentsMayAnswerColumn, UnconfirmedGoLiveColumn, UnconfirmedRunColumn, UnconfirmedChangeColumn, UnconfirmedKillOffColumn, AskInAgentColumn, UnconfirmedRoleColumn, UnconfirmedDisableColumn, UnconfirmedCapsColumn, UnconfirmedCodeColumn, UnconfirmedConfigColumn, UnconfirmedRestartColumn, UnconfirmedPluginApproveColumn, UnconfirmedPluginChangeColumn, ShortcutsColumn, DashboardColumn, DataChosenColumn}
 	)
 
@@ -184,6 +188,8 @@ func newUsersTableImpl(schemaName, tableName, alias string) usersTable {
 		Shortcuts:                ShortcutsColumn,
 		Dashboard:                DashboardColumn,
 		DataChosen:               DataChosenColumn,
+		MaxMarketPaper:           MaxMarketPaperColumn,
+		MaxMarketLive:            MaxMarketLiveColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

@@ -132,11 +132,13 @@ func (n *PlaceOrder) Run(ctx context.Context, rc engine.RunContext, in engine.Po
 			return nil, err
 		}
 
-		req, err := n.request(rc, p, item.JSON)
+		req, err := n.request(ctx, rc, p, item.JSON)
 		if err != nil {
 			out.Fail(item, src, err)
 			continue
 		}
+
+		req.Claims = item.Claims // counted once it fills
 
 		placed, err := n.placer.Place(ctx, req)
 		if err != nil {
@@ -164,7 +166,7 @@ func (n *PlaceOrder) Run(ctx context.Context, rc engine.RunContext, in engine.Po
 
 // request is the item's order: its copy, or the node's settings, with the trader it
 // copies when there is one, so the copy is held as theirs (D92).
-func (n *PlaceOrder) request(rc engine.RunContext, p engine.Params, j map[string]any) (domain.OrderRequest, error) {
+func (n *PlaceOrder) request(ctx context.Context, rc engine.RunContext, p engine.Params, j map[string]any) (domain.OrderRequest, error) {
 	// The mode is the workflow's when the order goes: the trading service's to say.
 	req := domain.OrderRequest{WorkflowID: rc.WorkflowID, OwnerID: rc.OwnerID, ExecutionID: rc.ExecutionID, NodeID: rc.NodeID, By: rc.By}
 
@@ -239,7 +241,7 @@ func (n *PlaceOrder) request(rc engine.RunContext, p engine.Params, j map[string
 			return req, err
 		}
 
-		req.Expires = n.now().Add(after).UTC()
+		req.Expires = ports.Now(ctx, n.now).Add(after).UTC()
 	}
 
 	return req, nil

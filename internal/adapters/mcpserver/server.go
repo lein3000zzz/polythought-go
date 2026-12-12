@@ -69,6 +69,9 @@ type Deps struct {
 
 	// What the tools read (D401); a tool whose source is missing is not offered.
 	Workflows Workflows
+	// Hooks give get_workflow its Inbound webhook triggers' addresses; without them, it
+	// gives none.
+	Hooks     Hooks
 	NodeTypes NodeTypes
 	CodeTypes CodeTypes
 	Library   Library
@@ -76,7 +79,9 @@ type Deps struct {
 
 	// What the build tools change (D403); without them they are not offered.
 	Edit Editing
-	Code WorkflowCode
+	// Test runs, which change nothing real; without it, they are not offered.
+	Tests TestRuns
+	Code  WorkflowCode
 	// The user's custom nodes and credentials (D404); without them, their tools are not
 	// offered.
 	CustomNodes CustomNodes
@@ -127,6 +132,9 @@ type Deps struct {
 	// The user's datasets and models; without datasets, neither's tools are offered.
 	Datasets Datasets
 	Models   Models
+	// Backtests replay workflows over past periods; without them, their tools are not
+	// offered.
+	Backtests Backtests
 }
 
 type Server struct {
@@ -137,11 +145,13 @@ type Server struct {
 	log         logging.Logger
 
 	workflows Workflows
+	hooks     Hooks
 	nodeTypes NodeTypes
 	codeTypes CodeTypes
 	library   Library
 	trading   Trading
 	edit      Editing
+	tests     TestRuns
 	code      WorkflowCode
 
 	customNodes CustomNodes
@@ -169,6 +179,7 @@ type Server struct {
 	oversight    Oversight
 	datasets     Datasets
 	models       Models
+	backtests    Backtests
 
 	sessions ports.MCPSessionRepository
 	boot     string        // this run of the server, its sessions kept with it
@@ -196,13 +207,13 @@ func New(cfg Config, d Deps) (*Server, error) {
 
 	s := &Server{
 		agents: d.Agents, tokens: d.Tokens, limiter: d.Limiter, userLimiter: d.UserLimiter, log: log, kit: kit,
-		workflows: d.Workflows, nodeTypes: d.NodeTypes, codeTypes: d.CodeTypes, library: d.Library, trading: d.Trading,
-		edit: d.Edit, code: d.Code, customNodes: d.CustomNodes, credentials: d.Credentials,
+		workflows: d.Workflows, hooks: d.Hooks, nodeTypes: d.NodeTypes, codeTypes: d.CodeTypes, library: d.Library, trading: d.Trading,
+		edit: d.Edit, tests: d.Tests, code: d.Code, customNodes: d.CustomNodes, credentials: d.Credentials,
 		sharing: d.Sharing, confirms: d.Confirmations, trader: d.Trader,
 		window: d.Window, windowWait: d.WindowWait, publicURL: strings.TrimRight(cfg.PublicURL, "/"),
 		admin: d.Admin, config: d.Settings, mail: d.Mail, geoblock: d.Geoblock, plugins: d.Plugins, tasks: d.Tasks,
 		markets: d.Markets.Sources, marketReader: d.Markets.Reader, wallets: d.Wallets, trades: d.Trades, stats: d.Stats,
-		history: d.History, oversight: d.Oversight, datasets: d.Datasets, models: d.Models,
+		history: d.History, oversight: d.Oversight, datasets: d.Datasets, models: d.Models, backtests: d.Backtests,
 		scope:    tracing.Scope{Manager: d.Util.TracerManager, TracerName: tracerName},
 		sessions: d.Sessions, boot: newBoot(), idle: d.SessionIdle, tracked: map[string]*opened{},
 		limits: d.SessionLimits, opening: d.NewSessions,
@@ -220,7 +231,7 @@ func New(cfg Config, d Deps) (*Server, error) {
 			"wait_for_task hands you what their workflows ask of you. " + Notice,
 	})
 
-	srv.AddReceivingMiddleware(s.track)
+	srv.AddReceivingMiddleware(s.track, s.plainSchemas)
 
 	add(s, srv, Tool[struct{}, whoamiResult]{
 		Name:        "whoami",
@@ -236,6 +247,10 @@ func New(cfg Config, d Deps) (*Server, error) {
 
 	if s.workflows != nil && s.edit != nil && s.code != nil {
 		s.addEditTools(srv)
+
+		if s.tests != nil {
+			s.addTestTools(srv)
+		}
 	}
 
 	if s.customNodes != nil {
@@ -300,6 +315,10 @@ func New(cfg Config, d Deps) (*Server, error) {
 
 	if s.datasets != nil {
 		s.addDataTools(srv)
+	}
+
+	if s.backtests != nil {
+		s.addBacktestTools(srv)
 	}
 
 	stream := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{

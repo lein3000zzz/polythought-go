@@ -54,6 +54,7 @@ type AuthService interface {
 	ChangePassword(ctx context.Context, p auth.Principal, current, next string) error
 	SetShortcuts(ctx context.Context, p auth.Principal, keys map[string]string) error
 	SetDashboard(ctx context.Context, p auth.Principal, d domain.Dashboard) error
+	SetMarketCaps(ctx context.Context, p auth.Principal, c domain.MarketCaps) error
 
 	CreateAPIToken(ctx context.Context, p auth.Principal, name string, expiresAt time.Time, scopes []domain.Scope) (string, domain.APIToken, error)
 	ListAPITokens(ctx context.Context, p auth.Principal) ([]domain.APIToken, error)
@@ -113,10 +114,15 @@ type WorkflowService interface {
 	Deactivate(ctx context.Context, p auth.Principal, id domain.WorkflowID) (domain.Workflow, error)
 	// SwitchOff deactivates it and, asked, cancels its live resting orders (D217).
 	SwitchOff(ctx context.Context, p auth.Principal, id domain.WorkflowID, cancelOrders bool) (domain.Workflow, error)
-	Run(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID) (domain.Execution, error)
+	Run(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID, call workflows.Call) (domain.Execution, error)
 	Executions(ctx context.Context, p auth.Principal, id domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error)
 	Execution(ctx context.Context, p auth.Principal, id domain.WorkflowID, execID domain.ExecutionID) (domain.Execution, error)
 	CancelExecution(ctx context.Context, p auth.Principal, id domain.WorkflowID, execID domain.ExecutionID) (domain.Execution, error)
+	// Test runs, which change nothing real.
+	TestRun(ctx context.Context, p auth.Principal, id domain.WorkflowID, t workflows.Test) (domain.Execution, error)
+	TestRuns(ctx context.Context, p auth.Principal, id domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error)
+	TestTrades(ctx context.Context, p auth.Principal, id domain.WorkflowID, def *workflows.Definition, trigger domain.NodeID,
+		trader domain.WalletAddress) ([]workflows.TestTrade, error)
 
 	// An admin's oversight of a user's workflows (D435).
 	AdminGet(ctx context.Context, p auth.Principal, owner domain.UserID, id domain.WorkflowID) (domain.Workflow, error)
@@ -154,6 +160,10 @@ type Services struct {
 	Hooks HookService
 	// MarketData is Polymarket's data over REST; nil for none.
 	MarketData MarketDataService
+	// TradeArchive is markets' past trades, kept as they are read; nil for none.
+	TradeArchive TradeArchiveService
+	// Backtests replay workflows over past periods; nil for none.
+	Backtests BacktestService
 	// Datasets are users' datasets; nil for none. DataAccess is who may use them, read on
 	// every use; nil for everyone.
 	Datasets   DatasetService
@@ -234,6 +244,8 @@ type Server struct {
 	telegramHook  TelegramWebhook
 	hooks         HookService
 	marketData    MarketDataService
+	tradeArchive  TradeArchiveService
+	backtests     BacktestService
 	datasets      DatasetService
 	mlModels      MLModelService
 	dataAccess    func() domain.DataAccess
@@ -329,6 +341,8 @@ func New(cfg Config, util *observability.Utility, services Services) (*Server, e
 		telegramHook:  services.TelegramWebhook,
 		hooks:         services.Hooks,
 		marketData:    services.MarketData,
+		tradeArchive:  services.TradeArchive,
+		backtests:     services.Backtests,
 		datasets:      services.Datasets,
 		mlModels:      services.MLModels,
 		dataAccess:    services.DataAccess,
@@ -454,6 +468,7 @@ func (s *Server) routes() {
 	v1.GET("/me", s.requireAuth, s.me)
 	v1.PUT("/me/shortcuts", s.requireAuth, s.setShortcuts)
 	v1.PUT("/me/dashboard", s.requireAuth, s.setDashboard)
+	v1.PUT("/me/market-caps", s.requireAuth, s.setMarketCaps)
 	v1.PUT("/me/password", s.requireAuth, s.changePassword)
 	v1.PUT("/me/kill-switch", s.requireAuth, s.setKillSwitch)
 	v1.GET("/me/agent-spend", s.requireAuth, s.myAgentSpend)
@@ -529,6 +544,9 @@ func (s *Server) routes() {
 	md.GET("/history/:token", s.getPriceHistory)
 	md.GET("/traders/:address/positions", s.getAddressPositions)
 
+	// The trade archive's, which an admin turns on: read scope, every user.
+	v1.GET("/market-data/markets/:market/archived-trades", s.requireAuth, s.hasTradeArchive, s.getArchivedTrades)
+
 	// Users' datasets: read takes read, the rest the data scope.
 	ds := v1.Group("/datasets", s.requireAuth, s.hasDatasets)
 	ds.GET("", s.listDatasets)
@@ -563,6 +581,10 @@ func (s *Server) routes() {
 	wk.POST("/requests/:id/answer", s.workerAnswer)
 	wk.POST("/requests/:id/fail", s.workerFail)
 
+	// Every backtest of the user's, and two side by side.
+	v1.GET("/backtests", s.requireAuth, s.hasBacktests, s.listAllBacktests)
+	v1.GET("/backtests/compare", s.requireAuth, s.hasBacktests, s.compareBacktests)
+
 	wf := v1.Group("/workflows", s.requireAuth)
 	wf.GET("", s.listWorkflows)
 	wf.GET("/stats", s.hasStats, s.workflowsStats)
@@ -576,6 +598,18 @@ func (s *Server) routes() {
 	wf.POST("/:id/activate", s.activateWorkflow)
 	wf.POST("/:id/deactivate", s.deactivateWorkflow)
 	wf.POST("/:id/run", s.runWorkflow)
+	wf.POST("/:id/test-runs", s.testWorkflow)
+	wf.GET("/:id/test-runs", s.listTestRuns)
+	wf.POST("/:id/test-runs/trades", s.listTestTrades)
+	wf.POST("/:id/backtests", s.hasBacktests, s.startBacktest)
+	wf.GET("/:id/backtests", s.hasBacktests, s.listBacktests)
+	wf.GET("/:id/backtests/:bid", s.hasBacktests, s.getBacktest)
+	wf.POST("/:id/backtests/:bid/cancel", s.hasBacktests, s.cancelBacktest)
+	wf.GET("/:id/backtests/:bid/runs", s.hasBacktests, s.listBacktestRuns)
+	wf.GET("/:id/backtests/:bid/report", s.hasBacktests, s.getBacktestReport)
+	wf.GET("/:id/backtests/:bid/sent", s.hasBacktests, s.listBacktestSent)
+	wf.GET("/:id/backtests/:bid/csv/:table", s.hasBacktests, s.exportBacktest)
+	wf.POST("/:id/backtests/:bid/dataset", s.hasBacktests, s.saveBacktestDataset)
 	wf.GET("/:id/executions", s.listExecutions)
 	wf.GET("/:id/history", s.hasHistory, s.workflowHistory)
 	wf.GET("/:id/executions/:eid", s.getExecution)
@@ -654,6 +688,7 @@ func (s *Server) routes() {
 	admin.PATCH("/plugins/:id/settings", s.hasPlugins, s.updatePluginSettings)
 	admin.GET("/geoblock", s.geoblockStatus)
 	admin.GET("/code-runners", s.codeRunners)
+	admin.GET("/trade-archive", s.hasTradeArchive, s.tradeArchiveStatus)
 	admin.POST("/geoblock/check", s.checkGeoblock)
 }
 

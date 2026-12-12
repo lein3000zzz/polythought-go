@@ -134,6 +134,33 @@ func (l *ledger) OwnerUnsettled(_ context.Context, owner domain.UserID, mode dom
 	return out, nil
 }
 
+// OwnerExposure names each workflow "Copy <id>", as OwnerOrders does.
+func (l *ledger) OwnerExposure(_ context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) (ports.Exposure, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	var out ports.Exposure
+
+	for _, o := range l.orders {
+		if o.OwnerID == owner && o.Mode == mode && o.Side == domain.SideBuy && (market == "" || o.MarketID == market) &&
+			(o.Status == domain.OrderOpen || o.Status == domain.OrderPending) {
+			out.Buys = append(out.Buys, ports.LoggedOrder{PlacedOrder: o, Workflow: "Copy " + string(o.WorkflowID)})
+		}
+	}
+
+	for _, h := range l.holdings {
+		if h.OwnerID == owner && h.Mode == mode && h.Shares.IsPositive() && (market == "" || h.MarketID == market) {
+			out.Holdings = append(out.Holdings, ports.NamedHolding{Holding: h, Workflow: "Copy " + string(h.WorkflowID)})
+		}
+	}
+
+	slices.SortFunc(out.Holdings, func(a, b ports.NamedHolding) int {
+		return cmp.Or(cmp.Compare(a.MarketID, b.MarketID), cmp.Compare(a.TokenID, b.TokenID), cmp.Compare(a.WorkflowID, b.WorkflowID))
+	})
+
+	return out, nil
+}
+
 func (l *ledger) OwnerOrders(_ context.Context, owner domain.UserID, f ports.OrderLogFilter) (ports.Page[ports.LoggedOrder], error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -349,6 +376,7 @@ func (l *ledger) Record(_ context.Context, o domain.PlacedOrder, c *ports.Ledger
 		l.holdings[h.Key()] = h
 	}
 
+	o.Claims = slices.Clone(o.Claims)
 	l.orders = append(l.orders, o)
 
 	return nil
@@ -416,6 +444,7 @@ func (l *ledger) Update(_ context.Context, o domain.PlacedOrder, c *ports.Ledger
 			l.holdings[held.Key()] = held
 		}
 
+		o.Claims = have.Claims // as the database leaves them
 		l.orders[i] = o
 
 		return nil
@@ -435,6 +464,35 @@ func (l *ledger) Order(_ context.Context, id domain.OrderID) (domain.PlacedOrder
 	}
 
 	return domain.PlacedOrder{}, domain.ErrNotFound
+}
+
+func (l *ledger) Claiming(_ context.Context, w domain.WorkflowID) ([]domain.PlacedOrder, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	var out []domain.PlacedOrder
+
+	for _, o := range l.orders {
+		if (w == "" || o.WorkflowID == w) && slices.ContainsFunc(o.Claims, func(c domain.Claim) bool { return c.State == domain.ClaimPending }) {
+			out = append(out, o)
+		}
+	}
+
+	return out, nil
+}
+
+func (l *ledger) SetClaims(_ context.Context, id domain.OrderID, claims []domain.Claim) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	for i, o := range l.orders {
+		if o.ID == id {
+			l.orders[i].Claims = slices.Clone(claims)
+			return nil
+		}
+	}
+
+	return domain.ErrNotFound
 }
 
 func (l *ledger) OpenOrders(_ context.Context, mode domain.TradingMode) ([]domain.PlacedOrder, error) {

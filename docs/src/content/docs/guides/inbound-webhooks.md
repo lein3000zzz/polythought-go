@@ -17,10 +17,26 @@ Workflows → Inbound webhooks**.
    `https://polythought.example.com/hooks/k3Jx…`. **Copy** it into the service that calls.
 3. Switch the workflow on. Until then, a call gets `409`.
 
-The address is secret: whoever has it can start the workflow. It shows only to you, in the
-editor; sharing the workflow, or an admin looking at it, leaves it out, and no API token or
-agent reads it. Should it leak, **Renew the address**: the old one answers `404` from then
-on, and the service needs the new one.
+The address is secret: whoever has it can start the workflow. It shows to you in the editor.
+Sharing the workflow, or an admin looking at it, leaves it out. Should it leak, **Renew the
+address**: the old one answers `404` from then on, and the service needs the new one.
+
+## Agents and API tokens
+
+An agent that builds a webhook workflow for you can tell you, or set up another service with,
+its address. That works only where you let agents and tokens see personal settings: turn on
+**Agents and tokens see personal settings** under **Settings → Connected agents**.
+
+- Over MCP, `get_workflow` lists each Inbound webhook trigger under `hooks`, with its `url`,
+  whether inbound webhooks are on for this instance (`enabled`), and whether the workflow
+  takes calls now (`listening`). With the switch off, the `url` shows as
+  `{"$personal": "hidden"}`, with a note saying where to turn it on.
+- An API token reads it from `GET /api/v1/workflows/{id}/hooks/{node}`, with any scope. With
+  the switch off, it gets `403`.
+
+Either one makes the address the first time it is asked for, as the editor does, once the
+workflow is saved with the trigger. Before that, the trigger has no address. Only you renew
+it, at a browser: no agent or token can.
 
 ## A call
 
@@ -43,6 +59,18 @@ starts. The item the trigger sends on holds:
 
 So `{{ body.temperature }}` is `71.5`, and `{{ query.city }}` is `nyc`. A body is at most
 1 MiB.
+
+## Trying it
+
+Running the workflow by hand, as the editor's **Run** does, starts it as if its address were
+called with nothing: `body` is `null`, `query` empty. An agent's `run_workflow`, or
+`POST /api/v1/workflows/{id}/run` with an API token, may give a `body`, any JSON, and a
+`query`, each name's values in a list, such as
+`{"body": {"temperature": 71.5}, "query": {"city": ["nyc"]}}`; the run gets the item a call
+with them would. Neither needs the address, nor the workflow switched on.
+
+A [test run](/docs/guides/test-runs/) takes a body and a query too, in the editor's **Test
+run** as well, and changes nothing real.
 
 ## Limits
 

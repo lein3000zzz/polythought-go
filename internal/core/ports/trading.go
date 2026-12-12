@@ -71,6 +71,12 @@ type Ledger interface {
 	// OwnerUnsettled are a user's orders in a mode resting or pending: what may still
 	// spend.
 	OwnerUnsettled(ctx context.Context, owner domain.UserID, mode domain.TradingMode) ([]domain.PlacedOrder, error)
+	// OwnerExposure is what a user has in a mode, all their workflows', a deleted one's
+	// live ones too, each with its workflow's name: their holdings with shares in them, and
+	// their buys resting on the book or pending. In one market only when market is set.
+	// The buys are read before the holdings, so a buy that fills between the two counts
+	// in both rather than in neither.
+	OwnerExposure(ctx context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) (Exposure, error)
 	// OwnerOrders are a user's orders in a mode, all their workflows', deleted ones' too,
 	// the newest first, as the filter narrows them: the order log (D228).
 	OwnerOrders(ctx context.Context, owner domain.UserID, f OrderLogFilter) (Page[LoggedOrder], error)
@@ -99,6 +105,76 @@ type Ledger interface {
 	OpenOrders(ctx context.Context, mode domain.TradingMode) ([]domain.PlacedOrder, error)
 	// WorkflowOpenOrders are a workflow's orders resting on the book in a mode.
 	WorkflowOpenOrders(ctx context.Context, workflow domain.WorkflowID, mode domain.TradingMode) ([]domain.PlacedOrder, error)
+
+	// Claiming are a workflow's orders with claims still pending, or every workflow's for
+	// an empty one, the oldest first. Record keeps an order's claims as it has them;
+	// Update leaves them, and SetClaims replaces them.
+	Claiming(ctx context.Context, workflow domain.WorkflowID) ([]domain.PlacedOrder, error)
+	SetClaims(ctx context.Context, id domain.OrderID, claims []domain.Claim) error
+}
+
+// Exposure is what a user has in a mode's markets: what Ledger.OwnerExposure gives.
+type Exposure struct {
+	Holdings []NamedHolding
+	Buys     []LoggedOrder
+}
+
+// NamedHolding is a holding with its workflow's name, or the one it had when it was
+// deleted.
+type NamedHolding struct {
+	domain.Holding
+
+	Workflow string
+	Deleted  bool
+}
+
+// Exposures read what a user has in markets across all their workflows, for the code
+// SDK: what they hold, and their cap on one market.
+type Exposures interface {
+	// Mode is how a workflow trades now.
+	Mode(ctx context.Context, workflow domain.WorkflowID) (domain.TradingMode, error)
+	// HoldingsAcross are what all the owner's workflows hold in mode, by market and
+	// outcome, with their buys resting or on their way: in one market when market is set.
+	HoldingsAcross(ctx context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) ([]MarketHolding, error)
+	// MarketRoom is the owner's cap on a market in mode, and what is left under it.
+	MarketRoom(ctx context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) (MarketRoom, error)
+}
+
+// MarketHolding is what a user's workflows hold of one outcome in a mode, at cost, and
+// what their buys resting on the book or on their way in it may still get and spend.
+type MarketHolding struct {
+	Market        domain.MarketID
+	Token         domain.TokenID
+	Shares        decimal.Decimal
+	Cost          decimal.Decimal // fees included
+	RestingShares decimal.Decimal
+	Resting       decimal.Decimal
+	Workflows     []MarketHolder // those that hold it or bid for it
+}
+
+// MarketHolder is one workflow's part of a MarketHolding.
+type MarketHolder struct {
+	WorkflowID    domain.WorkflowID
+	Name          string
+	Deleted       bool // its live holding outlived it
+	Shares        decimal.Decimal
+	Cost          decimal.Decimal
+	RestingShares decimal.Decimal
+	Resting       decimal.Decimal
+}
+
+// MarketRoom is a user's cap on one market in a mode, and what counts against it now.
+type MarketRoom struct {
+	Mode   domain.TradingMode
+	Market domain.MarketID
+	// Cap is the most all the user's workflows may put in the market; HasCap false, none.
+	Cap    decimal.Decimal
+	HasCap bool
+	// Held is what they hold there, at cost; Resting, what their buys resting on the book
+	// or on their way may still spend; Used, the two together.
+	Held, Resting, Used decimal.Decimal
+	// Left is what a buy may add: the cap less Used, never below zero; zero with no cap.
+	Left decimal.Decimal
 }
 
 // LedgerChange is what a filled order does to the books.

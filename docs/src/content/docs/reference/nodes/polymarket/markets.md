@@ -22,10 +22,14 @@ Items that fail stop the execution, unless **Continue on failure** is on: then t
 
 | Setting | Kind | Required | Default | Description |
 |---|---|---|---|---|
-| Limit (`limit`) | whole number | no | `20` | Most markets to return. |
+| Limit (`limit`) | whole number | no | `20` | Most markets to return, fetched from Polymarket a hundred at a time, up to the instance's most: 1,000 unless an admin says otherwise. |
 | Include closed (`closed`) | true or false | no | `false` |  |
 | Slugs (`slugs`) | list of text | no |  | Only these markets. |
 | Tag IDs (`tagIds`) | list of text | no |  | Only markets with these tags. |
+| Ends after (`endsAfter`) | whole number | no |  | In days from the run, like 7: only markets scheduled to end after then. The scheduled end is when Polymarket expects to settle it; a market can close earlier. Negative counts back. Empty for no bound. |
+| Ends before (`endsBefore`) | whole number | no |  | In days from the run, like 45: only markets scheduled to end before then. Empty for no bound. |
+| Least liquidity (`minLiquidity`) | number | no |  | Only markets with at least this many dollars on their order books. Empty for any. |
+| Least volume (`minVolume`) | number | no |  | Only markets that have traded at least this many dollars over their life, not only the last 24 hours. Empty for any. |
 
 ## Items
 

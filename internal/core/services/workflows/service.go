@@ -3,6 +3,7 @@
 package workflows
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -93,6 +94,8 @@ type Service struct {
 	confirm    Confirmer           // optional: without it, tokens' and agents' live actions go ahead at once
 	history    History             // optional: without it, no switch is kept
 	runCap     *RunCap             // optional: without it, triggers run as often as they fire
+	tests      *TestRuns           // optional: without it, there are no test runs
+	testCap    *testCap
 	limits     func() Limits
 	log        logging.Logger
 	now        func() time.Time
@@ -304,6 +307,16 @@ func WithSwitchOnChecks(checks ...SwitchOnCheck) Option {
 // allowed is nil when the principal may save, switch on or run the workflow: its
 // credentials need the user's leave (D404), its orders their scope (D399).
 func (s *Service) allowed(ctx context.Context, p auth.Principal, w domain.Workflow) error {
+	if err := s.credentialsAllowed(p, w); err != nil {
+		return err
+	}
+
+	return s.mayTrade(ctx, p, w)
+}
+
+// credentialsAllowed is nil when the principal may have the workflow use its
+// credentials: a token or an agent needs its user's leave.
+func (s *Service) credentialsAllowed(p auth.Principal, w domain.Workflow) error {
 	if s.creds != nil && !p.MayUseCredentials() {
 		for _, n := range w.Nodes {
 			for _, name := range s.creds(n.Type) {
@@ -315,13 +328,15 @@ func (s *Service) allowed(ctx context.Context, p auth.Principal, w domain.Workfl
 		}
 	}
 
-	return s.mayTrade(ctx, p, w)
+	return nil
 }
 
 // Confirmer holds a token's or an agent's live action for its user to confirm (D406): nil to
 // go ahead.
 type Confirmer interface {
 	Hold(ctx context.Context, p auth.Principal, a domain.Ask) error
+	// Waits says whether Hold would keep an action of kind for the user, without keeping it.
+	Waits(p auth.Principal, kind domain.ConfirmKind) bool
 }
 
 // WithConfirmations has tokens' and agents' live actions wait for their users where the
@@ -336,6 +351,43 @@ func WithConfirmations(c Confirmer) Option {
 type RunAsked struct {
 	Trigger domain.NodeID `json:"trigger,omitempty"`
 	Version int           `json:"version"`
+	// Call is what an inbound webhook trigger was asked to run with: the same body and
+	// query once confirmed.
+	Call Call `json:"call,omitzero"`
+}
+
+// Call is a call to an inbound webhook trigger for a run by hand to imitate: its body as
+// sent, JSON, and its query, each name's values. The zero Call is a call with nothing.
+type Call struct {
+	Body  json.RawMessage     `json:"body,omitempty"`
+	Query map[string][]string `json:"query,omitempty"`
+}
+
+// given says the run was given a body or a query, which only an inbound webhook takes.
+func (c Call) given() bool {
+	return len(c.body()) > 0 || len(c.Query) > 0
+}
+
+// body is the call's body; null is none, as a real call's would be.
+func (c Call) body() json.RawMessage {
+	body := bytes.TrimSpace(c.Body)
+	if bytes.Equal(body, []byte("null")) {
+		return nil
+	}
+
+	return body
+}
+
+// normal is the call with a body of null and a query of no names as none, so that a run
+// held for the user carries out with the call it was asked with, however that was written.
+func (c Call) normal() Call {
+	if len(c.Query) == 0 {
+		c.Query = nil
+	}
+
+	c.Body = c.body()
+
+	return c
 }
 
 // SwitchOnAsked is what a held switch-on carries out: the workflow at its version (A4).
@@ -373,18 +425,36 @@ type ChangeAsked struct {
 // hold keeps a token's or an agent's action on a workflow that trades live for its user
 // (D406), saying what it does with the workflow's name as it is now, and what it changes.
 func (s *Service) hold(ctx context.Context, p auth.Principal, kind domain.ConfirmKind, w domain.Workflow, a domain.Ask) error {
-	if s.confirm == nil || s.tradeScope == nil || p.Itself() {
-		return nil
-	}
-
-	sc, err := s.tradeScope(ctx, w)
-	if err != nil || sc != domain.ScopeLive {
+	live, err := s.liveAction(ctx, p, w)
+	if err != nil || !live {
 		return err
 	}
 
 	a.Kind, a.WorkflowID = kind, w.ID
 
 	return s.confirm.Hold(ctx, p, a)
+}
+
+// holds says whether hold would keep the action for the user, without keeping it.
+func (s *Service) holds(ctx context.Context, p auth.Principal, kind domain.ConfirmKind, w domain.Workflow) (bool, error) {
+	live, err := s.liveAction(ctx, p, w)
+	if err != nil || !live {
+		return false, err
+	}
+
+	return s.confirm.Waits(p, kind), nil
+}
+
+// liveAction says whether the action is a token's or an agent's on a workflow that trades
+// live, which its user may want to confirm.
+func (s *Service) liveAction(ctx context.Context, p auth.Principal, w domain.Workflow) (bool, error) {
+	if s.confirm == nil || s.tradeScope == nil || p.Itself() {
+		return false, nil
+	}
+
+	sc, err := s.tradeScope(ctx, w)
+
+	return err == nil && sc == domain.ScopeLive, err
 }
 
 // mayTrade is nil when the principal may have the workflow place its orders.
@@ -553,26 +623,8 @@ func (s *Service) SetPinOrder(ctx context.Context, p auth.Principal, ids []domai
 // Update replaces the definition if version is still current. An active workflow is
 // restarted with the new definition.
 func (s *Service) Update(ctx context.Context, p auth.Principal, id domain.WorkflowID, version int, def Definition) (domain.Workflow, error) {
-	w, err := s.repo.Get(ctx, p.User.ID, id)
+	stored, w, err := s.stage(ctx, p, id, version, def)
 	if err != nil {
-		return domain.Workflow{}, err
-	}
-
-	if w.Version != version {
-		return domain.Workflow{}, domain.ErrConflict
-	}
-
-	stored := w // as it is, before the change: what the user knows it by
-
-	kept, borrowed := keepBorrowed(p, def, w)
-
-	if err := s.apply(ctx, &w, s.keepHidden(kept, w.Nodes)); err != nil {
-		return domain.Workflow{}, err
-	}
-
-	w.Borrowed = borrowed
-
-	if err := s.allowed(ctx, p, w); err != nil {
 		return domain.Workflow{}, err
 	}
 
@@ -621,6 +673,70 @@ func (s *Service) Update(ctx context.Context, p auth.Principal, id domain.Workfl
 	s.log.Info(ctx, "Workflow updated", "user_id", p.User.ID, "workflow_id", w.ID, "version", w.Version)
 
 	return s.forCaller(p, w), nil
+}
+
+// DryRun is what a change would do: checked as Update checks it, and not saved.
+type DryRun struct {
+	// Problems are what saving it would refuse, node by node; none, it would save.
+	Problems []domain.Problem
+	// Changes is what it would change of the graph.
+	Changes Changes
+	// Confirm says saving it would wait for the user to confirm it, as a change to a
+	// workflow that trades live and is on. Only for a change that would save.
+	Confirm bool
+}
+
+// DryRun checks a change as Update does, every check saving runs, and says what it would
+// change, without saving it, holding it for the user or restarting the workflow. Problems
+// come back in the answer; a refusal of another kind, such as a stale version or a scope
+// the caller lacks, comes back as the error Update would give.
+func (s *Service) DryRun(ctx context.Context, p auth.Principal, id domain.WorkflowID, version int, def Definition) (DryRun, error) {
+	stored, w, err := s.stage(ctx, p, id, version, def)
+
+	var v *domain.ValidationError
+	if errors.As(err, &v) {
+		return DryRun{Problems: v.Problems, Changes: s.diff(stored, w)}, nil
+	}
+
+	if err != nil {
+		return DryRun{}, err
+	}
+
+	out := DryRun{Problems: []domain.Problem{}, Changes: s.diff(stored, w)}
+
+	if w.Active {
+		out.Confirm, err = s.holds(ctx, p, domain.ConfirmChange, w)
+	}
+
+	return out, err
+}
+
+// stage is the workflow as it is, and as the change would make it, checked as saving it
+// is: the version, every check of the graph, personal settings kept hidden, and what the
+// caller may save. A change its checks refuse with a *domain.ValidationError comes back
+// as it would be all the same, for a dry run to say what it would change.
+func (s *Service) stage(ctx context.Context, p auth.Principal, id domain.WorkflowID, version int, def Definition) (stored, w domain.Workflow, err error) {
+	w, err = s.repo.Get(ctx, p.User.ID, id)
+	if err != nil {
+		return domain.Workflow{}, domain.Workflow{}, err
+	}
+
+	if w.Version != version {
+		return domain.Workflow{}, domain.Workflow{}, domain.ErrConflict
+	}
+
+	stored = w // as it is, before the change: what the user knows it by
+
+	kept, borrowed := keepBorrowed(p, def, w)
+
+	w, err = s.applied(ctx, w, s.keepHidden(kept, w.Nodes))
+	w.Borrowed = borrowed
+
+	if err != nil {
+		return stored, w, err
+	}
+
+	return stored, w, s.allowed(ctx, p, w)
 }
 
 func (s *Service) Delete(ctx context.Context, p auth.Principal, id domain.WorkflowID) error {
@@ -862,23 +978,35 @@ func (s *Service) pause(ctx context.Context, w domain.Workflow, reason string) e
 
 // Run executes the workflow once, by hand, from the trigger named or else its only
 // manual trigger, or its only schedule, fired as if its time had come, or its only inbound
-// webhook, as if called with nothing. Market activity
-// cannot be imitated, so those workflows run only when active. Run waits for the
-// execution to finish, which keeps samples of each node's output for inspection.
-func (s *Service) Run(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID) (domain.Execution, error) {
+// webhook, as if called with call's body and query, or with nothing. A body or a query is
+// for an inbound webhook alone: given one, Run starts from the only one unless told which.
+// Market activity cannot be imitated, so those workflows run only when active. Run waits
+// for the execution to finish, which keeps samples of each node's output for inspection.
+func (s *Service) Run(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID, call Call) (domain.Execution, error) {
+	call = call.normal()
+
 	w, err := s.repo.Get(ctx, p.User.ID, id)
 	if err != nil {
 		return domain.Execution{}, err
 	}
 
 	if trigger == "" {
-		trigger, err = runnableTrigger(w)
+		trigger, err = runnableTrigger(w, call.given())
 		if err != nil {
 			return domain.Execution{}, err
 		}
 	}
 
 	spec, _ := w.Node(trigger)
+
+	if call.given() && spec.Type != triggers.WebhookType {
+		return domain.Execution{}, fmt.Errorf("%w: %q is not an inbound webhook trigger, and only those take a body and a query",
+			domain.ErrInvalidInput, trigger)
+	}
+
+	if len(call.Body) > 0 && !json.Valid(call.Body) {
+		return domain.Execution{}, fmt.Errorf("%w: the body is not JSON", domain.ErrInvalidInput)
+	}
 
 	var output engine.Ports
 
@@ -888,7 +1016,13 @@ func (s *Service) Run(ctx context.Context, p auth.Principal, id domain.WorkflowI
 	case triggers.ScheduleType:
 		output = triggers.ScheduleOutput(s.now())
 	case triggers.WebhookType:
-		output = triggers.WebhookOutput(ports.HookCall{At: s.now()}) // a call with no body nor query
+		// The item a call to its address with this body and query would start it with.
+		c, err := triggers.WebhookCall(call.Body, call.Query, s.now())
+		if err != nil {
+			return domain.Execution{}, err
+		}
+
+		output = triggers.WebhookOutput(c)
 	default:
 		return domain.Execution{}, fmt.Errorf("%w: %q starts on market activity, which a run by hand cannot imitate; switch the workflow on instead", domain.ErrInvalidInput, trigger)
 	}
@@ -907,7 +1041,9 @@ func (s *Service) Run(ctx context.Context, p auth.Principal, id domain.WorkflowI
 	}
 
 	if err := s.hold(ctx, p, domain.ConfirmRun, w, domain.Ask{
-		What: fmt.Sprintf("Run %q by hand, which trades live", w.Name), Payload: RunAsked{Trigger: trigger, Version: w.Version},
+		What:    fmt.Sprintf("Run %q by hand, which trades live", w.Name),
+		Detail:  calledWith(call),
+		Payload: RunAsked{Trigger: trigger, Version: w.Version, Call: call},
 	}); err != nil {
 		return domain.Execution{}, err
 	}
@@ -920,10 +1056,36 @@ func (s *Service) Run(ctx context.Context, p auth.Principal, id domain.WorkflowI
 	return res.Execution, nil
 }
 
+// calledWith says what body and query a run is called with, for the user to read before
+// they confirm it; empty for none.
+func calledWith(call Call) string {
+	if !call.given() {
+		return ""
+	}
+
+	var with []string
+
+	if len(call.Body) > 0 {
+		with = append(with, "body "+shown(call.Body))
+	}
+
+	if len(call.Query) > 0 {
+		with = append(with, "query "+shown(call.Query))
+	}
+
+	return "Called with " + strings.Join(with, " and ")
+}
+
 // runnableTrigger picks the trigger a run by hand starts from: the only manual trigger,
-// or else the only schedule, or else the only inbound webhook.
-func runnableTrigger(w domain.Workflow) (domain.NodeID, error) {
-	for _, typ := range []string{triggers.ManualType, triggers.ScheduleType, triggers.WebhookType} {
+// or else the only schedule, or else the only inbound webhook; called with a body or a
+// query, the only inbound webhook.
+func runnableTrigger(w domain.Workflow, called bool) (domain.NodeID, error) {
+	types := []string{triggers.ManualType, triggers.ScheduleType, triggers.WebhookType}
+	if called {
+		types = []string{triggers.WebhookType}
+	}
+
+	for _, typ := range types {
 		var found []domain.NodeID
 
 		for _, n := range w.Nodes {
@@ -942,6 +1104,10 @@ func runnableTrigger(w domain.Workflow) (domain.NodeID, error) {
 		}
 	}
 
+	if called {
+		return "", fmt.Errorf("%w: the workflow has no inbound webhook trigger, and only those take a body and a query", domain.ErrInvalidInput)
+	}
+
 	return "", fmt.Errorf("%w: the workflow has no manual, schedule or inbound webhook trigger to run it by hand; switch it on instead", domain.ErrInvalidInput)
 }
 
@@ -958,7 +1124,9 @@ func (s *Service) Execution(ctx context.Context, p auth.Principal, id domain.Wor
 		return domain.Execution{}, err
 	}
 
-	return s.executions.Get(ctx, id, execID)
+	e, err := s.executions.Get(ctx, id, execID)
+
+	return s.testForCaller(p, e), err
 }
 
 // CancelExecution cancels one of the workflow's executions that waits.
@@ -1165,16 +1333,29 @@ func (s *Service) check(ctx context.Context, w domain.Workflow) error {
 
 // apply validates def and copies it onto w.
 func (s *Service) apply(ctx context.Context, w *domain.Workflow, def Definition) error {
+	candidate, err := s.applied(ctx, *w, def)
+	if err != nil {
+		return err
+	}
+
+	*w = candidate
+
+	return nil
+}
+
+// applied is w with def on it, and what checking it says. A name, description or size it
+// may not have leaves w as it was; the checks' problems come with w as def would make it.
+func (s *Service) applied(ctx context.Context, w domain.Workflow, def Definition) (domain.Workflow, error) {
 	name := strings.TrimSpace(def.Name)
 	if name == "" || len(name) > maxName {
-		return fmt.Errorf("%w: name must be 1 to %d characters", domain.ErrInvalidInput, maxName)
+		return w, fmt.Errorf("%w: name must be 1 to %d characters", domain.ErrInvalidInput, maxName)
 	}
 
 	if most := s.limits().NodesPerFlow; len(def.Nodes) > most {
-		return fmt.Errorf("%w: at most %d nodes per workflow", domain.ErrInvalidInput, most)
+		return w, fmt.Errorf("%w: at most %d nodes per workflow", domain.ErrInvalidInput, most)
 	}
 
-	candidate := *w
+	candidate := w
 	candidate.Name = name
 	candidate.Nodes = def.Nodes
 	candidate.Connections = def.Connections
@@ -1182,17 +1363,11 @@ func (s *Service) apply(ctx context.Context, w *domain.Workflow, def Definition)
 	if def.Description != nil {
 		description := strings.TrimSpace(*def.Description)
 		if utf8.RuneCountInString(description) > maxDescription {
-			return fmt.Errorf("%w: description must be at most %d characters", domain.ErrInvalidInput, maxDescription)
+			return w, fmt.Errorf("%w: description must be at most %d characters", domain.ErrInvalidInput, maxDescription)
 		}
 
 		candidate.Description = description
 	}
 
-	if err := s.check(ctx, candidate); err != nil {
-		return err
-	}
-
-	*w = candidate
-
-	return nil
+	return candidate, s.check(ctx, candidate)
 }

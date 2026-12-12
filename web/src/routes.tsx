@@ -12,6 +12,7 @@ import { AdminPage } from '@/pages/AdminPage'
 import { AdminStatsPage } from '@/pages/AdminStatsPage'
 import { AdminUserStatsPage } from '@/pages/AdminUserStatsPage'
 import { AdminWorkflowPage } from '@/pages/AdminWorkflowPage'
+import { BacktestsPage } from '@/pages/BacktestsPage'
 import { ConfirmationPage } from '@/pages/ConfirmationPage'
 import { CustomNodePage } from '@/pages/CustomNodePage'
 import { DashboardPage } from '@/pages/DashboardPage'
@@ -46,6 +47,17 @@ const editor: RouteObject = {
   ),
 }
 
+/** A page loaded as it is opened, the shell showing a placeholder meanwhile. */
+function lazyPage<K extends string>(
+  load: () => Promise<Record<K, React.ComponentType>>,
+  name: K,
+): RouteObject {
+  return {
+    lazy: async () => ({ Component: (await load())[name] }),
+    hydrateFallbackElement: editor.hydrateFallbackElement,
+  }
+}
+
 export const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
@@ -66,6 +78,18 @@ export const routes: RouteObject[] = [
           { path: 'workflows/dashboard', element: <DashboardPage /> },
           { path: 'workflows/new', ...editor },
           { path: 'workflows/:id', ...editor },
+          // Backtests: every workflow's, one workflow's, a report and two compared. The
+          // report and comparison draw charts, so they load as they are opened.
+          { path: 'backtests', element: <BacktestsPage /> },
+          {
+            path: 'backtests/compare',
+            ...lazyPage(() => import('@/pages/BacktestComparePage'), 'BacktestComparePage'),
+          },
+          { path: 'workflows/:id/backtests', element: <BacktestsPage /> },
+          {
+            path: 'workflows/:id/backtests/:bid',
+            ...lazyPage(() => import('@/pages/BacktestReportPage'), 'BacktestReportPage'),
+          },
           { path: 'library', element: <LibraryPage /> },
           {
             path: 'library/:id',

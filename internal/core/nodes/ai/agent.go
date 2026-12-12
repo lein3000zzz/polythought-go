@@ -195,6 +195,7 @@ func (*Agent) Type() engine.NodeType {
 				Options:     []string{ResultsFull, ResultsInputs},
 				Description: "What the answer keeps of each call: full, what it gave too; inputs, only what was asked.",
 			},
+			engine.InBacktestsParam(),
 		},
 	}
 }
@@ -737,7 +738,7 @@ func (n *Agent) use(ctx context.Context, s settings, call ports.LLMToolCall) (po
 		return fail(fmt.Errorf("no tool is named %s", call.Name))
 	}
 
-	out, count, err := def.run(ctx, n.sources, call.Input, s.perCall, n.now())
+	out, count, err := def.run(ctx, n.sources, call.Input, s.perCall, ports.Now(ctx, n.now))
 	if err != nil {
 		if ctx.Err() != nil {
 			return fail(ctx.Err())

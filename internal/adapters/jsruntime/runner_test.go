@@ -337,6 +337,22 @@ func TestSandbox(t *testing.T) {
 		assert.JSONEq(t, `["undefined", null]`, string(res.Output))
 	})
 
+	t.Run("a backtest's code goes by its simulated time", func(t *testing.T) {
+		past := time.Date(2026, 3, 1, 9, 30, 0, 0, time.UTC)
+
+		res, err := runner.Run(context.Background(), ports.CodeJob{
+			Source: `function run() { return [Date.now(), new Date().toISOString()] }`, Entry: "run", Clock: past,
+		})
+		require.NoError(t, err)
+
+		var got [2]any
+		require.NoError(t, json.Unmarshal(res.Output, &got))
+
+		ms, _ := got[0].(float64)
+		assert.InDelta(t, float64(past.UnixMilli()), ms, 5000, "Date.now starts at the backtest's time")
+		assert.Contains(t, got[1], "2026-03-01T09:30", "and so does new Date()")
+	})
+
 	t.Run("the time of day and random numbers are real", func(t *testing.T) {
 		res, err := run(t, `function run() { return [Date.now(), Math.random()] }`, "")
 		require.NoError(t, err)

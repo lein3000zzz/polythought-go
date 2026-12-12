@@ -62,9 +62,12 @@ var routeScopes = map[string]access{
 	"PUT /api/v1/me/live-confirm":               browserOnly,
 	"PUT /api/v1/me/shortcuts":                  need(domain.ScopeSettings), // the editor's keys (D420)
 	"PUT /api/v1/me/dashboard":                  need(domain.ScopeSettings), // the dashboard's parts (D429)
-	"POST /api/v1/tokens":                       browserOnly,
-	"DELETE /api/v1/tokens/:id":                 browserOnly,
-	"PUT /api/v1/notifications/:key":            need(domain.ScopeSettings),
+	// A cap on what goes in one market holds back what agents and tokens trade: theirs to
+	// read, the user's to change, at a browser.
+	"PUT /api/v1/me/market-caps":     browserOnly,
+	"POST /api/v1/tokens":            browserOnly,
+	"DELETE /api/v1/tokens/:id":      browserOnly,
+	"PUT /api/v1/notifications/:key": need(domain.ScopeSettings),
 	// The linked chat confirms what tokens and agents ask for: linking it is the user's (A1).
 	"POST /api/v1/telegram/link":   browserOnly,
 	"DELETE /api/v1/telegram/link": browserOnly,
@@ -103,7 +106,15 @@ var routeScopes = map[string]access{
 	"POST /api/v1/workflows/:id/activate":               need(domain.ScopeBuild),
 	"POST /api/v1/workflows/:id/deactivate":             need(domain.ScopeBuild),
 	"POST /api/v1/workflows/:id/run":                    need(domain.ScopeBuild),
+	"POST /api/v1/workflows/:id/test-runs":              need(domain.ScopeBuild), // it changes nothing real, but runs it, credentials and all
+	"POST /api/v1/workflows/:id/test-runs/trades":       need(domain.ScopeRead),  // it reads, running nothing
+	"POST /api/v1/workflows/:id/backtests":              need(domain.ScopeBuild), // as a test run, over a past period
+	"POST /api/v1/workflows/:id/backtests/:bid/cancel":  need(domain.ScopeBuild),
 	"POST /api/v1/workflows/:id/executions/:eid/cancel": need(domain.ScopeBuild),
+
+	// A backtest's trades or equity curve saved as a dataset: written with the data scope.
+	"POST /api/v1/workflows/:id/backtests/:bid/dataset": need(domain.ScopeData),
+
 	// A run's task is the user's to hand back or answer at a browser; agents answer theirs
 	// over MCP (D413).
 	"POST /api/v1/workflows/:id/executions/:eid/task/hand-back": browserOnly,
@@ -129,9 +140,10 @@ var routeScopes = map[string]access{
 	"POST /api/v1/worker/next":                anyToken,
 	"POST /api/v1/worker/requests/:id/answer": anyToken,
 	"POST /api/v1/worker/requests/:id/fail":   anyToken,
-	// An inbound webhook's secret address starts the workflow for whoever has it:
-	// its owner's, at a browser, read and renewed.
-	"GET /api/v1/workflows/:id/hooks/:node":        browserOnly,
+	// An inbound webhook's secret address starts the workflow for whoever has it. A token
+	// reads it where the user lets tokens see personal settings, which the hooks service
+	// asks; renewing it is the user's, at a browser.
+	"GET /api/v1/workflows/:id/hooks/:node":        need(domain.ScopeRead),
 	"POST /api/v1/workflows/:id/hooks/:node/renew": browserOnly,
 	"PUT /api/v1/workflows/:id/share":              need(domain.ScopeBuild),
 	"POST /api/v1/library/:id/use":                 need(domain.ScopeBuild),

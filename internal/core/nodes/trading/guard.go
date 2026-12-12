@@ -27,7 +27,8 @@ const day = 24 * time.Hour
 
 var _ engine.Node = (*RiskGuard)(nil)
 
-var errNoCopy = errors.New("no copy to guard: put Copy sizing before it")
+// errNoCopy is final: no retry gives an item a copy.
+var errNoCopy = engine.Final(errors.New("no copy to guard: put Copy sizing before it"))
 
 // RiskGuard holds copies of buys to the workflow's limits: caps a copy, a market and a
 // day, a price band and categories. A copy over a cap is shrunk to fit (D100); one it
@@ -47,7 +48,11 @@ func NewRiskGuard(books Books, accounts Accounts, rules ports.TradingRulesReader
 func (*RiskGuard) Type() engine.NodeType {
 	return engine.NodeType{
 		Name:  RiskGuardType,
-		Label: "Risk guard",
+		Reads: true, // it only looks things up: retried 3 times to begin with
+		// Each copy counts against the caps what those before it took, so a retry weighs
+		// them all again: one tried alone would miss what the others took.
+		RetryAll: true,
+		Label:    "Risk guard",
 		Description: "Holds copies of buys to the workflow's limits: caps a copy, a market and a day, a price " +
 			"band and categories. Copies over a cap are made smaller; sells always go ahead.",
 		Inputs:  []string{engine.DefaultPort},
@@ -152,7 +157,7 @@ func (g *RiskGuard) Run(ctx context.Context, rc engine.RunContext, in engine.Por
 				continue
 			}
 
-			s, err := g.books.Spent(ctx, rc.WorkflowID, mode, g.now().Add(-day))
+			s, err := g.books.Spent(ctx, rc.WorkflowID, mode, ports.Now(ctx, g.now).Add(-day))
 			if err != nil {
 				out.Fail(item, src, err)
 				continue

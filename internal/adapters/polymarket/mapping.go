@@ -30,6 +30,7 @@ func toMarket(m pm.Market) domain.Market {
 		CreatedAt:       parseTime(m.CreatedAt),
 		StartsAt:        parseTime(m.StartDate),
 		EndsAt:          parseTime(m.EndDate),
+		ClosedAt:        closedAt(m),
 		Tags:            tagLabels(m.Tags),
 	}
 }
@@ -186,7 +187,27 @@ func toPosition(p pm.Position) domain.Position {
 }
 
 func toPricePoint(p pm.PricePoint) domain.PricePoint {
-	return domain.PricePoint{At: time.Unix(p.Timestamp, 0).UTC(), Price: p.Price}
+	return domain.PricePoint{
+		At: time.Unix(p.Timestamp, 0).UTC(), Price: p.Price, Bucket: time.Duration(p.ResolutionSeconds) * time.Second,
+	}
+}
+
+// toSettlement is a resolved market's settlement point, which its history ends with.
+func toSettlement(p pm.PricePoint) domain.PricePoint {
+	out := toPricePoint(p)
+	out.Settlement = true
+
+	return out
+}
+
+// closedAt is when a market actually closed, as Gamma's closedTime has it; zero for one
+// still open.
+func closedAt(m pm.Market) time.Time {
+	if !m.Closed {
+		return time.Time{}
+	}
+
+	return parseTime(m.ClosedTime)
 }
 
 func toSide(s pm.Side) domain.Side {

@@ -420,16 +420,25 @@ func (h *Hub) name(ctx context.Context, trades []domain.TraderTrade) {
 	defer h.tokenMu.Unlock()
 
 	for i, t := range trades {
-		m, ok := h.tokens[t.TokenID]
-		if t.MarketID != "" || !ok {
-			continue
-		}
-
-		trades[i].MarketID, trades[i].Title, trades[i].Slug = m.ID, m.Question, m.Slug
-		if o, ok := m.Outcome(t.TokenID); ok {
-			trades[i].Outcome = o.Label
+		if m, ok := h.tokens[t.TokenID]; ok {
+			trades[i] = Named(t, m)
 		}
 	}
+}
+
+// Named is a trade that came without its market, named from the market of its token. One
+// that came with it is as it was.
+func Named(t domain.TraderTrade, m domain.Market) domain.TraderTrade {
+	if t.MarketID != "" {
+		return t
+	}
+
+	t.MarketID, t.Title, t.Slug = m.ID, m.Question, m.Slug
+	if o, ok := m.Outcome(t.TokenID); ok {
+		t.Outcome = o.Label
+	}
+
+	return t
 }
 
 // keepStream opens the stream while anyone follows a trader, and closes it a while after
@@ -559,16 +568,9 @@ func (h *Hub) walletFills(ctx context.Context, w domain.WalletAddress, since tim
 		}
 
 		for _, t := range page.Items {
-			wallet, err := domain.ParseAddress(string(t.Wallet))
-			if err != nil {
-				continue
+			if f, ok := fillOf(t); ok {
+				fills = append(fills, f)
 			}
-
-			fills = append(fills, domain.Fill{
-				Wallet: wallet, TxHash: t.TxHash, TokenID: t.TokenID, MarketID: t.MarketID, Outcome: t.Outcome,
-				Title: t.Title, Slug: t.Slug, EventSlug: t.EventSlug, Side: t.Side, Price: t.Price, Size: t.Size,
-				At: t.At, Name: t.Name,
-			})
 		}
 
 		if page.NextCursor == "" {
@@ -579,6 +581,74 @@ func (h *Hub) walletFills(ctx context.Context, w domain.WalletAddress, since tim
 	}
 
 	return fills, nil
+}
+
+// Recent are a wallet's latest trades, the newest first, at most limit: read from the
+// Data API as a catch-up reads them, a trade a transaction's fills of one outcome and
+// side, its market named. For a test run that replays one as Wallet activity would have.
+func (h *Hub) Recent(ctx context.Context, wallet domain.WalletAddress, limit int) ([]domain.TraderTrade, error) {
+	page, err := h.history.Trades(ctx, ports.TradeFilter{Wallet: wallet, Makers: true, Limit: max(limit, 1) * 4})
+	if err != nil {
+		return nil, err
+	}
+
+	trades := Group(page.Items)
+
+	slices.SortStableFunc(trades, func(a, b domain.TraderTrade) int { return b.At.Compare(a.At) })
+
+	if len(trades) > limit {
+		trades = trades[:limit]
+	}
+
+	h.name(ctx, trades)
+
+	return trades, nil
+}
+
+// Group sums a wallet's fills from the Data API into trades as the hub delivers them: a
+// trade a transaction's fills of one outcome and side, by one wallet. Whether it took or
+// made is not known from the Data API. The trades come in the order of their first fills.
+// Recent groups a test run's trades this way, and backtests a trader's past trades.
+func Group(fills []domain.Trade) []domain.TraderTrade {
+	var (
+		keys   []key
+		groups = map[key][]domain.Fill{}
+	)
+
+	for _, t := range fills {
+		f, ok := fillOf(t)
+		if !ok {
+			continue
+		}
+
+		k := keyOf(f)
+		if _, seen := groups[k]; !seen {
+			keys = append(keys, k)
+		}
+
+		groups[k] = append(groups[k], f)
+	}
+
+	trades := make([]domain.TraderTrade, 0, len(keys))
+	for _, k := range keys {
+		trades = append(trades, tradeOf(groups[k], domain.RoleUnknown))
+	}
+
+	return trades
+}
+
+// fillOf is a trade the Data API lists as a fill; false for one of no wallet it can read.
+func fillOf(t domain.Trade) (domain.Fill, bool) {
+	w, err := domain.ParseAddress(string(t.Wallet))
+	if err != nil {
+		return domain.Fill{}, false
+	}
+
+	return domain.Fill{
+		Wallet: w, TxHash: t.TxHash, TokenID: t.TokenID, MarketID: t.MarketID, Outcome: t.Outcome,
+		Title: t.Title, Slug: t.Slug, EventSlug: t.EventSlug, Side: t.Side, Price: t.Price, Size: t.Size,
+		At: t.At, Name: t.Name,
+	}, true
 }
 
 // forget drops what is too old to matter: delivered trades, takers, gatherings that

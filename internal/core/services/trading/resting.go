@@ -24,7 +24,7 @@ import (
 // minGTD is the least a GTD may wait: the CLOB takes none expiring within 3 minutes.
 const minGTD = 3 * time.Minute
 
-// feedChunk is how many tokens one feed subscription holds.
+// feedChunk is how many tokens one feed subscription holds, unless Deps says fewer.
 const feedChunk = 50
 
 // remaining is what of an order is still to fill.
@@ -95,6 +95,7 @@ func (s *Service) asResting(o domain.PlacedOrder) (domain.PlacedOrder, string) {
 // placePaperResting places a paper GTC or GTD (D206): what crosses the book fills at once
 // as a FAK would, paying the taker fee; the rest rests at its price, its cash held
 // (D210). A post-only order that would cross is refused, as the CLOB refuses it.
+// What rests waits behind what the book already has at its price.
 func (s *Service) placePaperResting(ctx context.Context, o domain.PlacedOrder, rules domain.TradingRules, held domain.Holding, account domain.PaperAccount) (domain.PlacedOrder, error) {
 	holding, selling, err := s.committed(ctx, o.WorkflowID, o.Mode)
 	if err != nil {
@@ -105,17 +106,10 @@ func (s *Service) placePaperResting(ctx context.Context, o domain.PlacedOrder, r
 		return s.refuse(ctx, o, fmt.Sprintf("not enough shares: %s to sell, %s held%s", o.Shares, free, restingSells(selling[held.Key()], o)))
 	}
 
-	books, err := s.d.Books.OrderBooks(ctx, o.TokenID)
+	fills, ahead, err := s.crossing(ctx, o, rules.Fees)
 	if err != nil {
-		return domain.PlacedOrder{}, fmt.Errorf("the order book: %w", err)
+		return domain.PlacedOrder{}, err
 	}
-
-	var book domain.OrderBook
-	if len(books) > 0 {
-		book = books[0]
-	}
-
-	fills, _, _ := fill(o.OrderRequest, book, rules.Fees, o.CreatedAt)
 
 	if o.PostOnly && len(fills) > 0 {
 		return s.refuse(ctx, o, "post-only: it would match the book at once")
@@ -134,6 +128,8 @@ func (s *Service) placePaperResting(ctx context.Context, o domain.PlacedOrder, r
 	o.Status, o.Reason = domain.OrderOpen, resting(o)
 	if left.IsZero() {
 		o.Status, o.Reason = domain.OrderFilled, ""
+	} else {
+		o.QueueAhead = ahead
 	}
 
 	var change *ports.LedgerChange
@@ -151,98 +147,75 @@ func (s *Service) placePaperResting(ctx context.Context, o domain.PlacedOrder, r
 	}
 
 	s.d.Logger.Info(ctx, "Paper order resting", "workflow_id", o.WorkflowID, "order_id", o.ID, "status", o.Status,
-		"token_id", o.TokenID, "price", o.Price, "left", left)
+		"token_id", o.TokenID, "price", o.Price, "left", left, "ahead", o.QueueAhead.Decimal)
+
+	if o.Status == domain.OrderOpen {
+		s.wakeResting()
+	}
 
 	return o, nil
 }
 
-// RestEvery keeps the paper orders resting on the book until ctx is done: filled as the
-// live market trades through their price (D209), expired at their time.
-func (s *Service) RestEvery(ctx context.Context, every time.Duration) {
-	t := time.NewTicker(every)
-	defer t.Stop()
+// crossing is what of a resting order fills at once, as a FAK would, paying the taker fee,
+// and what rests ahead of the rest at its price: from the live book, or for a backtest from
+// the past.
+func (s *Service) crossing(ctx context.Context, o domain.PlacedOrder, fees domain.FeeSchedule) ([]domain.OrderFill, decimal.NullDecimal, error) {
+	if s.d.Market != nil {
+		taker := o
+		taker.Type = domain.OrderFAK
 
-	var (
-		subs    []ports.FeedSubscription
-		tokens  []domain.TokenID
-		updates = make(chan domain.MarketUpdate, 256)
-	)
-
-	closeAll := func() {
-		for _, sub := range subs {
-			sub.Close()
-		}
-
-		subs, tokens = nil, nil
-	}
-	defer closeAll()
-
-	for {
-		want, err := s.keepResting(ctx)
-		if err != nil && ctx.Err() == nil {
-			s.d.Logger.Warn(ctx, "Paper resting orders not kept", logging.Err(err))
-		}
-
-		if s.d.Feed != nil && err == nil && !slices.Equal(want, tokens) {
-			closeAll()
-
-			if subs, err = s.watchTokens(ctx, want, updates); err != nil {
-				s.d.Logger.Warn(ctx, "Paper resting orders not watched", logging.Err(err))
-				closeAll()
-			} else {
-				tokens = want
-			}
-		}
-
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		case u := <-updates:
-			if trade, ok := u.(domain.TradeUpdate); ok {
-				if err := s.paperTraded(ctx, trade.Trade); err != nil && ctx.Err() == nil {
-					s.d.Logger.Warn(ctx, "Paper resting orders not filled", "token_id", trade.TokenID, logging.Err(err))
-				}
-			}
-		}
-	}
-}
-
-// watchTokens subscribes the market feed to tokens, in chunks, all into updates.
-func (s *Service) watchTokens(ctx context.Context, tokens []domain.TokenID, updates chan<- domain.MarketUpdate) ([]ports.FeedSubscription, error) {
-	var subs []ports.FeedSubscription
-
-	for chunk := range slices.Chunk(tokens, feedChunk) {
-		sub, err := s.d.Feed.Subscribe(ctx, chunk)
+		fills, _, _, err := s.d.Market.Take(ctx, taker, fees)
 		if err != nil {
-			return subs, err
+			return nil, decimal.NullDecimal{}, err
 		}
 
-		subs = append(subs, sub)
+		ahead, err := s.d.Market.Ahead(ctx, o)
 
-		go func() {
-			for u := range sub.Updates() {
-				select {
-				case updates <- u:
-				case <-ctx.Done():
-					return
-				}
-			}
-		}()
+		return fills, ahead, err
 	}
 
-	return subs, nil
+	books, err := s.d.Books.OrderBooks(ctx, o.TokenID)
+	if err != nil {
+		return nil, decimal.NullDecimal{}, fmt.Errorf("the order book: %w", err)
+	}
+
+	var book domain.OrderBook
+	if len(books) > 0 {
+		book = books[0]
+	}
+
+	fills, _, _ := fill(o.OrderRequest, book, fees, o.CreatedAt)
+
+	return fills, decimal.NewNullDecimal(depth(book, o.Side, o.Price)), nil
 }
 
-// keepResting expires the paper GTD orders whose time came, and says the tokens of those
-// still resting.
-func (s *Service) keepResting(ctx context.Context) ([]domain.TokenID, error) {
+// depth is what rests on the book at exactly a price, on an order's side of it, the bids
+// for a buy and the asks for a sell: the shares ahead of a paper order resting there.
+func depth(book domain.OrderBook, side domain.Side, price decimal.Decimal) decimal.Decimal {
+	levels := book.Bids
+	if side == domain.SideSell {
+		levels = book.Asks
+	}
+
+	sum := decimal.Zero
+
+	for _, l := range levels {
+		if l.Price.Equal(price) {
+			sum = sum.Add(l.Size)
+		}
+	}
+
+	return sum
+}
+
+// keepResting expires the paper GTD orders whose time came, and says those still resting.
+func (s *Service) keepResting(ctx context.Context) ([]domain.PlacedOrder, error) {
 	open, err := s.d.Ledger.OpenOrders(ctx, domain.ModePaper)
 	if err != nil {
 		return nil, err
 	}
 
-	var tokens []domain.TokenID
+	still := open[:0]
 
 	for _, o := range open {
 		if o.Type == domain.OrderGTD && !s.d.Now().Before(o.Expires) {
@@ -253,87 +226,49 @@ func (s *Service) keepResting(ctx context.Context) ([]domain.TokenID, error) {
 			continue
 		}
 
-		if !slices.Contains(tokens, o.TokenID) {
-			tokens = append(tokens, o.TokenID)
-		}
+		still = append(still, o)
 	}
 
-	slices.Sort(tokens)
-
-	return tokens, nil
+	return still, nil
 }
 
-// paperTraded fills the paper orders a live trade went through (D209): a resting buy
-// above its price, a resting sell below, the most eager first, as much as it traded.
-func (s *Service) paperTraded(ctx context.Context, t domain.Trade) error {
-	open, err := s.d.Ledger.OpenOrders(ctx, domain.ModePaper)
-	if err != nil {
-		return err
-	}
-
-	var through []domain.PlacedOrder
-
-	for _, o := range open {
-		if o.TokenID != t.TokenID {
-			continue
-		}
-
-		if (o.Side == domain.SideBuy && t.Price.LessThan(o.Price)) || (o.Side == domain.SideSell && t.Price.GreaterThan(o.Price)) {
-			through = append(through, o)
-		}
-	}
-
-	slices.SortStableFunc(through, func(a, b domain.PlacedOrder) int {
-		if a.Side == domain.SideBuy {
-			return b.Price.Cmp(a.Price)
-		}
-
-		return a.Price.Cmp(b.Price)
-	})
-
-	left := t.Size
-
-	var errs []error
-
-	for _, o := range through {
-		if !left.IsPositive() {
-			break
-		}
-
-		took, err := s.paperFill(ctx, o.ID, left)
-		if err != nil {
-			errs = append(errs, err)
-		}
-
-		left = left.Sub(took)
-	}
-
-	return errors.Join(errs...)
-}
-
-// paperFill fills up to most shares of a resting paper order at its own price, as a
-// maker: no fee (D209). It says what it took.
-func (s *Service) paperFill(ctx context.Context, id domain.OrderID, most decimal.Decimal) (decimal.Decimal, error) {
+// paperMatch applies to a resting paper order what the market did at its price, its
+// workflow's lock held. From the order as it is now, step says the shares ahead of it
+// after, and the most that fill at its own price, as a maker, with no fee. It says the
+// order as it is after, and what filled.
+func (s *Service) paperMatch(ctx context.Context, id domain.OrderID, step func(domain.PlacedOrder) (decimal.NullDecimal, decimal.Decimal)) (domain.PlacedOrder, decimal.Decimal, error) {
 	o, err := s.d.Ledger.Order(ctx, id)
 	if err != nil {
-		return decimal.Zero, err
+		return domain.PlacedOrder{}, decimal.Zero, err
 	}
 
 	unlock := s.lock(o.WorkflowID)
 	defer unlock()
 
 	if o, err = s.d.Ledger.Order(ctx, id); err != nil || o.Status != domain.OrderOpen { // as it is now
-		return decimal.Zero, err
+		return o, decimal.Zero, err
 	}
+
+	if o.Type == domain.OrderGTD && !s.d.Now().Before(o.Expires) { // its time came: RestEvery expires it
+		return o, decimal.Zero, nil
+	}
+
+	ahead, most := step(o)
+	moved := ahead.Valid != o.QueueAhead.Valid || !ahead.Decimal.Equal(o.QueueAhead.Decimal)
+	o.QueueAhead = ahead
 
 	take := decimal.Min(remaining(o), most).RoundDown(shareDecimals)
 	if !take.IsPositive() {
-		return decimal.Zero, nil
+		if !moved {
+			return o, decimal.Zero, nil
+		}
+
+		return o, decimal.Zero, s.d.Ledger.Update(ctx, o, nil)
 	}
 
 	held, err := s.holding(ctx, o)
 	if err != nil {
-		return decimal.Zero, err
+		return o, decimal.Zero, err
 	}
 
 	part := o
@@ -349,19 +284,25 @@ func (s *Service) paperFill(ctx context.Context, id domain.OrderID, most decimal
 
 	err = s.d.Ledger.Update(ctx, o, &ports.LedgerChange{Cash: cash, Holding: after})
 	if errors.Is(err, domain.ErrNotEnoughCash) || errors.Is(err, domain.ErrNotEnoughShares) {
-		return decimal.Zero, s.endPaperLocked(ctx, o.ID, domain.OrderCanceled, "cancelled: the paper account could no longer pay for it")
+		if err := s.endPaperLocked(ctx, o.ID, domain.OrderCanceled, "cancelled: the paper account could no longer pay for it"); err != nil {
+			return o, decimal.Zero, err
+		}
+
+		o, err = s.d.Ledger.Order(ctx, id)
+
+		return o, decimal.Zero, err
 	}
 
 	if err != nil {
-		return decimal.Zero, err
+		return o, decimal.Zero, err
 	}
 
 	s.publish(ctx, domain.OrderEvent{Kind: domain.OrderEventFilled, Order: o, Fills: part.Fills, At: s.d.Now().UTC()})
 
 	s.d.Logger.Info(ctx, "Paper resting order filled", "workflow_id", o.WorkflowID, "order_id", o.ID,
-		"shares", take, "price", o.Price, "status", o.Status)
+		"shares", take, "price", o.Price, "status", o.Status, "ahead", o.QueueAhead.Decimal)
 
-	return take, nil
+	return o, take, nil
 }
 
 // endPaper ends a resting paper order, keeping what it filled; its held cash and shares
@@ -743,6 +684,14 @@ func (s *Service) CancelResting(ctx context.Context, w domain.WorkflowID, why st
 func (s *Service) nudge() {
 	select {
 	case s.nudges <- struct{}{}:
+	default:
+	}
+}
+
+// wakeResting has RestEvery read the paper orders again at once: one now rests.
+func (s *Service) wakeResting() {
+	select {
+	case s.resting <- struct{}{}:
 	default:
 	}
 }

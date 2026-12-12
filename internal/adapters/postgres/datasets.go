@@ -45,7 +45,7 @@ func (r *Datasets) Create(ctx context.Context, d domain.Dataset) error {
 
 const datasetColumns = `
 	SELECT d.id, d.owner_id, d.name, d.key_field, d.keep_days, d.keep_rows, d.created_at, d.updated_at,
-	       COUNT(r.seq), COALESCE(SUM(r.size), 0)
+	       d.replaced_at, COUNT(r.seq), COALESCE(SUM(r.size), 0)
 	FROM datasets d
 	LEFT JOIN dataset_rows r ON r.dataset_id = d.id AND r.stage_id IS NULL`
 
@@ -53,15 +53,16 @@ func scanDataset(row interface{ Scan(...any) error }) (domain.Dataset, error) {
 	var (
 		d        domain.Dataset
 		id, ownr uuid.UUID
+		replaced *time.Time
 	)
 
-	err := row.Scan(&id, &ownr, &d.Name, &d.KeyField, &d.KeepDays, &d.KeepRows, &d.CreatedAt, &d.UpdatedAt, &d.Rows, &d.Bytes)
+	err := row.Scan(&id, &ownr, &d.Name, &d.KeyField, &d.KeepDays, &d.KeepRows, &d.CreatedAt, &d.UpdatedAt, &replaced, &d.Rows, &d.Bytes)
 	if err != nil {
 		return domain.Dataset{}, err
 	}
 
 	d.ID, d.OwnerID = domain.DatasetID(id.String()), domain.UserID(ownr.String())
-	d.CreatedAt, d.UpdatedAt = d.CreatedAt.UTC(), d.UpdatedAt.UTC()
+	d.CreatedAt, d.UpdatedAt, d.ReplacedAt = d.CreatedAt.UTC(), d.UpdatedAt.UTC(), timeOf(replaced)
 
 	return d, nil
 }
@@ -161,6 +162,35 @@ func scanRows(rows *sql.Rows, err error) ([]domain.DatasetRow, error) {
 	}
 
 	return out, rows.Err()
+}
+
+// NewestBefore are the last n rows appended before then, the oldest first.
+func (r *Datasets) NewestBefore(ctx context.Context, id domain.DatasetID, n int, before time.Time) ([]domain.DatasetRow, error) {
+	rows, err := r.db.conn(ctx).QueryContext(ctx, `
+		SELECT seq, key, at, row FROM (
+			SELECT seq, key, at, row FROM dataset_rows
+			WHERE dataset_id = $1 AND stage_id IS NULL AND at < $3
+			ORDER BY seq DESC LIMIT $2
+		) newest ORDER BY seq`, id, n, before.UTC())
+
+	return scanRows(rows, err)
+}
+
+// LatestBefore is the row with the key last appended before then.
+func (r *Datasets) LatestBefore(ctx context.Context, id domain.DatasetID, key string, before time.Time) (domain.DatasetRow, error) {
+	var row domain.DatasetRow
+
+	err := r.queryRow(ctx, `
+		SELECT seq, key, at, row FROM dataset_rows
+		WHERE dataset_id = $1 AND stage_id IS NULL AND key = $2 AND at < $3
+		ORDER BY seq DESC LIMIT 1`, id, key, before.UTC()).Scan(&row.Seq, &row.Key, &row.At, &row.Row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.DatasetRow{}, domain.ErrNotFound
+	}
+
+	row.At = row.At.UTC()
+
+	return row, err
 }
 
 func (r *Datasets) Latest(ctx context.Context, id domain.DatasetID, key string) (domain.DatasetRow, error) {
@@ -286,7 +316,7 @@ func (r *Datasets) Swap(ctx context.Context, id domain.DatasetID, stage ports.Da
 			{`DELETE FROM dataset_rows WHERE dataset_id = $1 AND stage_id IS NULL`, []any{id}},
 			{`UPDATE dataset_rows SET stage_id = NULL WHERE dataset_id = $1 AND stage_id = $2`, []any{id, string(stage)}},
 			{`DELETE FROM dataset_stages WHERE id = $1`, []any{string(stage)}},
-			{`UPDATE datasets SET updated_at = $2 WHERE id = $1`, []any{id, at.UTC()}},
+			{`UPDATE datasets SET updated_at = $2, replaced_at = $2 WHERE id = $1`, []any{id, at.UTC()}},
 		}
 
 		for _, st := range steps {

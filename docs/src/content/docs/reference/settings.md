@@ -191,6 +191,18 @@ The most runs a workflow's triggers may start in an hour. The one past it does n
 | Default | `1000` |
 | Applies | at once |
 
+### Test runs per user per hour
+
+The most test runs one user, with their agents and tokens, may start in an hour. A test run changes nothing real, but it reads markets and may call a model. The one past it is refused, saying so. 0 for no limit.
+
+| | |
+|---|---|
+| Key | `workflows.max_test_runs_per_hour` |
+| Environment variable | `POLYTHOUGHT_WORKFLOWS_MAX_TEST_RUNS_PER_HOUR` |
+| Kind | whole number |
+| Default | `60` |
+| Applies | at once |
+
 ### HTTP requests per node per run
 
 The most requests an HTTP request node makes in a run, one an item. The items past it fail, saying why.
@@ -201,6 +213,18 @@ The most requests an HTTP request node makes in a run, one an item. The items pa
 | Environment variable | `POLYTHOUGHT_WORKFLOWS_MAX_HTTP_REQUESTS` |
 | Kind | whole number |
 | Default | `100` |
+| Applies | at once |
+
+### Markets per node per run
+
+The most markets a Markets or Search markets node fetches in a run, a hundred a request from Polymarket. A node with a limit above it fails, saying why.
+
+| | |
+|---|---|
+| Key | `workflows.max_markets` |
+| Environment variable | `POLYTHOUGHT_WORKFLOWS_MAX_MARKETS` |
+| Kind | whole number |
+| Default | `1000` |
 | Applies | at once |
 
 ### Inbound webhooks
@@ -275,6 +299,18 @@ Who switched each workflow on or off, to paper or live, reset its paper account 
 | Environment variable | `POLYTHOUGHT_EXECUTIONS_HISTORY_RETENTION` |
 | Kind | duration, e.g. `30s`, `5m`, `168h` |
 | Default | `2160h` |
+| Applies | at once |
+
+### Keep test runs for
+
+Test runs older than this are deleted, checked every hour, or sooner by Keep executions for when that is shorter. They are kept apart from other executions.
+
+| | |
+|---|---|
+| Key | `executions.test_run_retention` |
+| Environment variable | `POLYTHOUGHT_EXECUTIONS_TEST_RUN_RETENTION` |
+| Kind | duration, e.g. `30s`, `5m`, `168h` |
+| Default | `72h` |
 | Applies | at once |
 
 ### Waiting executions per user
@@ -629,6 +665,180 @@ The Polygon JSON-RPC endpoint the server reads approvals from before it grants a
 | Environment variable | `POLYTHOUGHT_TRADING_POLYGON_RPC` |
 | Kind | text, secret: stored encrypted and never shown |
 | Default | `https://polygon.drpc.org` |
+| Applies | at once |
+
+## Recorded quotes
+
+### Record quotes
+
+Record the best bid and ask, and the shares at them, of the outcome tokens workflows use, from the live market: Polymarket keeps no history of its order books, and backtests need to know whether a fill was there to be had. A token is in use while a market trigger watches it, for 2 days after a node last read its book or one watched it, and for 7 days after a workflow last placed an order on it. A row a token a minute at most, for a minute its quote changed in, and one an hour while it holds, so a backtest can tell a quiet market from a gap in recording. Applies at once.
+
+| | |
+|---|---|
+| Key | `quotes.record` |
+| Environment variable | `POLYTHOUGHT_QUOTES_RECORD` |
+| Kind | `true` or `false` |
+| Default | `true` |
+| Applies | at once |
+
+### Keep quotes for
+
+Recorded quotes older than this are deleted, hourly. A token whose quote changes every minute takes about 180 KB a day; one that holds all day, about 3 KB, a row an hour.
+
+| | |
+|---|---|
+| Key | `quotes.keep` |
+| Environment variable | `POLYTHOUGHT_QUOTES_KEEP` |
+| Kind | duration, e.g. `30s`, `5m`, `168h` |
+| Default | `2160h` |
+| Applies | at once |
+
+### Tokens recorded at once
+
+The most tokens whose quotes are recorded at once. Past it, those watched by a market trigger come first, then those used last. Applies at once.
+
+| | |
+|---|---|
+| Key | `quotes.max_tokens` |
+| Environment variable | `POLYTHOUGHT_QUOTES_MAX_TOKENS` |
+| Kind | whole number |
+| Default | `2000` |
+| Applies | at once |
+
+## Trade archive
+
+### Trade archive
+
+Keep markets' past trades, for backtests and for reading them over the API and the Python SDK. Polymarket lists a market's trades only newest first, 1000 a request, so going back a year in a busy market reads a few hundred pages, some minutes' worth. The archive reads them once, in the background, a market at a time, and keeps them; a later ask reads only the newer ones, or those further back. Applies at once.
+
+| | |
+|---|---|
+| Key | `archive.trades` |
+| Environment variable | `POLYTHOUGHT_ARCHIVE_TRADES` |
+| Kind | `true` or `false` |
+| Default | `false` |
+| Applies | at once |
+
+### Months back
+
+How far back the archive reads and keeps trades. Older ones are deleted, hourly. Polymarket keeps a market's trades for three years.
+
+| | |
+|---|---|
+| Key | `archive.months` |
+| Environment variable | `POLYTHOUGHT_ARCHIVE_MONTHS` |
+| Kind | whole number |
+| Default | `12` |
+| Applies | at once |
+
+### Storage cap (MiB)
+
+The most the archive's trades may take, at about 260 bytes a trade: a busy market's year is some 200,000 trades, about 50 MiB. Past it, the markets read longest ago are deleted, whole, and a fill that finds nothing more to delete stops.
+
+| | |
+|---|---|
+| Key | `archive.max_mib` |
+| Environment variable | `POLYTHOUGHT_ARCHIVE_MAX_MIB` |
+| Kind | whole number |
+| Default | `2048` |
+| Applies | at once |
+
+### Fills at once
+
+How many markets the archive reads from Polymarket at once. Each takes about a page a second, from the same budget of requests the server's other reads take, a turn among theirs. Applies at once.
+
+| | |
+|---|---|
+| Key | `archive.fills` |
+| Environment variable | `POLYTHOUGHT_ARCHIVE_FILLS` |
+| Kind | whole number |
+| Default | `2` |
+| Applies | at once |
+
+## Backtests
+
+### Backtests
+
+Let users replay a workflow over a past period on a simulated clock, to see what it would have done: its orders fill on paper against history, and nothing it does reaches the outside. They run on the server in the background, one per user at a time. Off, none starts; those running finish. Applies at once.
+
+| | |
+|---|---|
+| Key | `backtests.enabled` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_ENABLED` |
+| Kind | `true` or `false` |
+| Default | `true` |
+| Applies | at once |
+
+### Longest period
+
+The longest period a backtest may replay. Polymarket keeps prices a minute apart for 7 days, 5 minutes apart for 60 and 30 minutes apart for 90; beyond, 3 hours apart.
+
+| | |
+|---|---|
+| Key | `backtests.max_period` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_MAX_PERIOD` |
+| Kind | duration, e.g. `30s`, `5m`, `168h` |
+| Default | `2160h` |
+| Applies | at once |
+
+### Most runs
+
+The most runs one backtest may have. One that reaches it stops there, saying so, its summary as it stood then. Each run is kept as an execution of the backtest's.
+
+| | |
+|---|---|
+| Key | `backtests.max_runs` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_MAX_RUNS` |
+| Kind | whole number |
+| Default | `10000` |
+| Applies | at once |
+
+### Keep reports for
+
+Backtests that ended longer ago than this are deleted with their runs, hourly.
+
+| | |
+|---|---|
+| Key | `backtests.keep` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_KEEP` |
+| Kind | duration, e.g. `30s`, `5m`, `168h` |
+| Default | `720h` |
+| Applies | at once |
+
+### Backtests at once
+
+How many backtests run at once on the server, each a different user's; the rest wait their turn. Applies to the next to start.
+
+| | |
+|---|---|
+| Key | `backtests.concurrency` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_CONCURRENCY` |
+| Kind | whole number |
+| Default | `2` |
+| Applies | at once |
+
+### Fill window
+
+How soon after an order a real trade must come for the order to fill against it: a trade at or better than its price, within this long after it, fills it, no more than that trade's size.
+
+| | |
+|---|---|
+| Key | `backtests.fill_window` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_FILL_WINDOW` |
+| Kind | duration, e.g. `30s`, `5m`, `168h` |
+| Default | `5m` |
+| Applies | at once |
+
+### Assumed spread (cents)
+
+Where there are no past trades to fill against, an order fills at the historical price plus this much for a buy, or less this much for a sell, flagged in the report. Books where nothing was recorded are made the same way.
+
+| | |
+|---|---|
+| Key | `backtests.assumed_spread` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_ASSUMED_SPREAD` |
+| Kind | whole number |
+| Default | `2` |
 | Applies | at once |
 
 ## AI agents

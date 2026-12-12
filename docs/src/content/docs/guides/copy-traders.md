@@ -107,6 +107,39 @@ To copy at most so many of a trader's trades, put a
 `24h`, **Count per** `trader.address`. Copies over it leave from `limited`. It remembers
 across restarts, so a restart does not make room.
 
+### Count only the copies that filled
+
+By default a Throttle counts a copy as it passes. If its order is then refused, never fills,
+or expires resting, the copy still took a place, so a copy that never happened blocks the
+next real one. Set the Throttle's **Count** to `filled` to count only copies whose orders
+filled:
+
+- The Throttle only checks. A copy that passes holds its place, pending, until an order
+  placed for it fills, even a resting order that fills hours later. Then it counts for the
+  period, from when it filled.
+- If the order is refused, or ends with nothing filled (unfilled, cancelled or expired), the
+  place is free again once the run is over. A part filled counts.
+- While a copy's order rests on the book, its place counts as pending. So a Throttle of `1`
+  a day cannot place five resting copies at once before one fills: the second waits on the
+  first.
+- A restart keeps all this: the orders remember which places they hold.
+
+[Only new](/docs/reference/nodes/logic/dedupe/) has the same **Count** setting: with
+`filled`, an item counts as seen only once an order placed for it fills, so one whose order
+never filled may pass again.
+
+The place rides with the copy from the Throttle to its order, through the nodes in between,
+such as If, Filter, Copy sizing, Risk guard, Merge and a code filter. You wire nothing for it.
+It is lost only by a node that makes its items anew: a code node's transform, a custom node,
+or a plugin node that does not say which items its own came from. Then nothing counts, so put
+the Throttle after such nodes. [Place order](/docs/reference/nodes/trading/place-order/) and
+[Place orders](/docs/reference/nodes/trading/place-orders/) keep the places of the items they
+place; orders a plugin places keep none. An order's view lists the places it holds, and
+whether they counted. The Throttle's run says how many items passed pending a fill.
+
+A [test run](/docs/guides/test-runs/) counts its fills in its own memory, never the
+workflow's.
+
 ## Guard them
 
 [Risk guard](/docs/reference/nodes/trading/risk-guard/), between Copy sizing and Place
@@ -127,6 +160,35 @@ the ones after them.
 
 Sells always go ahead: they lower what is at risk, so a copy is never stuck in a position
 the guard let it into.
+
+### Across all your workflows
+
+The Risk guard holds one workflow to its caps. Two workflows can still buy the same
+market, each within its own caps, and together hold more than you meant. **Most in one
+market, across all my workflows**, under **Settings → Trading**, caps that. It has a value
+for paper and one for live, in dollars, each off until you set it.
+
+A market counts both its outcomes. What counts against the cap is:
+
+- what all your workflows hold there in that mode, at cost: shares times the average price
+  paid, fees included, not what they are worth now, so the cap does not move with prices;
+- what their buys resting on the book, or on their way, may still spend, at their limit
+  prices;
+- and the new buy itself, at its limit price, or its dollars for a buy of dollars.
+
+Every buy is checked when it is placed, whatever places it: Place order, Place orders,
+code and custom nodes, plugins and AI agents. A buy that would go over is refused, not
+made smaller, and its reason says the cap, what is in the market already and what the buy
+would add. Sells are never refused: selling makes room again. Buys placed at the same
+moment by different workflows are checked one after another, so they cannot both slip
+under the cap.
+
+Paper and live are counted apart: paper holdings never use up the live cap. Fees are not
+in the new buy's count, so once it fills, a market can sit a few cents over the cap.
+
+You change the cap at a browser only. An agent over MCP, or an API token, reads it but
+cannot change it. Code reads it too, with what is left: see
+[What the code works with](/docs/guides/code/#what-the-code-works-with).
 
 ## Place them
 
@@ -211,17 +273,33 @@ As on Polymarket, an order must keep to its market: a price on the tick, at leas
 order size. A buy needs the cash for all it may spend, a sell the shares. An order that
 does not is refused, saying why, and is kept with the others.
 
-A paper order resting on the book fills as the live market trades **through** its price:
-a trade below a resting buy's price, or above a resting sell's, would have met it first,
-so it fills by as many shares as traded, at its own price, as a maker, paying no fee. A
-trade at exactly its price leaves it waiting, as where it would be in the queue is not
-known. This is an approximation: trades while the server was down are not seen, and
-others' orders ahead of it at the same price are guessed at, not known. A reset cancels
-what rests, with the cash it held.
+A paper order resting on the book waits in the **queue** at its price, behind the shares
+the book already had there when it was placed. The order list shows how many are still
+ahead of it. It fills at its own price, as a maker, paying no fee:
+
+- A trade **at** its price, a seller meeting a resting buy or a buyer meeting a resting
+  sell, first uses up the shares ahead of it. What the trade had beyond them fills it.
+- A trade **through** its price, below a resting buy's or above a resting sell's, would
+  have met it first. It fills by as many shares as traded, and nothing is left ahead.
+- When fewer shares rest at its price than were ahead of it, some of those left, so only
+  that many are ahead now. Orders placed there later wait behind it.
+
+Polymarket tells of a trade on one outcome only, its taker's. Buying No at 0.60 meets the
+bids for Yes at 0.40, so a resting paper order counts trades on its market's other
+outcome too, at 1 less their price.
+
+This is an approximation. One trade fills no more paper orders than it traded, the
+nearest the front first. Trades while the server was down are not seen. Cancellations
+behind an order are not told apart from those ahead of it, so it may wait longer than it
+would have. A reset cancels what rests, with the cash it held.
 
 When a market resolves, what the workflow holds in it settles on its own within a few
 minutes, at what a share pays: $1 for the outcome that won, nothing for the others. The
 cash goes to the paper account, and the order list shows it as settled.
+
+To see what a copy workflow would do with one trade, before you switch it on, use a
+[test run](/docs/guides/test-runs/): pick one of a trader's recent trades and replay it. Its
+orders go to a paper account of its own, never the workflow's, even where it trades live.
 
 ## Trading live
 

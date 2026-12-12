@@ -98,8 +98,9 @@ func (n *Node) typ() engine.NodeType {
 	default:
 		return engine.NodeType{
 			Name: TransformType, Label: "Code: transform",
-			Description: "Turns the items into others with TypeScript: run(items, ctx) is called once with all of them and returns the items to send on.",
-			Inputs:      in, Outputs: in,
+			Description: "Turns the items into others with TypeScript: run(items, ctx) is called once with all of them and returns the items to send on. " +
+				"The items it returns are new: a Throttle or Only new that counts fills loses its count of them.",
+			Inputs: in, Outputs: in,
 			Params: []engine.ParamSpec{source(transformStarter)},
 		}
 	}
@@ -291,9 +292,15 @@ func (n *Node) each(raw json.RawMessage, routes []string, items []engine.Item, r
 	return nil
 }
 
+// logLines keeps what the code logged on the node's run, and writes it to the server's
+// log too.
 func (n *Node) logLines(ctx context.Context, rc engine.RunContext, logs []ports.CodeLog) {
 	for _, l := range logs {
 		n.log.Info(ctx, l.Text, "workflow_id", rc.WorkflowID, "execution_id", rc.ExecutionID, "node_id", rc.NodeID, "level", l.Level)
+
+		if rc.Log != nil {
+			rc.Log(l.Level, l.Text)
+		}
 	}
 }
 

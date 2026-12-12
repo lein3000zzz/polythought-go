@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +40,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/ai"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/backtests"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/code"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/confirmations"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/credentials"
@@ -58,11 +60,14 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/services/notify"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/oauth"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/plugins"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/quotes"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/settings"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/spend"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/stats"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/tasks"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/telegram"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/testruns"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/tradearchive"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/traders"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/trading"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/updates"
@@ -134,6 +139,8 @@ type app struct {
 	registry        *engine.Registry
 	supervisor      *engine.Supervisor
 	feed            *feed.Hub
+	quotes          *quotes.Recorder
+	tradeArchive    *tradearchive.Archive
 	traders         *traders.Hub
 	trading         *trading.Service
 	confirmations   *confirmations.Service
@@ -170,6 +177,9 @@ type app struct {
 	codeGate        auth.CodeGate
 	plugins         *plugins.Service
 	pluginRuntime   *pluginhost.Runtime
+	sandboxed       sandboxedPorts // the ports nodes act through, which a test run keeps to itself
+	reads           backtestReads  // the ports nodes read through, which a backtest answers as of its clock
+	backtests       *backtests.Service
 
 	restartOnce sync.Once
 	restartc    chan struct{} // closed when an admin asked for a restart
@@ -424,7 +434,9 @@ func (a *app) newMCP() (*mcpserver.Server, error) {
 		Limiter:       ratelimit.NewPerMinute(func() int { return a.settings.Current().Int(config.KeyMCPRate) }),
 		UserLimiter:   ratelimit.NewPerMinute(func() int { return a.settings.Current().Int(config.KeyMCPUserRate) }),
 		Workflows:     a.workflows,
+		Hooks:         a.hooks,
 		Edit:          a.workflows,
+		Tests:         a.workflows,
 		Code:          workflowCode{code: a.code, gate: a.codeGate},
 		CustomNodes:   a.customNodes,
 		Credentials:   a.credentials,
@@ -446,6 +458,7 @@ func (a *app) newMCP() (*mcpserver.Server, error) {
 		Oversight:   a.workflows,
 		Datasets:    a.datasets,
 		Models:      a.mlModels,
+		Backtests:   a.backtests,
 		Admin:       a.auth,
 		Settings:    a.settings,
 		Mail:        a.mail,
@@ -559,6 +572,50 @@ func codeAccess(s *settings.Snapshot) domain.CodeAccess {
 
 func dataAccess(s *settings.Snapshot) domain.DataAccess {
 	return domain.DataAccess(s.String(config.KeyDataAccess))
+}
+
+// quoteSettings are how the admin has quotes recorded and kept.
+func quoteSettings(s *settings.Snapshot) quotes.Settings {
+	return quotes.Settings{
+		On:        s.Bool(config.KeyQuotesRecord),
+		MaxTokens: s.Int(config.KeyQuotesMaxTokens),
+		Keep:      s.Duration(config.KeyQuotesKeep),
+	}
+}
+
+// backtestSettings are how the admin lets backtests run.
+func backtestSettings(s *settings.Snapshot) backtests.Settings {
+	return backtests.Settings{
+		On: s.Bool(config.KeyBacktestsOn), MaxPeriod: s.Duration(config.KeyBacktestMaxPeriod),
+		MaxRuns: s.Int(config.KeyBacktestMaxRuns), Keep: s.Duration(config.KeyBacktestKeep),
+		Concurrency: s.Int(config.KeyBacktestConcurrency), FillWindow: s.Duration(config.KeyBacktestFillWindow),
+		Spread:      decimal.New(int64(s.Int(config.KeyBacktestSpread)), -2),
+		MinInterval: s.Duration(config.KeyScheduleMinInterval),
+	}
+}
+
+// ownWallets says whether an address is one of a user's linked wallets.
+func ownWallets(repo ports.WalletRepository) func(context.Context, domain.UserID, domain.WalletAddress) (bool, error) {
+	return func(ctx context.Context, owner domain.UserID, wallet domain.WalletAddress) (bool, error) {
+		linked, err := repo.ListForUser(ctx, owner)
+		if err != nil {
+			return false, err
+		}
+
+		return slices.ContainsFunc(linked, func(w domain.Wallet) bool {
+			return strings.EqualFold(string(w.Address), string(wallet))
+		}), nil
+	}
+}
+
+// archiveSettings are how the admin has the trade archive keep markets' trades.
+func archiveSettings(s *settings.Snapshot) tradearchive.Settings {
+	return tradearchive.Settings{
+		On:     s.Bool(config.KeyArchiveOn),
+		Months: s.Int(config.KeyArchiveMonths),
+		Cap:    int64(s.Int(config.KeyArchiveMiB)) << 20,
+		Fills:  s.Int(config.KeyArchiveFills),
+	}
 }
 
 func datasetLimits(s *settings.Snapshot) datasets.Limits {
@@ -700,9 +757,55 @@ func (c codeTypes) Declarations(ctx context.Context, p auth.Principal) ([]ports.
 	return tscompiler.Declarations(reg.Types()), nil
 }
 
+// sandboxedPorts are the ports nodes act through that plugins' nodes act through too, each
+// keeping what a test run does to the run.
+type sandboxedPorts struct {
+	trading   testruns.Trading
+	messenger testruns.Messenger
+	asker     testruns.Asker
+	reminder  testruns.Reminder
+	store     testruns.PluginStore
+}
+
+// backtestReads are the ports nodes, code and plugins read Polymarket through: as always,
+// but in a backtest as of its simulated clock.
+type backtestReads struct {
+	markets    testruns.Markets
+	events     testruns.Events
+	books      testruns.BookReads
+	history    testruns.History
+	trades     testruns.Trades
+	positions  testruns.Positions
+	account    testruns.Account
+	portfolios testruns.Portfolios
+}
+
+func newBacktestReads(pmc *polymarket, books ports.OrderBookReader) backtestReads {
+	return backtestReads{
+		markets: testruns.Markets{Real: pmc.reader}, events: testruns.Events{Real: pmc.reader},
+		books: testruns.BookReads{Real: books}, history: testruns.History{Real: pmc.reader},
+		trades: testruns.Trades{Real: pmc.reader}, positions: testruns.Positions{Real: pmc.reader},
+		account: testruns.Account{Real: pmc.account}, portfolios: testruns.Portfolios{Real: pmc.reader},
+	}
+}
+
 // laterTrading is the trading service, made after the wallets service that asks it which
 // workflows trade live from a wallet being unlinked (D218).
 type laterTrading struct{ a *app }
+
+// Mode, HoldingsAcross and MarketRoom are for the code SDK, made before the trading
+// service.
+func (l laterTrading) Mode(ctx context.Context, w domain.WorkflowID) (domain.TradingMode, error) {
+	return l.a.trading.Mode(ctx, w)
+}
+
+func (l laterTrading) HoldingsAcross(ctx context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) ([]ports.MarketHolding, error) {
+	return l.a.trading.HoldingsAcross(ctx, owner, mode, market)
+}
+
+func (l laterTrading) MarketRoom(ctx context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) (ports.MarketRoom, error) {
+	return l.a.trading.MarketRoom(ctx, owner, mode, market)
+}
 
 func (l laterTrading) TradingLive(ctx context.Context, owner domain.UserID, wallet domain.WalletID) ([]string, error) {
 	return l.a.trading.TradingLive(ctx, owner, wallet)
@@ -754,7 +857,7 @@ func (a *app) handleConfirmed() {
 			return "", err
 		}
 
-		e, err := a.workflows.Run(ctx, p, c.WorkflowID, in.Trigger)
+		e, err := a.workflows.Run(ctx, p, c.WorkflowID, in.Trigger, in.Call)
 		if err != nil {
 			return "", err
 		}
@@ -1062,15 +1165,39 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		return err
 	}
 
-	a.code = code.New(compiler, runner, code.Data{
-		Markets: pmc.reader, Events: pmc.reader, OrderBooks: pmc.reader, Wallets: a.wallets, Positions: pmc.reader,
-	})
-
 	// One market stream for the whole process; serve runs it.
 	a.feed, err = feed.NewHub(a.util, pmadapter.NewStream(streamClient), feed.WithMaxTokens(current.Int(config.KeyFeedMaxTokens)))
 	if err != nil {
 		return err
 	}
+
+	// The best bid and ask of the tokens workflows use, recorded from that stream for
+	// backtests, as Polymarket keeps no history of its books; serve runs it. Workflows
+	// watch the market, read books and place orders through it, which is how it knows
+	// which tokens they use.
+	a.quotes = quotes.New(quotes.Deps{
+		Feed: a.feed, Books: pmc.reader, Repo: postgres.NewQuotes(a.db), Orders: postgres.NewLedger(a.db),
+		Settings: func() quotes.Settings { return quoteSettings(a.settings.Current()) },
+		Logger:   a.util.Logger,
+		Chunk:    min(50, current.Int(config.KeyFeedMaxTokens)),
+	})
+
+	// Markets' past trades, paged back from Polymarket and kept, while an admin has the
+	// archive on; serve sweeps it.
+	a.tradeArchive = tradearchive.New(tradearchive.Deps{
+		Feed: pmc.reader, Repo: postgres.NewTradeArchive(a.db),
+		Settings: func() tradearchive.Settings { return archiveSettings(a.settings.Current()) },
+		Logger:   a.util.Logger,
+	})
+	a.util.OnShutdown(a.tradeArchive.Close)
+
+	// What nodes, code and plugins read of Polymarket: in a backtest, as it was then.
+	a.reads = newBacktestReads(&pmc, a.quotes.Books(pmc.reader))
+
+	a.code = code.New(compiler, runner, code.Data{
+		Markets: a.reads.markets, Events: a.reads.events, OrderBooks: a.reads.books, Wallets: a.wallets,
+		Positions: a.reads.positions, History: a.reads.history, Exposures: testruns.Exposures{Real: laterTrading{a}},
+	})
 
 	// Every trade on Polymarket, while anyone follows a trader, with the Data API
 	// filling gaps (D87); serve runs it too.
@@ -1150,16 +1277,19 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 	a.history = history.New(postgres.NewWorkflowHistory(a.db), a.util.Logger)
 
 	a.trading = trading.New(trading.Deps{
-		Ledger: ledger, Books: pmc.reader, Rules: pmc.reader, Markets: pmc.reader,
+		Ledger: a.quotes.Ledger(ledger), Books: pmc.reader, Rules: pmc.reader, Markets: pmc.reader,
 		Workflows: laterWorkflows{a}, Logger: a.util.Logger, PaperBalance: paperBalance,
 		Trading: a.workflowTrading, Exchange: pmc.exchange, Keys: a.wallets, Wallets: a.wallets, Notifier: a.notify,
-		Feed: a.feed, Stream: pmc.orders, Confirm: a.confirmations,
+		Feed: a.quotes.Feed(a.feed), FeedChunk: min(50, current.Int(config.KeyFeedMaxTokens)),
+		Stream: pmc.orders, Confirm: a.confirmations,
 		LiveOn:      func() bool { return a.settings.Current().Bool(config.KeyLiveTrading) },
 		BuilderCode: func() string { return a.settings.Current().String(config.KeyBuilderCode) },
 		Users:       postgres.NewUsers(a.db),
 		Notices:     a.notify,
 		Caps:        a.liveCaps,
 		History:     a.history,
+		// Throttle and Only new may count an item once an order placed for it fills.
+		Claims: a.nodeMemory,
 	})
 
 	// How the workflows are doing together, for their cards, the dashboard and agents
@@ -1206,45 +1336,59 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		Logger:      a.util.Logger,
 	})
 
+	// What nodes act through, plugins' nodes too: as always, but in a test run on its own
+	// sandbox, so nothing real changes.
+	trades := testruns.Trading{Real: a.trading, Books: ledger}
+	a.sandboxed = sandboxedPorts{
+		trading:   trades,
+		messenger: testruns.Messenger{Real: a.telegram},
+		asker:     testruns.Asker{Real: a.telegram},
+		reminder:  testruns.Reminder{Real: a.notify},
+		store:     testruns.PluginStore{Real: postgres.NewPluginStore(a.db)},
+	}
+
 	err = nodes.Register(a.registry, nodes.Deps{
-		Markets:      pmc.reader,
-		Events:       pmc.reader,
-		OrderBooks:   pmc.reader,
-		PriceHistory: pmc.reader,
-		Trades:       pmc.reader,
-		Positions:    pmc.reader,
-		Account:      pmc.account,
+		Markets:      a.reads.markets,
+		Events:       a.reads.events,
+		OrderBooks:   a.reads.books,
+		PriceHistory: a.reads.history,
+		Trades:       a.reads.trades,
+		Positions:    a.reads.positions,
+		Account:      a.reads.account,
 		Wallets:      a.wallets,
-		Webhooks:     webhooks,
-		HTTP:         requests,
+		Webhooks:     testruns.Webhooks{Real: webhooks},
+		HTTP:         testruns.HTTP{Real: requests},
 		Hooks:        a.hooks,
 		Fires:        postgres.NewScheduleFires(a.db),
-		Weather:      forecasts,
-		Datasets:     a.datasets,
+		Weather:      testruns.Weather{Real: forecasts},
+		Datasets:     testruns.Datasets{Real: a.datasets, Check: a.datasets.Refused},
 		Models:       a.mlModels,
 		MaxHTTPRequests: func() int {
 			return a.settings.Current().Int(config.KeyMaxHTTPRequests)
 		},
+		MaxMarkets: func() int {
+			return a.settings.Current().Int(config.KeyMaxMarkets)
+		},
 		Credentials:   a.credentials,
-		Messenger:     a.telegram,
+		Messenger:     a.sandboxed.messenger,
 		TelegramInbox: a.telegram,
-		Asker:         a.telegram,
-		Reminder:      a.notify,
+		Asker:         a.sandboxed.asker,
+		Reminder:      a.sandboxed.reminder,
 		Code:          a.code,
 		LLM:           llmClient,
 		Spend:         a.spend,
 		TaskAgents:    a.taskAgents,
-		Feed:          a.feed,
+		Feed:          a.quotes.Feed(a.feed),
 		Traders:       a.traders,
-		Orders:        a.trading,
-		Books:         ledger,
-		Accounts:      a.trading,
-		Canceller:     a.trading,
-		Batches:       a.trading,
-		OrderEvents:   a.trading,
+		Orders:        trades,
+		Books:         trades,
+		Accounts:      trades,
+		Canceller:     trades,
+		Batches:       trades,
+		OrderEvents:   trades,
 		TradingRules:  pmc.reader,
-		Portfolios:    pmc.reader,
-		Memory:        a.nodeMemory,
+		Portfolios:    a.reads.portfolios,
+		Memory:        testruns.Memory{Real: a.nodeMemory},
 		Logger:        a.util.Logger,
 		MinInterval:   current.Duration(config.KeyScheduleMinInterval),
 	})
@@ -1278,7 +1422,8 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 	executor, err := engine.NewExecutor(a.util, a.registry,
 		engine.WithRecorder(executions), engine.WithNotifier(a.events), engine.WithNotifier(a.notify),
 		engine.WithEvaluator(a.code), engine.WithCodeGate(codeGate), engine.WithPluginGate(a.plugins), engine.WithCatalog(a.customNodes),
-		engine.WithWaits(waitRecords, func() engine.WaitLimits { return waitLimits(a.settings.Current()) }))
+		engine.WithWaits(waitRecords, func() engine.WaitLimits { return waitLimits(a.settings.Current()) }),
+		engine.WithRunEnds(a.trading))
 	if err != nil {
 		return err
 	}
@@ -1295,6 +1440,10 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 	a.util.OnShutdown(a.supervisor.Shutdown)
 
 	checks := workflowChecks{types: a.customNodes, compiler: compiler, gate: codeGate, plugins: a.plugins}
+
+	sandboxes := testruns.NewMaker(testruns.Reads{
+		Books: pmc.reader, Rules: pmc.reader, Markets: pmc.reader, PaperBalance: paperBalance, Logger: a.util.Logger,
+	})
 
 	tradeScope := func(ctx context.Context, w domain.Workflow) (domain.Scope, error) {
 		if !nodes.PlacesOrders(a.registry, w) {
@@ -1322,6 +1471,16 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		workflows.WithConfirmations(a.confirmations), workflows.WithHistory(a.history),
 		// A workflow whose triggers start it too often is paused (D435).
 		workflows.WithRunCap(func() int { return a.settings.Current().Int(config.KeyMaxRunsPerHour) }),
+		// Test runs, which change nothing real: each in a sandbox of its own, its orders on
+		// a paper account made for it, filled against the live book.
+		workflows.WithTestRuns(workflows.TestRuns{
+			Sandbox: func(r workflows.SandboxRun) ports.Sandbox {
+				return sandboxes.New(testruns.Run{Workflow: r.Workflow, Draft: r.Draft, Answers: r.Answers, Personal: r.Personal})
+			},
+			Types:   a.customNodes,
+			Trades:  a.traders,
+			PerHour: func() int { return a.settings.Current().Int(config.KeyMaxTestRuns) },
+		}),
 		// One naming a dataset or model gone, or whose owner may not use them, stays off.
 		workflows.WithSwitchOnChecks(a.datasets.CheckWorkflow, a.mlModels.CheckWorkflow))
 	triggers.Gate(a.workflows.RunCap())
@@ -1337,6 +1496,29 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 	})
 	a.memory = memory.New(a.nodeMemory, a.workflows, a.util.Logger)
 	a.handleConfirmed()
+
+	// Backtests: a workflow replayed over a past period on a simulated clock, in a sandbox
+	// as a test run's, its runs sharing it; serve runs their queue.
+	a.backtests = backtests.New(backtests.Deps{
+		Repo: postgres.NewBacktests(a.db), Runs: executions, Workflows: a.workflows, Types: a.customNodes,
+		Executor: executor, Sandboxes: sandboxes,
+		Markets: pmc.reader, Events: pmc.reader, History: pmc.reader, Trades: pmc.reader, Portfolios: pmc.reader,
+		Rules: pmc.reader, Prices: backtests.NewPrices(pmc.reader, nil), Traders: backtests.NewTraderTrades(pmc.reader, nil),
+		Quotes:   postgres.NewQuotes(a.db),
+		Archive:  a.tradeArchive,
+		Datasets: postgres.NewDatasets(a.db), MakeDatasets: a.datasets, Owned: ownWallets(postgres.NewWallets(a.db)),
+		// The weather as it was: forecasts as the models' runs issued them, and airports'
+		// past reports, read once for every backtest.
+		Weather:      backtests.NewWeather(forecasts, nil),
+		Settings:     func() backtests.Settings { return backtestSettings(a.settings.Current()) },
+		PaperBalance: paperBalance,
+		Personal:     paramsWhere(a.registry, func(p engine.ParamSpec) bool { return p.Sensitive }),
+		Logger:       a.util.Logger,
+	})
+	a.util.OnShutdown(func(context.Context) error {
+		a.backtests.Wait()
+		return nil
+	})
 
 	if a.library, err = library.New(postgres.NewTemplates(a.db), a.workflows, a.registry, a.util.Logger,
 		library.WithOwnTypes(a.customNodes), library.WithCustomNodes(a.customNodes),

@@ -1,7 +1,9 @@
 package polymarket
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -221,6 +223,178 @@ func TestCoreDo(t *testing.T) {
 			tt.check(t, err, out)
 		})
 	}
+}
+
+// Ways a request goes out and gets no answer, or a 500.
+var (
+	timesOut = func(w http.ResponseWriter, r *http.Request) { // past the client's timeout
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+	}
+	cutsShort = func(w http.ResponseWriter, _ *http.Request) { // the body ends early: unexpected EOF
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			panic(err)
+		}
+
+		_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 64\r\n\r\n{\"ok\":")
+		_ = buf.Flush()
+		_ = conn.Close()
+	}
+	hangsUp = func(w http.ResponseWriter, _ *http.Request) { // the connection closes with no answer
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			panic(err)
+		}
+
+		_ = conn.Close()
+	}
+	fails500 = func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte("oops"))
+	}
+	answers = func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}
+)
+
+// flakyServer answers each request in turn with handlers, the last one from then on.
+func flakyServer(t *testing.T, handlers ...http.HandlerFunc) (string, *atomic.Int32) {
+	t.Helper()
+
+	var hits atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := int(hits.Add(1)) - 1
+		handlers[min(n, len(handlers)-1)](w, r)
+	}))
+	t.Cleanup(srv.Close)
+
+	return srv.URL, &hits
+}
+
+func TestCoreRetriesReadsThatGotNoAnswer(t *testing.T) {
+	tests := []struct {
+		name       string
+		handlers   []http.HandlerFunc
+		method     string
+		maxRetries int
+		wantHits   int32
+		check      func(t *testing.T, err error, out map[string]any)
+	}{
+		{
+			name:     "a timeout, then an answer",
+			handlers: []http.HandlerFunc{timesOut, answers},
+			wantHits: 2,
+		},
+		{
+			name:     "a body cut short, then an answer",
+			handlers: []http.HandlerFunc{cutsShort, answers},
+			wantHits: 2,
+		},
+		{
+			name:     "a connection closed with no answer, then an answer",
+			handlers: []http.HandlerFunc{hangsUp, answers},
+			wantHits: 2,
+		},
+		{
+			name:     "a 500, then an answer",
+			handlers: []http.HandlerFunc{fails500, answers},
+			wantHits: 2,
+		},
+		{
+			name:       "no answer as often as it may try: the last error",
+			handlers:   []http.HandlerFunc{timesOut},
+			maxRetries: 2,
+			wantHits:   3,
+			check: func(t *testing.T, err error, _ map[string]any) {
+				var unanswered *SendError
+				require.ErrorAs(t, err, &unanswered)
+				assert.Equal(t, http.MethodGet, unanswered.Method)
+			},
+		},
+		{
+			name:     "a POST that timed out is not sent again: it may have acted",
+			handlers: []http.HandlerFunc{timesOut, answers},
+			method:   http.MethodPost,
+			wantHits: 1,
+			check: func(t *testing.T, err error, _ map[string]any) {
+				var unanswered *SendError
+				require.ErrorAs(t, err, &unanswered)
+				assert.Equal(t, http.MethodPost, unanswered.Method)
+			},
+		},
+		{
+			name:     "a POST cut short is not sent again",
+			handlers: []http.HandlerFunc{cutsShort, answers},
+			method:   http.MethodPost,
+			wantHits: 1,
+			check: func(t *testing.T, err error, _ map[string]any) {
+				require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+			},
+		},
+		{
+			name:     "a POST's 500 is not sent again",
+			handlers: []http.HandlerFunc{fails500, answers},
+			method:   http.MethodPost,
+			wantHits: 1,
+			check: func(t *testing.T, err error, _ map[string]any) {
+				var apiErr *APIError
+				require.ErrorAs(t, err, &apiErr)
+				assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
+			},
+		},
+		{
+			name:     "a cancel that got no answer is not sent again",
+			handlers: []http.HandlerFunc{hangsUp, answers},
+			method:   http.MethodDelete,
+			wantHits: 1,
+			check: func(t *testing.T, err error, _ map[string]any) {
+				var unanswered *SendError
+				require.ErrorAs(t, err, &unanswered)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			base, hits := flakyServer(t, tt.handlers...)
+			core := newHTTPCore(logging.Noop(), HTTPConfig{BaseURL: base, Timeout: 100 * time.Millisecond, MaxRetries: tt.maxRetries}.withDefaults("", 1000))
+			core.delay = func(http.Header, int) time.Duration { return 0 }
+
+			var out map[string]any
+
+			err := core.do(context.Background(), cmp.Or(tt.method, http.MethodGet), "/x", nil, nil, nil, &out)
+
+			assert.Equal(t, tt.wantHits, hits.Load(), "attempts")
+
+			if tt.check == nil {
+				require.NoError(t, err)
+				assert.Equal(t, true, out["ok"])
+
+				return
+			}
+
+			tt.check(t, err, out)
+		})
+	}
+}
+
+// A read its caller gave up on is not sent again.
+func TestCoreDoesNotRetryWhatItsCallerGaveUpOn(t *testing.T) {
+	base, hits := flakyServer(t, timesOut, answers)
+	core := newHTTPCore(logging.Noop(), HTTPConfig{BaseURL: base}.withDefaults("", 1000))
+	core.delay = func(http.Header, int) time.Duration { return 0 }
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	err := core.get(ctx, "/x", nil, nil)
+
+	require.True(t, errors.Is(err, context.DeadlineExceeded), err)
+	assert.Equal(t, int32(1), hits.Load())
 }
 
 func TestCoreStopsWaitingOnCancellation(t *testing.T) {

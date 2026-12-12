@@ -106,6 +106,14 @@ export function useCodeRunners() {
   })
 }
 
+/** What the trade archive holds, and the markets it is reading from Polymarket. */
+export function useTradeArchive() {
+  return useQuery({
+    queryKey: keys.tradeArchive,
+    queryFn: () => call(api.GET('/admin/trade-archive')),
+  })
+}
+
 /** The build of Polythought the server runs (D425). */
 export function useServerVersion() {
   return useQuery({

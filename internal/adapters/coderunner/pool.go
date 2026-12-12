@@ -655,7 +655,7 @@ func (r *runner) run(ctx context.Context, j ports.CodeJob, limits ports.CodeLimi
 	pr.expect(id, room(limits))
 
 	if err := pr.send(message{Kind: kindJob, ID: id, Job: &job{
-		Source: j.Source, Entry: j.Entry, Input: j.Input, Hosted: j.Host != nil, Limits: limits,
+		Source: j.Source, Entry: j.Entry, Input: j.Input, Hosted: j.Host != nil, Limits: limits, Clock: j.Clock,
 	}}); err != nil {
 		return ports.CodeResult{}, r.crashed(pr)
 	}

@@ -17,10 +17,11 @@ var _ engine.Node = (*Search)(nil)
 // one item per market, shaped like the Markets node's.
 type Search struct {
 	events ports.EventReader
+	max    func() int // the markets a run may fetch, as an admin set; nil for the default
 }
 
-func NewSearch(events ports.EventReader) *Search {
-	return &Search{events: events}
+func NewSearch(events ports.EventReader, max func() int) *Search {
+	return &Search{events: events, max: max}
 }
 
 func (*Search) Type() engine.NodeType {
@@ -34,7 +35,7 @@ func (*Search) Type() engine.NodeType {
 		Items:       shape.Own(FoundFields()...),
 		Params: []engine.ParamSpec{
 			{Name: "query", Label: "Search for", Kind: engine.ParamString, Required: true, Description: "Words in the event title."},
-			{Name: "limit", Label: "Limit", Kind: engine.ParamNumber, Default: 10, Description: "Most markets to return."},
+			{Name: "limit", Label: "Limit", Kind: engine.ParamNumber, Default: 10, Description: limitDescription},
 			{Name: "closed", Label: "Closed markets", Kind: engine.ParamBool, Default: false, Description: "Search closed markets instead of open ones."},
 		},
 	}
@@ -63,6 +64,10 @@ func (n *Search) Run(ctx context.Context, rc engine.RunContext, in engine.Ports)
 
 		limit, err := p.Int("limit")
 		if err != nil {
+			return nil, err
+		}
+
+		if err := checkLimit(limit, n.max); err != nil {
 			return nil, err
 		}
 

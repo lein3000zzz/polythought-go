@@ -12,12 +12,15 @@ import { CodeRunners } from './CodeRunners'
 import { MailTest } from './MailTest'
 import { configPath, isChange, rowId, settingPrefix, type ConfigPage, type Drafts } from './pages'
 import { SettingRow } from './SettingRow'
+import { TradeArchive } from './TradeArchive'
 
 const mailGroup = 'Mail'
 
 const codeGroup = 'Code'
 
 const tradingGroup = 'Trading'
+
+const archiveGroup = 'Trade archive'
 
 const liveTrading = 'trading.live'
 
@@ -123,6 +126,7 @@ export function GroupPage({
 
         {page.label === mailGroup && <MailTest settings={byKey} />}
         {page.label === codeGroup && <CodeRunners />}
+        {page.label === archiveGroup && <TradeArchive />}
       </section>
 
       {(count > 0 || update.isError) && (

@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
@@ -83,6 +84,7 @@ type job struct {
 	Input  json.RawMessage  `json:"input,omitempty"`
 	Hosted bool             `json:"hosted"`
 	Limits ports.CodeLimits `json:"limits"`
+	Clock  time.Time        `json:"clock,omitzero"` // a backtest's simulated time; zero for the real one
 }
 
 // result is a job's outcome: what it gave, none apart from a null, and the code's failure

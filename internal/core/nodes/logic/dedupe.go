@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/engine"
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/fields"
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/shape"
@@ -39,7 +42,9 @@ func (*Dedupe) Type() engine.NodeType {
 		Name:  DedupeType,
 		Label: "Only new",
 		Description: "Passes an item only the first time it shows up, so an alert fires once instead of " +
-			"on every run. It remembers across runs and restarts, up to 10,000 items.",
+			"on every run. It remembers across runs and restarts, up to 10,000 items. With Count set to filled, " +
+			"an item counts as seen only once an order placed for it fills, so one whose order never filled may " +
+			"pass again.",
 		Inputs:    []string{engine.DefaultPort},
 		Outputs:   []string{engine.DefaultPort},
 		Items:     shape.Passed(),
@@ -53,23 +58,26 @@ func (*Dedupe) Type() engine.NodeType {
 				Name: "forget", Label: "New again after", Kind: engine.ParamDuration, Default: "24h",
 				Description: "How long an item counts as seen. A change applies to the items seen after it.",
 			},
+			countParam("counts as seen"),
 		},
 	}
 }
 
 func (d *Dedupe) Run(ctx context.Context, rc engine.RunContext, in engine.Ports) (engine.Ports, error) {
-	now := d.now()
+	now := ports.Now(ctx, d.now)
 
 	type seen struct {
-		item engine.Item
-		src  engine.ItemRef
-		key  string
+		item  engine.Item
+		src   engine.ItemRef
+		key   string
+		claim *domain.Claim // counted once an order of it fills
 	}
 
 	var (
-		items []seen
-		byTTL = map[time.Duration][]string{} // keys by how long they are remembered
-		out   = engine.Ports{}
+		items  []seen
+		byTTL  = map[time.Duration][]string{} // keys by how long they are remembered
+		claims []domain.Claim
+		out    = engine.Ports{}
 	)
 
 	for i, item := range in[engine.DefaultPort] {
@@ -90,6 +98,11 @@ func (d *Dedupe) Run(ctx context.Context, rc engine.RunContext, in engine.Ports)
 			return nil, err
 		}
 
+		fill, err := filled(p)
+		if err != nil {
+			return nil, err
+		}
+
 		v, ok := fields.Lookup(item.JSON, field)
 		if !ok || v == nil {
 			out.Fail(item, src, fmt.Errorf("field %q is missing, so the item cannot be told apart", field))
@@ -97,6 +110,18 @@ func (d *Dedupe) Run(ctx context.Context, rc engine.RunContext, in engine.Ports)
 		}
 
 		key := fields.Format(v)
+
+		if fill {
+			c := domain.Claim{
+				ID: domain.ClaimID(uuid.NewString()), WorkflowID: rc.WorkflowID, NodeID: rc.NodeID, Key: key,
+				At: now, Until: now.Add(forget), State: domain.ClaimPending,
+			}
+			claims = append(claims, c)
+			items = append(items, seen{item: item, src: src, key: key, claim: &c})
+
+			continue
+		}
+
 		items = append(items, seen{item: item, src: src, key: key})
 		byTTL[forget] = append(byTTL[forget], key)
 	}
@@ -114,13 +139,34 @@ func (d *Dedupe) Run(ctx context.Context, rc engine.RunContext, in engine.Ports)
 		}
 	}
 
-	// In the order they came, a repeat within the run dropped too.
-	for _, s := range items {
-		if fresh[s.key] {
-			delete(fresh, s.key)
-			out.Add(engine.DefaultPort, engine.Item{JSON: s.item.JSON, Source: []engine.ItemRef{s.src}})
+	claimed := map[domain.ClaimID]bool{}
+
+	if len(claims) > 0 {
+		got, err := d.memory.RememberClaims(ctx, rc.ExecutionID, claims)
+		if err != nil {
+			return nil, fmt.Errorf("remember the items: %w", err)
+		}
+
+		for _, id := range got {
+			claimed[id] = true
 		}
 	}
+
+	// In the order they came, a repeat within the run dropped too.
+	for _, s := range items {
+		it := engine.Item{JSON: s.item.JSON, Source: []engine.ItemRef{s.src}}
+
+		switch {
+		case s.claim != nil && claimed[s.claim.ID]:
+			it.Claims = []domain.Claim{*s.claim}
+			out.Add(engine.DefaultPort, it)
+		case s.claim == nil && fresh[s.key]:
+			delete(fresh, s.key)
+			out.Add(engine.DefaultPort, it)
+		}
+	}
+
+	logPending(rc, len(claimed))
 
 	return out, nil
 }

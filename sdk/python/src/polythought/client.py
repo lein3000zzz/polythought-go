@@ -16,6 +16,7 @@ from .types import Execution, Holding, HoldingList, LoggedOrder, Workflow
 if TYPE_CHECKING:
     import pandas as pd
 
+    from .backtests import Backtests
     from .datasets import Datasets
     from .market import Market
     from .models import Models
@@ -47,8 +48,8 @@ def fail(resp: httpx.Response) -> PolythoughtError:
 
 
 class Client:
-    """Polythought's API, with an API token: what you may read, and the datasets and models
-    your token may write.
+    """Polythought's API, with an API token: what you may read, the datasets and models your
+    token may write, and your backtests.
 
     The URL and the token come from POLYTHOUGHT_URL and POLYTHOUGHT_TOKEN unless given::
 
@@ -78,6 +79,7 @@ class Client:
             transport=transport,
         )
 
+        from .backtests import Backtests
         from .datasets import Datasets
         from .market import Market
         from .models import Models
@@ -85,6 +87,7 @@ class Client:
         self.datasets: Datasets = Datasets(self)
         self.models: Models = Models(self)
         self.market: Market = Market(self)
+        self.backtests: Backtests = Backtests(self)
 
     def __enter__(self) -> Client:
         return self

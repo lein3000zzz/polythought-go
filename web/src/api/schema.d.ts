@@ -535,6 +535,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/trade-archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the trade archive holds */
+        get: operations["getTradeArchiveStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/updates": {
         parameters: {
             query?: never;
@@ -955,6 +972,44 @@ export interface paths {
         put?: never;
         /** Verify an email address */
         post: operations["verifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List your backtests */
+        get: operations["listAllBacktests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backtests/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare two backtests
+         * @description Two of your backtests side by side, of one workflow or two: each one's key numbers, flags and
+         *     equity curve, normalized to its own starting cash, and what they differ in.
+         */
+        get: operations["compareBacktests"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1415,6 +1470,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/market-data/markets/{market}/archived-trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A market's past trades
+         * @description A market's trades from since to until, the oldest first, a page at a time, from the trade archive. What the archive does not hold yet it reads from Polymarket in the background: the answer comes at once, or after wait seconds, with what it holds, complete saying whether that is all of them. Page through once complete is true.
+         */
+        get: operations["getArchivedTrades"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/market-data/markets/{market}/trades": {
         parameters: {
             query?: never;
@@ -1697,6 +1772,23 @@ export interface paths {
         get?: never;
         /** Which live actions wait for you */
         put: operations["setLiveConfirm"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/market-caps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set your cap on one market */
+        put: operations["setMarketCaps"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2551,6 +2643,179 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/{id}/backtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List backtests */
+        get: operations["listBacktests"];
+        put?: never;
+        /**
+         * Backtest a workflow
+         * @description Replays the workflow, as saved, over a past period on a simulated clock, in the background:
+         *     its schedules fire as they would have, its nodes read data as it was then, its orders fill on
+         *     paper against history, and nothing reaches the outside. It runs once its turn comes, one per
+         *     user at a time. Poll it for its progress and summary; its runs are executions of its own.
+         */
+        post: operations["startBacktest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/backtests/{bid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a backtest */
+        get: operations["getBacktest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/backtests/{bid}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a backtest
+         * @description One waiting never starts; one running stops where it is, keeping what it came to so far.
+         *     One that ended stays as it is.
+         */
+        post: operations["cancelBacktest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/backtests/{bid}/csv/{table}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a backtest's trades, equity curve or orders
+         * @description A CSV, a header row first. trades: a row a trade, the first opened first. equity: a row a
+         *     point of its equity curve, with its equity over the starting cash. orders: a row an order,
+         *     payouts as orders of type SETTLE, at most 20,000. Trades and orders are known once it ended;
+         *     its equity curve so far, at any time.
+         */
+        get: operations["exportBacktest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/backtests/{bid}/dataset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a backtest's trades or equity curve as a dataset
+         * @description A new dataset of yours, a row a trade or a point, its columns those of the CSV, numbers as
+         *     numbers: for notebooks to read. Within the limits datasets have, and only where an admin lets
+         *     you use datasets. The backtest must have ended.
+         */
+        post: operations["saveBacktestDataset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/backtests/{bid}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A backtest's report
+         * @description What a backtest came to: its profit and loss, its deepest drawdown, its trades and win rate,
+         *     its profit and loss by market, the most it held at once, where it was not true to the past, its
+         *     runs by outcome, and what it would have sent by node. The report is worked out as the backtest
+         *     ends; until then only the backtest and its equity curve so far are here.
+         */
+        get: operations["getBacktestReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/backtests/{bid}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a backtest's runs
+         * @description Narrowed, when asked, to one outcome, and to a span of simulated time by when each run
+         *     started.
+         */
+        get: operations["listBacktestRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/backtests/{bid}/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a backtest would have sent
+         * @description The messages, webhooks, requests, dataset rows and tasks its runs kept instead of sending, the
+         *     oldest first, each with the run it is on. Personal settings' values are hidden from tokens and
+         *     agents not let see them.
+         */
+        get: operations["listBacktestSent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/{id}/deactivate": {
         parameters: {
             query?: never;
@@ -2711,7 +2976,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Inbound webhook address */
+        /**
+         * Inbound webhook address
+         * @description The secret address a service calls to start the workflow, made the first time it is asked for. An API token reads it only where the user lets agents and tokens see personal settings; else 403.
+         */
         get: operations["getHook"];
         put?: never;
         post?: never;
@@ -2887,6 +3155,49 @@ export interface paths {
         /** Share a workflow */
         put: operations["shareWorkflow"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/test-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List test runs */
+        get: operations["listTestRuns"];
+        put?: never;
+        /**
+         * Test a workflow
+         * @description Runs it once from one of its triggers with the item given, changing nothing real. Its orders
+         *     go to a paper account made for the run, filled against the live book, even where the workflow
+         *     trades live. Telegram messages, webhooks, HTTP requests other than GET, HEAD and OPTIONS, and
+         *     dataset rows are kept on the run instead of sent. What its nodes remember is the run's own. A
+         *     Wait ends at once, and a question takes the answer given, or stops the run there. It is kept
+         *     apart from the workflow's executions, a short while.
+         */
+        post: operations["testWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{id}/test-runs/trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recent trades to test with */
+        post: operations["listTestTrades"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3214,6 +3525,42 @@ export interface components {
              */
             permissions: string[];
         };
+        ArchivedTrades: {
+            /**
+             * @description Complete says every trade of the window is held. Until it is, the pages may miss
+             *     trades still being filled: ask again, or wait.
+             */
+            complete: boolean;
+            /**
+             * @description Failed says why the market's last fill stopped short, if it did: asking again tries
+             *     again.
+             */
+            failed?: string;
+            /**
+             * @description Filling says the archive is reading the market from Polymarket, or waiting for its
+             *     turn to.
+             */
+            filling: boolean;
+            /**
+             * Format: date-time
+             * @description HeldFrom is where the trades held without a gap up to until start: how far back the
+             *     fill has got. Absent while none are held.
+             */
+            heldFrom?: string;
+            /** @description NextCursor is where the next page starts; absent on the last. */
+            nextCursor?: string;
+            /**
+             * Format: date-time
+             * @description Since and Until are the window served: since no further back than the archive
+             *     goes, until no later than a minute ago, as Polymarket takes some seconds to list a
+             *     trade. Sent back as they are, they keep the window put while asking again or paging.
+             */
+            since: string;
+            /** @description Trades are the oldest first. Trades of the same second come in no particular order. */
+            trades: components["schemas"]["MarketTrade"][];
+            /** Format: date-time */
+            until: string;
+        };
         AskModelRequest: {
             /** @description Items are JSON objects, one per answer wanted. */
             items: {
@@ -3238,6 +3585,334 @@ export interface components {
             registration: "open" | "invite" | "closed";
             /** @description Requests says people without an invite can ask for one (D394). */
             requests: boolean;
+        };
+        Backtest: {
+            /** @description Cash is what its paper account started with. */
+            cash: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Error is why it failed or was cancelled. */
+            error?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** Format: date-time */
+            from: string;
+            id: string;
+            /** @description Progress is how far it has come through its period. */
+            progress: components["schemas"]["BacktestProgress"];
+            /** Format: date-time */
+            startedAt?: string;
+            /**
+             * @description Status: queued, waiting its turn, one per user at a time; running; succeeded, done;
+             *     failed, error saying why; cancelled.
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+            /** @description Summary is what it came to, so far while it runs; absent before it starts. */
+            summary?: components["schemas"]["BacktestSummary"];
+            /** Format: date-time */
+            to: string;
+            workflowId: string;
+            /** @description WorkflowName is the workflow's name as saved when the backtest was asked for. */
+            workflowName: string;
+            /**
+             * @description WorkflowVersion is the version of the workflow it replays, as saved when it was asked
+             *     for.
+             */
+            workflowVersion: number;
+        };
+        BacktestApproximations: {
+            flags: components["schemas"]["BacktestFlag"][];
+            /**
+             * @description GrainSeconds is the step of the prices it went by; LagSeconds how late a price may
+             *     be, as one counts only once its bucket ended.
+             */
+            grainSeconds: number;
+            lagSeconds: number;
+        };
+        BacktestComparison: {
+            /**
+             * @description A and B are each backtest's report, without its trades, and its equity curve, each
+             *     point's normalized value its equity over its own starting cash.
+             */
+            a: components["schemas"]["BacktestReport"];
+            b: components["schemas"]["BacktestReport"];
+            /**
+             * @description Differences say what they differ in beside what they came to: their workflows or
+             *     versions, periods, starting cash and prices' grain.
+             */
+            differences: components["schemas"]["BacktestDifference"][];
+        };
+        BacktestDatasetRequest: {
+            /** @description Name is the new dataset's: lower-case letters, digits, - and _, up to 64. */
+            name: string;
+            /**
+             * @description Table is what to save: trades, a row a trade; or equity, a row a point of its curve.
+             * @enum {string}
+             */
+            table: "trades" | "equity";
+        };
+        BacktestDifference: {
+            /**
+             * @description Kind is what they differ in: workflow, two workflows; version, two versions of one;
+             *     period; length, of the period; cash, the starting cash; grain, of the prices.
+             * @enum {string}
+             */
+            kind: "workflow" | "version" | "period" | "length" | "cash" | "grain";
+            text: string;
+        };
+        BacktestDrawdown: {
+            /**
+             * Format: date-time
+             * @description Bottom is when it was lowest.
+             */
+            bottom?: string;
+            dollars: string;
+            /**
+             * Format: date-time
+             * @description End is when it got back to the high; absent if it never did.
+             */
+            end?: string;
+            high: string;
+            low: string;
+            /** @description Percent is the fall over the high, in percent. */
+            percent: string;
+            /**
+             * Format: date-time
+             * @description Start is when it was at the high, before the fall; absent with no fall.
+             */
+            start?: string;
+        };
+        BacktestEquityPoint: {
+            /** Format: date-time */
+            at: string;
+            cash: string;
+            equity: string;
+            /** @description Normalized is equity over the starting cash: 1 where it started. */
+            normalized: string;
+        };
+        BacktestExposure: {
+            /** Format: date-time */
+            at?: string;
+            dollars: string;
+            /** @description Percent is of the starting cash. */
+            percent: string;
+        };
+        BacktestFlag: {
+            /** @description Count is how many times it happened. */
+            count: number;
+            /**
+             * @description Kind: lookahead, something read as it is now; live, a node run live, seeing today;
+             *     skipped, a node skipped; assumedFill, a fill at the historical price plus the assumed
+             *     spread; recordedFill, a fill against a recorded best bid or ask; noTrades, no past
+             *     trades to fill against; queue, a resting order with no recorded depth; copySizing, a
+             *     trader's portfolio value as it is now; dropped, a schedule's time passed over;
+             *     assumedBook, a book made of the historical price; reconstructed, a trader's positions
+             *     rebuilt from their trades; weather, the weather as it was read with a limit, such as a
+             *     forecast from an earlier run; note, anything else.
+             * @enum {string}
+             */
+            kind: "lookahead" | "live" | "skipped" | "assumedFill" | "recordedFill" | "noTrades" | "queue" | "copySizing" | "dropped" | "assumedBook" | "reconstructed" | "weather" | "note";
+            /** @description NodeID is the node it is about; absent for the whole backtest. */
+            nodeId?: string;
+            text: string;
+        };
+        BacktestList: {
+            backtests: components["schemas"]["Backtest"][];
+            nextCursor?: string;
+        };
+        BacktestMarket: {
+            /** @description dollars spent on its shares, fees included */
+            bought: string;
+            fees: string;
+            marketId: string;
+            open: number;
+            pnl: string;
+            question: string;
+            realized: string;
+            trades: number;
+            unrealized: string;
+        };
+        BacktestPnL: {
+            /** @description Fees are every fee it paid, counted in the costs and proceeds above. */
+            fees: string;
+            /** @description Realized is what its sales and payouts made over what the shares cost. */
+            realized: string;
+            /** @description ReturnPercent is Total over the starting cash, in percent. */
+            returnPercent: string;
+            /** @description Total is its end equity less its starting cash. */
+            total: string;
+            /**
+             * @description Unrealized is what the shares still held at the end were worth then, at their last
+             *     price known, over what they cost.
+             */
+            unrealized: string;
+        };
+        BacktestProgress: {
+            /**
+             * Format: date-time
+             * @description At is the simulated time it has reached; absent before it starts.
+             */
+            at?: string;
+            /** @description Percent is how much of its period it has replayed, 0 to 100. */
+            percent: number;
+            runs: number;
+        };
+        BacktestReport: {
+            backtest: components["schemas"]["Backtest"];
+            /**
+             * @description Equity is its equity curve so far, the oldest first: in each hour of its simulated
+             *     time (wider for a period over 100 days), the last valuation, and the highest and
+             *     lowest where they are others. It is valued after each run, fill and payout, and each
+             *     hour while it holds something or has orders resting.
+             */
+            equity: components["schemas"]["BacktestEquityPoint"][];
+            /**
+             * @description Report is what it came to, worked out as it ended; absent before then, and for one
+             *     that never started.
+             */
+            report?: components["schemas"]["BacktestResults"];
+        };
+        BacktestRequest: {
+            /**
+             * @description Cash is what the backtest's paper account starts with, in dollars; left out, what a
+             *     paper account starts with.
+             */
+            cash?: string;
+            /**
+             * Format: date-time
+             * @description From and To are the period to replay, from included and to not: to no later than
+             *     now, and no longer than the admin lets, 90 days unless they said otherwise.
+             */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /**
+             * @description Version is the workflow's version to replay, which must be the one saved now; left
+             *     out, whichever that is.
+             */
+            version?: number;
+        };
+        BacktestResults: {
+            /**
+             * @description Approximations are where it could not be wholly true to the past: the prices' grain
+             *     and lag, and every flag with how many times it happened.
+             */
+            approximations: components["schemas"]["BacktestApproximations"];
+            drawdown: components["schemas"]["BacktestDrawdown"];
+            exposure: components["schemas"]["BacktestExposure"];
+            /** @description Markets are its profit and loss by market, the largest gain or loss first. */
+            markets: components["schemas"]["BacktestMarket"][];
+            /** @description OrdersKept is how many of its orders its orders download has, at most 20,000. */
+            ordersKept: number;
+            pnl: components["schemas"]["BacktestPnL"];
+            runs: components["schemas"]["BacktestRunCounts"];
+            /** @description Sent is what its runs would have sent, counted by node and kind, the most first. */
+            sent: components["schemas"]["BacktestSentCount"][];
+            tradeStats: components["schemas"]["BacktestTradeStats"];
+            /**
+             * @description Trades are its trades, the first opened first, at most 10,000. A trade is a position
+             *     in one outcome of a market, from the buy that opened it to the sale or payout that
+             *     closed it. The comparison leaves them out.
+             */
+            trades: components["schemas"]["BacktestTrade"][];
+        };
+        BacktestRunCounts: {
+            /** @description Cancelled are runs stopped: a Wait past the period's end, say. */
+            cancelled: number;
+            failed: number;
+            /**
+             * @description Skipped are the runs in which a node set to skip in backtests was skipped;
+             *     SkippedNodes how many times such a node was.
+             */
+            skipped: number;
+            skippedNodes: number;
+            succeeded: number;
+            total: number;
+        };
+        BacktestSentCount: {
+            count: number;
+            /** @enum {string} */
+            kind: "telegram" | "question" | "webhook" | "http" | "dataset" | "agentTask";
+            nodeId: string;
+        };
+        BacktestSentItem: {
+            /** @description RunID is the run it is on, an execution of the workflow's. */
+            runId: string;
+            sent: components["schemas"]["SentItem"];
+        };
+        BacktestSentPage: {
+            items: components["schemas"]["BacktestSentItem"][];
+            nextCursor?: string;
+        };
+        BacktestSummary: {
+            /** @description Cash is its paper cash at the end. */
+            cash: string;
+            /** @description EndEquity is its cash and its open positions, each at its last price known at the end. */
+            endEquity: string;
+            fills: number;
+            /** @description Flags are where it could not be wholly true to the past. */
+            flags: components["schemas"]["BacktestFlag"][];
+            /**
+             * @description GrainSeconds is the step of the prices it went by: the finest Polymarket keeps for
+             *     its period, a minute for the last 7 days, 5 minutes for 60, 30 for 90, 3 hours beyond.
+             *     A price counts only once its bucket ended, so its prices lag by up to one bucket.
+             */
+            grainSeconds: number;
+            orders: number;
+            /** @description Payouts are its holdings paid out as their markets resolved, at 1 or 0 a share. */
+            payouts: number;
+            /** @description PnL is its end equity less its start cash. */
+            pnl: string;
+            runs: number;
+            startCash: string;
+            /** @description Stopped says why it ended before its period did, if it did. */
+            stopped?: string;
+        };
+        BacktestTrade: {
+            /** @description shares */
+            bought: string;
+            /** Format: date-time */
+            closed?: string;
+            /**
+             * @description ClosedBy is sale or payout; absent while it is open.
+             * @enum {string}
+             */
+            closedBy?: "sale" | "payout";
+            /** @description Cost is what the shares bought cost, fees included. */
+            cost: string;
+            fees: string;
+            /** @description Held and Value are the shares still held at the end and their worth then. */
+            held: string;
+            marketId: string;
+            open: boolean;
+            /** Format: date-time */
+            opened: string;
+            outcome: string;
+            /** @description PnL is Proceeds less Cost; for one still open, Proceeds and Value less Cost. */
+            pnl: string;
+            /** @description Proceeds are what sales and payouts brought, fees taken off. */
+            proceeds: string;
+            /** @description Question and Outcome are as Polymarket has them now; empty where not known. */
+            question: string;
+            /** @description shares, those paid out included */
+            sold: string;
+            tokenId: string;
+            value: string;
+        };
+        BacktestTradeStats: {
+            /** @description AvgLoss is a loss's average, below zero. */
+            avgLoss: string;
+            avgWin: string;
+            closed: number;
+            losses: number;
+            /** @description Open are the trades still open at the end, counted apart from the rest. */
+            open: number;
+            /** @description OpenPnL is the open trades' profit and loss at the end. */
+            openPnl: string;
+            /** @description WinRatePercent is wins over closed trades, in percent; one even is neither. */
+            winRatePercent: string;
+            wins: number;
         };
         BookLevel: {
             price: string;
@@ -3660,6 +4335,8 @@ export interface components {
             startedAt: string;
             /** @enum {string} */
             status: "running" | "waiting" | "succeeded" | "failed" | "cancelled";
+            /** @description Test is what a test run did instead of acting; absent for a real run. */
+            test?: components["schemas"]["TestRun"];
             triggeredBy: string;
             /**
              * @description WaitingOn is the node a waiting execution paused at, and WaitingUntil when the wait
@@ -4021,11 +4698,21 @@ export interface components {
             role?: boolean;
             run?: boolean;
         };
+        LogLine: {
+            /** @enum {string} */
+            level: "log" | "info" | "warn" | "error";
+            text: string;
+        };
         LoggedOrder: {
             /** Format: date-time */
             at: string;
             /** @description By is the agent or token behind its run when it was placed (D408); absent for you. */
             by?: components["schemas"]["Actor"];
+            /**
+             * @description Claims are the places its item took in a Throttle or Only new that counts items
+             *     once their orders fill, and whether this order counted them; absent for none.
+             */
+            claims?: components["schemas"]["OrderClaim"][];
             deleted: boolean;
             dollars?: string;
             executionId?: string;
@@ -4046,6 +4733,12 @@ export interface components {
             price: string;
             /** @description Question and Outcome name its market and outcome, when known. */
             question?: string;
+            /**
+             * @description QueueAhead is, for a paper order that rested on the book, the shares ahead of it in
+             *     the queue at its price: trades at its price use them up before it fills. Kept as it
+             *     last stood once the order ended; absent for other orders.
+             */
+            queueAhead?: string;
             reason?: string;
             /** @description Shares asked for, or for a buy of dollars, Dollars. */
             shares?: string;
@@ -4172,6 +4865,12 @@ export interface components {
             tickSize: string;
             volume24h: string;
         };
+        MarketCaps: {
+            /** @example 40.00 */
+            live?: string;
+            /** @example 40.00 */
+            paper?: string;
+        };
         MarketList: {
             markets: components["schemas"]["Market"][];
         };
@@ -4278,6 +4977,12 @@ export interface components {
             input?: {
                 [key: string]: number;
             };
+            /**
+             * @description Logs are the lines the node wrote as it ran, such as a code node's ctx.log calls:
+             *     the first 100, each cut short. The text is the code's, and may repeat what it read.
+             *     Execution lists leave them out.
+             */
+            logs?: components["schemas"]["LogLine"][];
             nodeId: string;
             /** @description items per output port */
             output?: {
@@ -4475,6 +5180,11 @@ export interface components {
             at: string;
             /** @description By is the agent or token behind its run when it was placed (D408); absent for you. */
             by?: components["schemas"]["Actor"];
+            /**
+             * @description Claims are the places its item took in a Throttle or Only new that counts items
+             *     once their orders fill, and whether this order counted them; absent for none.
+             */
+            claims?: components["schemas"]["OrderClaim"][];
             dollars?: string;
             executionId?: string;
             /**
@@ -4491,6 +5201,12 @@ export interface components {
             postOnly: boolean;
             /** @description Price is the limit: the most a buy pays per share, the least a sell takes. */
             price: string;
+            /**
+             * @description QueueAhead is, for a paper order that rested on the book, the shares ahead of it in
+             *     the queue at its price: trades at its price use them up before it fills. Kept as it
+             *     last stood once the order ended; absent for other orders.
+             */
+            queueAhead?: string;
             reason?: string;
             /** @description Shares asked for, or for a buy of dollars, Dollars. */
             shares?: string;
@@ -4539,6 +5255,26 @@ export interface components {
         OrderBookList: {
             /** @description Books are in the order the tokens were asked for, null for a token without one. */
             books: components["schemas"]["OrderBook"][];
+        };
+        OrderClaim: {
+            /**
+             * Format: date-time
+             * @description when the item passed the node
+             */
+            at: string;
+            /**
+             * @description Key is the value the node counts it under, such as a trader's address; empty when
+             *     it counts all items together.
+             */
+            key: string;
+            nodeId: string;
+            /**
+             * @description State pending: the order may still fill, and the item counts meanwhile. counted: it
+             *     filled, at least in part, so the item counts. released: it ended with nothing
+             *     filled, so it counted nothing.
+             * @enum {string}
+             */
+            state: "pending" | "counted" | "released";
         };
         OrderFill: {
             dollars: string;
@@ -4832,7 +5568,20 @@ export interface components {
             runs: number;
         };
         RunRequest: {
-            /** @description Trigger is the trigger node to start from; left out means the manual trigger. */
+            /**
+             * @description Body is the body of the call an inbound webhook trigger runs as if it had: any JSON,
+             *     read as a real call's would be. For inbound webhook triggers only.
+             */
+            body?: unknown;
+            /** @description Query is that call's query, each name's values. For inbound webhook triggers only. */
+            query?: {
+                [key: string]: string[];
+            };
+            /**
+             * @description Trigger is the trigger node to start from; left out means the only manual trigger,
+             *     or else the only schedule, or else the only inbound webhook, and with a body or a
+             *     query, the only inbound webhook.
+             */
             trigger?: string;
         };
         RunStats: {
@@ -4841,6 +5590,25 @@ export interface components {
             /** @description Last is the latest run; absent when none is kept. */
             last?: components["schemas"]["LastRun"];
             week: components["schemas"]["RunCounts"];
+        };
+        SentItem: {
+            /** Format: date-time */
+            at: string;
+            /** @description Headers name the headers it would have sent; their values are not kept. */
+            headers?: string[];
+            /**
+             * @description Kind is what it is: a Telegram message or question, a webhook's POST, an HTTP
+             *     request that could change something, rows for a dataset, or a task for your agents.
+             * @enum {string}
+             */
+            kind: "telegram" | "question" | "webhook" | "http" | "dataset" | "agentTask";
+            /** @description Method is an HTTP request's. */
+            method?: string;
+            nodeId: string;
+            /** @description Payload is all it would have sent: a message, a body, rows. */
+            payload?: unknown;
+            /** @description To is where it would have gone: an address, a dataset, your Telegram. */
+            to: string;
         };
         ServerVersion: {
             /** @description Commit is the full hash it was built from; empty where unknown. */
@@ -5101,9 +5869,132 @@ export interface components {
             nextCursor?: string;
             templates: components["schemas"]["Template"][];
         };
+        TestAccount: {
+            cash: string;
+            holdings: components["schemas"]["Holding"][];
+            orders: components["schemas"]["Order"][];
+            startedWith: string;
+        };
         TestMailRequest: {
             /** @description To is the address the test email goes to. */
             to: string;
+        };
+        TestNote: {
+            nodeId: string;
+            text: string;
+        };
+        TestRun: {
+            /**
+             * @description Account is the paper account made for it, thrown away after: its orders, and the
+             *     cash and holdings they left.
+             */
+            account: components["schemas"]["TestAccount"];
+            /**
+             * @description BacktestID is the backtest it is a run of; absent for a test run. A backtest's runs
+             *     share one paper account: account is it as this run left it, its orders those placed
+             *     or changed since the run before, the past's fills between runs included.
+             */
+            backtestId?: string;
+            /** @description Draft says it ran a graph not saved. */
+            draft?: boolean;
+            /** @description Notes say where it went otherwise than a real run would, node by node. */
+            notes: components["schemas"]["TestNote"][];
+            /** @description Sent is what it would have sent, in order, kept instead. */
+            sent: components["schemas"]["SentItem"][];
+        };
+        TestRunRequest: {
+            /**
+             * @description Answers are what to answer the nodes that ask, by node ID: a Telegram question with
+             *     a button's text, or its index from 0; a Local agent with what your agents would
+             *     answer. A node that asks with no answer here stops the run there.
+             */
+            answers?: {
+                [key: string]: unknown;
+            };
+            /** @description Body and Query are the call an inbound webhook trigger runs as if it had. */
+            body?: unknown;
+            /**
+             * @description Item is what the trigger would have emitted: one item's fields, or a list of items,
+             *     held to the fields the trigger emits. Manual and schedule triggers need none, an
+             *     inbound webhook takes body and query instead, and a Wallet activity trigger may pick
+             *     a trade instead.
+             */
+            item?: unknown;
+            /** @description Port is the trigger's output the item goes out of; left out, its first. */
+            port?: string;
+            query?: {
+                [key: string]: string[];
+            };
+            /**
+             * @description Trade picks one of the followed traders' recent trades for a Wallet activity trigger
+             *     to replay; left out with no item, it replays the latest the trigger would start on.
+             */
+            trade?: components["schemas"]["TradePick"];
+            /** @description Trigger is the trigger node to start from; left out means the only one. */
+            trigger?: string;
+            /**
+             * @description Workflow is the graph to test, not saved, such as the editor's draft; left out tests
+             *     the workflow as saved. Its name may be left empty.
+             */
+            workflow?: components["schemas"]["WorkflowDefinition"];
+        };
+        TestTrade: {
+            /** Format: date-time */
+            at: string;
+            dollars: string;
+            /** @description Item is the item the trigger would have started the workflow with. */
+            item: {
+                [key: string]: unknown;
+            };
+            /** @description Key picks it for a test run. */
+            key: string;
+            marketId?: string;
+            outcome?: string;
+            price: string;
+            question?: string;
+            shares: string;
+            /** @enum {string} */
+            side: "buy" | "sell";
+            /** @description Skip says why the trigger would have skipped it; a test run replays it all the same. */
+            skip?: string;
+            tokenId: string;
+            trader: string;
+            traderLabel: string;
+            traderName?: string;
+        };
+        TestTradeList: {
+            trades: components["schemas"]["TestTrade"][];
+        };
+        TestTradesRequest: {
+            /** @description Trader narrows them to one followed trader's, by address. */
+            trader?: string;
+            /** @description Trigger is the Wallet activity trigger; left out means the only trigger. */
+            trigger?: string;
+            /** @description Workflow is the graph, not saved, whose trigger to read; left out, the saved one's. */
+            workflow?: components["schemas"]["WorkflowDefinition"];
+        };
+        TradeArchiveStatus: {
+            /**
+             * @description Bytes is what the trades take as the cap counts them; Disk what the archive's
+             *     tables take on disk, space freed but not yet reused included.
+             */
+            bytes: number;
+            cap: number;
+            disk: number;
+            markets: number;
+            queued: number;
+            /**
+             * @description Running and Queued are the markets being read from Polymarket now, and those waiting
+             *     for their turn.
+             */
+            running: number;
+            trades: number;
+        };
+        TradePick: {
+            /** @description Key is the trade's, as the trades list gives it; left out, their latest. */
+            key?: string;
+            /** @description Trader is their address; left out, any trader the trigger follows. */
+            trader?: string;
         };
         TraderResult: {
             closed: number;
@@ -5374,6 +6265,11 @@ export interface components {
             liveStopped: boolean;
             /** Format: date-time */
             liveStoppedAt?: string;
+            /**
+             * @description MarketCaps are the most all your workflows together may put in any one market:
+             *     yours, in /me only.
+             */
+            marketCaps?: components["schemas"]["MarketCaps"];
             mayUseData: boolean;
             /**
              * @description MayWriteCode says whether they may write code now, as code access and CodeChosen
@@ -5504,6 +6400,12 @@ export interface components {
             id: string;
             /** @description Items are the asker's, one answer each. */
             items: unknown[];
+            /**
+             * Format: date-time
+             * @description Now is the time a backtest asks at, on its simulated clock: answer as of then, as far
+             *     as the model can. Absent for a real run, which asks now.
+             */
+            now?: string;
             /** @description Schema is what each answer is to keep to, if any. */
             schema?: unknown;
         };
@@ -7387,6 +8289,44 @@ export interface operations {
             };
         };
     };
+    getTradeArchiveStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeArchiveStatus"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getUpdates: {
         parameters: {
             query?: never;
@@ -8713,6 +9653,110 @@ export interface operations {
             };
             /** @description rate_limited */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listAllBacktests: {
+        parameters: {
+            query?: {
+                /** @description Page size */
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestList"];
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found: there are no backtests here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    compareBacktests: {
+        parameters: {
+            query: {
+                /** @description A backtest's ID */
+                a: string;
+                /** @description The other's ID */
+                b: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestComparison"];
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10264,6 +11308,67 @@ export interface operations {
             };
         };
     };
+    getArchivedTrades: {
+        parameters: {
+            query: {
+                /** @description From when, RFC 3339: no further back than the archive goes, 12 months unless an admin set otherwise */
+                since: string;
+                /** @description To when, RFC 3339: a minute ago unless said, and no later */
+                until?: string;
+                /** @description At most this many: 1000 unless said, 10000 at most */
+                limit?: number;
+                /** @description Where a page before ended, its nextCursor */
+                cursor?: string;
+                /** @description Seconds to wait for trades not held yet, 30 at most: 0 unless said */
+                wait?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Its condition ID, 0x… */
+                market: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchivedTrades"];
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description trade_archive_off: an admin has not turned the archive on */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getMarketTrades: {
         parameters: {
             query?: {
@@ -10955,6 +12060,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: not from a browser session */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setMarketCaps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Your caps; one left out is none */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketCaps"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_input: not an amount in whole cents, from 0.01 to 10000000 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             /** @description unauthenticated */
             401: {
@@ -13845,6 +15000,543 @@ export interface operations {
             };
         };
     };
+    listBacktests: {
+        parameters: {
+            query?: {
+                /** @description Page size */
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestList"];
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    startBacktest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The period, and the starting cash */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacktestRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backtest"];
+                };
+            };
+            /** @description invalid_input, invalid_workflow, or not_backtestable: a trigger or node it cannot replay, named */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden, or backtests_off: an admin turned backtests off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description conflict: the workflow is at another version now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited: too many of your backtests wait or run */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBacktest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+                /** @description Backtest ID */
+                bid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backtest"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelBacktest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+                /** @description Backtest ID */
+                bid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As it stands: a running one says it is cancelled once it stopped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backtest"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    exportBacktest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+                /** @description Backtest ID */
+                bid: string;
+                /** @description Which table */
+                table: "trades" | "equity" | "orders";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV, a header row first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Error"];
+                };
+            };
+            /** @description conflict: it has not ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    saveBacktestDataset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+                /** @description Backtest ID */
+                bid: string;
+            };
+            cookie?: never;
+        };
+        /** @description What to save, and the dataset's name */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacktestDatasetRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dataset"];
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden, or data_off: datasets are not open to you */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description conflict: it has not ended; dataset_exists; dataset_full */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBacktestReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+                /** @description Backtest ID */
+                bid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestReport"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBacktestRuns: {
+        parameters: {
+            query?: {
+                /** @description Only those that ended so: succeeded, failed, cancelled, or skipped for those in which a node set to skip in backtests was skipped */
+                outcome?: "succeeded" | "failed" | "cancelled" | "skipped";
+                /** @description Only those that started at this simulated time or later */
+                from?: string;
+                /** @description Only those that started before this simulated time */
+                to?: string;
+                /** @description Page size */
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+                /** @description Backtest ID */
+                bid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionPage"];
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBacktestSent: {
+        parameters: {
+            query?: {
+                /** @description Only what this node would have sent */
+                node?: string;
+                /** @description Only of this kind */
+                kind?: "telegram" | "question" | "webhook" | "http" | "dataset" | "agentTask";
+                /** @description Page size */
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+                /** @description Backtest ID */
+                bid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestSentPage"];
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     deactivateWorkflow: {
         parameters: {
             query?: {
@@ -14328,6 +16020,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description forbidden: a token whose user does not let it see personal settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description not_found */
             404: {
                 headers: {
@@ -14762,7 +16463,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Trigger to start from */
+        /** @description Trigger to start from, and the call an inbound webhook runs as if it had */
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["RunRequest"];
@@ -14884,6 +16585,189 @@ export interface operations {
                 };
             };
             /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listTestRuns: {
+        parameters: {
+            query?: {
+                /** @description Page size */
+                limit?: number;
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionPage"];
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    testWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description What to test, from which trigger, with what */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestRunRequest"];
+            };
+        };
+        responses: {
+            /** @description The run, with what it did instead of acting under test */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Execution"];
+                };
+            };
+            /** @description invalid_input or invalid_workflow */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited: past the test runs a user may start in an hour */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listTestTrades: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workflow ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Which trigger, of which graph */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestTradesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestTradeList"];
+                };
+            };
+            /** @description invalid_input or invalid_workflow */
             400: {
                 headers: {
                     [name: string]: unknown;

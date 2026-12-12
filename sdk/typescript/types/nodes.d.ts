@@ -104,6 +104,11 @@ export interface AiAgentSettings {
      * @default "full"
      */
     toolResults?: "full" | "inputs" | Expression;
+    /**
+     * What a backtest does with this node, which cannot see the past as it was. refuse: the backtest does not start, and says so. live: it runs as it would now, seeing today, and the report flags it. skip: it does not run, and its items go on unchanged out of its first output.
+     * @default "refuse"
+     */
+    inBacktests?: "refuse" | "live" | "skip" | Expression;
 }
 
 /** The settings of Local agent (ai.localAgent). */
@@ -155,6 +160,11 @@ export interface AiLocalAgentSettings {
      * @default "10m"
      */
     timeout?: DurationText | Expression;
+    /**
+     * What a backtest does with this node, which cannot see the past as it was. refuse: the backtest does not start, and says so. live: it runs as it would now, seeing today, and the report flags it. skip: it does not run, and its items go on unchanged out of its first output.
+     * @default "refuse"
+     */
+    inBacktests?: "refuse" | "live" | "skip" | Expression;
 }
 
 /** The settings of Code: aggregate (code.aggregate). */
@@ -216,6 +226,11 @@ export interface DataAskSettings {
      * @default "30s"
      */
     wait?: DurationText | Expression;
+    /**
+     * What a backtest does with this node, which cannot see the past as it was. refuse: the backtest does not start, and says so. live: it runs as it would now, seeing today, and the report flags it. skip: it does not run, and its items go on unchanged out of its first output.
+     * @default "refuse"
+     */
+    inBacktests?: "refuse" | "live" | "skip" | Expression;
 }
 
 /** The settings of Read dataset (data.read). */
@@ -290,6 +305,11 @@ export interface HttpRequestSettings {
      * @default "10s"
      */
     timeout?: DurationText | Expression;
+    /**
+     * What a backtest does with this node, which cannot see the past as it was. refuse: the backtest does not start, and says so. live: it runs as it would now, seeing today, and the report flags it. skip: it does not run, and its items go on unchanged out of its first output.
+     * @default "refuse"
+     */
+    inBacktests?: "refuse" | "live" | "skip" | Expression;
 }
 
 /** The settings of Consensus (logic.consensus). */
@@ -328,6 +348,11 @@ export interface LogicDedupeSettings {
      * @default "24h"
      */
     forget?: DurationText | Expression;
+    /**
+     * passed: an item counts as seen as it passes. filled: the node only checks, and an item counts as seen once an order placed for it fills, even a resting order that fills hours later. An item whose order is refused, or ends with nothing filled, does not count. While its order may still fill, the item counts as pending, so a burst of orders cannot get past the node. Place order and Place orders keep the count for the items they place; a node in between that makes its items anew, such as a code node's transform, loses it, and then nothing counts.
+     * @default "passed"
+     */
+    count?: "passed" | "filled" | Expression;
 }
 
 /** The settings of Filter (logic.filter). */
@@ -443,6 +468,11 @@ export interface LogicThrottleSettings {
     per?: DurationText | Expression;
     /** Counts each value of this field on its own, e.g. trader.address for each trader. Empty: all items together. A field of the items it receives. */
     field?: string;
+    /**
+     * passed: an item takes a place as it passes. filled: the node only checks, and an item takes a place once an order placed for it fills, even a resting order that fills hours later. An item whose order is refused, or ends with nothing filled, does not count. While its order may still fill, the item counts as pending, so a burst of orders cannot get past the node. Place order and Place orders keep the count for the items they place; a node in between that makes its items anew, such as a code node's transform, loses it, and then nothing counts.
+     * @default "passed"
+     */
+    count?: "passed" | "filled" | Expression;
 }
 
 /** The settings of Wait (logic.wait). */
@@ -530,7 +560,7 @@ export interface PolymarketEventPricesSettings {
 /** The settings of Markets (polymarket.markets). */
 export interface PolymarketMarketsSettings {
     /**
-     * Most markets to return.
+     * Most markets to return, fetched from Polymarket a hundred at a time, up to the instance's most: 1,000 unless an admin says otherwise.
      * @default 20
      */
     limit?: number | Expression;
@@ -542,6 +572,14 @@ export interface PolymarketMarketsSettings {
     slugs?: string[] | Expression;
     /** Only markets with these tags. */
     tagIds?: string[] | Expression;
+    /** In days from the run, like 7: only markets scheduled to end after then. The scheduled end is when Polymarket expects to settle it; a market can close earlier. Negative counts back. Empty for no bound. */
+    endsAfter?: number | Expression;
+    /** In days from the run, like 45: only markets scheduled to end before then. Empty for no bound. */
+    endsBefore?: number | Expression;
+    /** Only markets with at least this many dollars on their order books. Empty for any. */
+    minLiquidity?: DecimalText | number | Expression;
+    /** Only markets that have traded at least this many dollars over their life, not only the last 24 hours. Empty for any. */
+    minVolume?: DecimalText | number | Expression;
 }
 
 /** An item Markets (polymarket.markets) sends on. */
@@ -742,7 +780,7 @@ export interface PolymarketSearchSettings {
     /** Words in the event title. */
     query: string;
     /**
-     * Most markets to return.
+     * Most markets to return, fetched from Polymarket a hundred at a time, up to the instance's most: 1,000 unless an admin says otherwise.
      * @default 10
      */
     limit?: number | Expression;
@@ -1070,7 +1108,7 @@ export interface TriggerMarketItem {
     at: TimeText;
     /** Trades: whether the taker bought or sold. Book changes: the side that changed. */
     side?: "buy" | "sell";
-    /** Trades: per share. Book changes: the level's price. */
+    /** Trades: per share. Book changes: the level's price. In a backtest, quotes and ticks made from price history: the price they came from. */
     price?: DecimalText;
     /** Trades: shares. Book changes: the level's new size. */
     size?: DecimalText;
@@ -1090,6 +1128,8 @@ export interface TriggerMarketItem {
     winningTokenId?: string;
     /** Resolutions: the outcome that won, like Yes. */
     winningOutcome?: string;
+    /** In a backtest, updates made from price history: the step of the prices they came from, like 5m. Each was known only once its step ended, so up to one step late. */
+    grain?: string;
 }
 
 /** The settings of Order activity (trigger.orderActivity). */

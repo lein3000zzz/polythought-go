@@ -506,12 +506,22 @@ func nodeType(id string, t plugin.NodeType, trigger bool) (engine.NodeType, erro
 	}
 
 	for _, p := range t.Params {
+		if p.Name == engine.InBacktests {
+			return out, fmt.Errorf("a setting named %s is Polythought's own", engine.InBacktests)
+		}
+
 		spec, err := param(id, p, false)
 		if err != nil {
 			return out, err
 		}
 
 		out.Params = append(out.Params, spec)
+	}
+
+	// What a plugin's node does it does now, outside: a backtest cannot run it as it would
+	// have run then, and asks what to do with it.
+	if !trigger {
+		out.Params = append(out.Params, engine.InBacktestsParam())
 	}
 
 	if it := t.Items; it != nil {

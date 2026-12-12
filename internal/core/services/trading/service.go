@@ -65,9 +65,11 @@ type Deps struct {
 	Patience, Poll time.Duration
 
 	// Resting orders (3p3a): optional; without Feed, paper ones rest but never fill,
-	// without Stream, live ones are read every so often only.
-	Feed   ports.MarketFeed
-	Stream ports.LiveOrderStream
+	// without Stream, live ones are read every so often only. FeedChunk is how many tokens
+	// one subscription to Feed holds, no more than it takes; 0 for 50.
+	Feed      ports.MarketFeed
+	FeedChunk int
+	Stream    ports.LiveOrderStream
 
 	// Confirm holds tokens' and agents' going live and turning the kill switch off for
 	// their users, where the users say so (D406); optional.
@@ -77,6 +79,29 @@ type Deps struct {
 	// paper account or turned the kill switch on or off as it traded live, and why
 	// (D433); optional.
 	History History
+
+	// Claims is the node memory the claims of orders count in, as they fill (see
+	// domain.Claim); optional: without it, orders keep no claims.
+	Claims ports.ClaimMemory
+
+	// Market fills paper orders from the past in place of the live book, for a backtest;
+	// optional.
+	Market PaperMarket
+
+	// Listen hears what happens to orders after the runs that placed them as it happens,
+	// none dropped, for a backtest to run Order activity on; optional.
+	Listen func(domain.OrderEvent)
+}
+
+// PaperMarket is where a backtest's paper orders fill: the past, at its simulated time.
+type PaperMarket interface {
+	// Take fills a marketable order, or the part of a resting one that crosses, as the
+	// market would have at its time: its fills, its status, and why when it did not fill
+	// wholly.
+	Take(ctx context.Context, o domain.PlacedOrder, fees domain.FeeSchedule) ([]domain.OrderFill, domain.OrderStatus, string, error)
+	// Ahead is what rests ahead of an order resting at its price at its time: null when
+	// that is not known, and only trades through its price fill it then.
+	Ahead(ctx context.Context, o domain.PlacedOrder) (decimal.NullDecimal, error)
 }
 
 // History keeps a workflow's switches: the history service.
@@ -113,8 +138,10 @@ type Service struct {
 	listeners map[domain.WorkflowID]map[chan domain.OrderEvent]struct{} // Order activity (D211)
 	sending   map[domain.UserID]*sending                                // live buys let through (D223)
 	inFlight  map[domain.OrderID]struct{}                               // live orders on their way (D233)
+	gates     map[gateKey]*marketGate                                   // buys checked against a cap on one market
 
-	nudges chan struct{} // a live order now rests: WatchLive looks at once
+	nudges  chan struct{} // a live order now rests: WatchLive looks at once
+	resting chan struct{} // a paper order now rests: RestEvery looks at once
 
 	prices *lru.Cache[domain.TokenID, price] // the stats' marks, kept a little (D429)
 }
@@ -132,9 +159,17 @@ func New(d Deps) *Service {
 		d.Patience = defaultPatience
 	}
 
+	if d.FeedChunk <= 0 {
+		d.FeedChunk = feedChunk
+	}
+
+	if d.Claims != nil {
+		d.Ledger = &claimLedger{Ledger: d.Ledger, memory: d.Claims, now: d.Now, log: d.Logger}
+	}
+
 	return &Service{
 		d: d, locks: make(map[domain.WorkflowID]*sync.Mutex), nudges: make(chan struct{}, 1),
-		prices: lru.New[domain.TokenID, price](pricesKept),
+		resting: make(chan struct{}, 1), prices: lru.New[domain.TokenID, price](pricesKept),
 	}
 }
 
@@ -171,6 +206,18 @@ func (s *Service) placeIn(ctx context.Context, req domain.OrderRequest, t domain
 
 	if o.Mode == domain.ModeLive {
 		return s.placeLive(ctx, o, rules, t)
+	}
+
+	// The market's gate stays held until the order is in the books.
+	hold, why, err := s.admitMarket(ctx, o)
+	if err != nil {
+		return domain.PlacedOrder{}, err
+	}
+
+	defer hold.release()
+
+	if why != "" {
+		return s.refuse(ctx, o, why)
 	}
 
 	key := domain.HoldingKey{WorkflowID: o.WorkflowID, Mode: o.Mode, Trader: o.Trader, TokenID: o.TokenID}
@@ -219,17 +266,10 @@ func (s *Service) placeIn(ctx context.Context, req domain.OrderRequest, t domain
 			need.StringFixed(2), free.StringFixed(2), left))
 	}
 
-	books, err := s.d.Books.OrderBooks(ctx, o.TokenID)
-	if err != nil {
-		return domain.PlacedOrder{}, fmt.Errorf("the order book: %w", err)
+	if o.Fills, o.Status, o.Reason, err = s.take(ctx, o, rules.Fees); err != nil {
+		return domain.PlacedOrder{}, err
 	}
 
-	var book domain.OrderBook
-	if len(books) > 0 {
-		book = books[0]
-	}
-
-	o.Fills, o.Status, o.Reason = fill(o.OrderRequest, book, rules.Fees, o.CreatedAt)
 	if len(o.Fills) == 0 {
 		return o, s.d.Ledger.Record(ctx, o, nil)
 	}
@@ -262,6 +302,7 @@ func (s *Service) prepare(ctx context.Context, req domain.OrderRequest, t domain
 	req.Mode = t.Mode
 
 	req, reason := request(req)
+	req.Claims = s.claimed(req.Claims)
 	o = domain.PlacedOrder{OrderRequest: req, ID: domain.OrderID(uuid.Must(uuid.NewV7()).String()), CreatedAt: s.d.Now().UTC()}
 
 	if reason == "" {
@@ -299,6 +340,28 @@ func (s *Service) prepare(ctx context.Context, req domain.OrderRequest, t domain
 	}
 
 	return o, rules, false, nil
+}
+
+// take fills a marketable paper order: against the live book, as the CLOB would at once, or
+// for a backtest against the past.
+func (s *Service) take(ctx context.Context, o domain.PlacedOrder, fees domain.FeeSchedule) ([]domain.OrderFill, domain.OrderStatus, string, error) {
+	if s.d.Market != nil {
+		return s.d.Market.Take(ctx, o, fees)
+	}
+
+	books, err := s.d.Books.OrderBooks(ctx, o.TokenID)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("the order book: %w", err)
+	}
+
+	var book domain.OrderBook
+	if len(books) > 0 {
+		book = books[0]
+	}
+
+	fills, status, reason := fill(o.OrderRequest, book, fees, o.CreatedAt)
+
+	return fills, status, reason, nil
 }
 
 func (s *Service) refuse(ctx context.Context, o domain.PlacedOrder, reason string) (domain.PlacedOrder, error) {

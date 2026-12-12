@@ -86,6 +86,8 @@ export function SideMenu({ label, pages, current, path, find }: Props) {
             onKeyDown={(e) => {
               if (e.key === 'Escape') setQuery('')
               if (e.key === 'Enter' && results.length > 0) {
+                // Enter is spent here: it must not press the setting the page focuses.
+                e.preventDefault()
                 const { slug, items } = results[0]
                 void navigate(path(slug, items[0].key))
               }

@@ -1,4 +1,5 @@
 // @ts-check
+import { unified } from '@astrojs/markdown-remark'
 import starlight from '@astrojs/starlight'
 import { defineConfig } from 'astro/config'
 import rehypeMermaid from 'rehype-mermaid'
@@ -9,7 +10,11 @@ export default defineConfig({
   // Diagrams are drawn when the docs build, as inline SVG: no script on the page, and the
   // theme's colours over them (custom.css), light and dark.
   markdown: {
-    rehypePlugins: [[rehypeMermaid, { strategy: 'inline-svg', mermaidConfig: { theme: 'neutral' } }]],
+    processor: unified({
+      rehypePlugins: [
+        [rehypeMermaid, { strategy: 'inline-svg', mermaidConfig: { theme: 'neutral' } }],
+      ],
+    }),
   },
   integrations: [
     starlight({
@@ -24,6 +29,8 @@ export default defineConfig({
           items: [
             'guides/concepts',
             'guides/editor',
+            'guides/test-runs',
+            'guides/backtests',
             'guides/expressions',
             'guides/code',
             'guides/custom-nodes',

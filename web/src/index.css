@@ -1,3 +1,6 @@
+/* React Flow's stylesheet is a layer, xyflow: above Tailwind's reset, under its utilities.
+   Named here, so its place does not hang on when the editor's stylesheet loads. */
+@layer theme, base, xyflow, components, utilities;
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
@@ -132,9 +135,10 @@
     @apply font-sans;
   }
 }
-/* Connections from a node's error port. */
-.react-flow__edge.error-edge .react-flow__edge-path {
-  stroke: var(--destructive);
+/* Connections from a node's error port. Through React Flow's variable, so a selected one
+   still takes the selected colour. */
+.react-flow__edge.error-edge {
+  --xy-edge-stroke: var(--destructive);
 }
 
 /* Native controls (scrollbars, date pickers, select menus) follow the theme too. */
@@ -146,9 +150,9 @@
 }
 
 /* The dark canvas: the page's background, so node cards stand out from it, and
-   connections bright enough to follow. The extra .dark outranks React Flow's own
-   stylesheet, which loads later with the editor. */
-.dark .react-flow.dark {
+   connections bright enough to follow. Outside any layer, so React Flow's own
+   stylesheet comes under it. */
+.react-flow.dark {
   --xy-background-color-default: var(--background);
   --xy-edge-stroke-default: var(--muted-foreground);
 }

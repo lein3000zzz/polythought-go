@@ -133,10 +133,21 @@ workflows:
   # Environment: POLYTHOUGHT_WORKFLOWS_MAX_RUNS_PER_HOUR.
   # max_runs_per_hour: 1000
 
+  # The most test runs one user, with their agents and tokens, may start in an hour. A
+  # test run changes nothing real, but it reads markets and may call a model. The one
+  # past it is refused, saying so. 0 for no limit.
+  # Environment: POLYTHOUGHT_WORKFLOWS_MAX_TEST_RUNS_PER_HOUR.
+  # max_test_runs_per_hour: 60
+
   # The most requests an HTTP request node makes in a run, one an item. The items past
   # it fail, saying why.
   # Environment: POLYTHOUGHT_WORKFLOWS_MAX_HTTP_REQUESTS.
   # max_http_requests: 100
+
+  # The most markets a Markets or Search markets node fetches in a run, a hundred a
+  # request from Polymarket. A node with a limit above it fails, saying why.
+  # Environment: POLYTHOUGHT_WORKFLOWS_MAX_MARKETS.
+  # max_markets: 1000
 
   # Let workflows start from a call to their Inbound webhook's secret address,
   # /hooks/…, by any service on the internet. Off, those addresses answer 503 and no
@@ -171,6 +182,11 @@ executions:
   # history goes with it.
   # Environment: POLYTHOUGHT_EXECUTIONS_HISTORY_RETENTION.
   # history_retention: "2160h"
+
+  # Test runs older than this are deleted, checked every hour, or sooner by Keep
+  # executions for when that is shorter. They are kept apart from other executions.
+  # Environment: POLYTHOUGHT_EXECUTIONS_TEST_RUN_RETENTION.
+  # test_run_retention: "72h"
 
   # The most executions of one user that may wait at once, such as at a Wait node. Past
   # it, a node that would wait fails.
@@ -343,6 +359,96 @@ trading:
   # provider's URL. Kept secret, as such URLs often hold a key.
   # Environment: POLYTHOUGHT_TRADING_POLYGON_RPC.
   # polygon_rpc: "https://polygon.drpc.org"
+
+quotes:
+
+  # Record the best bid and ask, and the shares at them, of the outcome tokens workflows
+  # use, from the live market: Polymarket keeps no history of its order books, and
+  # backtests need to know whether a fill was there to be had. A token is in use while a
+  # market trigger watches it, for 2 days after a node last read its book or one watched
+  # it, and for 7 days after a workflow last placed an order on it. A row a token a
+  # minute at most, for a minute its quote changed in, and one an hour while it holds,
+  # so a backtest can tell a quiet market from a gap in recording. Applies at once.
+  # Environment: POLYTHOUGHT_QUOTES_RECORD.
+  # record: true
+
+  # Recorded quotes older than this are deleted, hourly. A token whose quote changes
+  # every minute takes about 180 KB a day; one that holds all day, about 3 KB, a row an
+  # hour.
+  # Environment: POLYTHOUGHT_QUOTES_KEEP.
+  # keep: "2160h"
+
+  # The most tokens whose quotes are recorded at once. Past it, those watched by a
+  # market trigger come first, then those used last. Applies at once.
+  # Environment: POLYTHOUGHT_QUOTES_MAX_TOKENS.
+  # max_tokens: 2000
+
+archive:
+
+  # Keep markets' past trades, for backtests and for reading them over the API and the
+  # Python SDK. Polymarket lists a market's trades only newest first, 1000 a request, so
+  # going back a year in a busy market reads a few hundred pages, some minutes' worth.
+  # The archive reads them once, in the background, a market at a time, and keeps them;
+  # a later ask reads only the newer ones, or those further back. Applies at once.
+  # Environment: POLYTHOUGHT_ARCHIVE_TRADES.
+  # trades: false
+
+  # How far back the archive reads and keeps trades. Older ones are deleted, hourly.
+  # Polymarket keeps a market's trades for three years.
+  # Environment: POLYTHOUGHT_ARCHIVE_MONTHS.
+  # months: 12
+
+  # The most the archive's trades may take, at about 260 bytes a trade: a busy market's
+  # year is some 200,000 trades, about 50 MiB. Past it, the markets read longest ago are
+  # deleted, whole, and a fill that finds nothing more to delete stops.
+  # Environment: POLYTHOUGHT_ARCHIVE_MAX_MIB.
+  # max_mib: 2048
+
+  # How many markets the archive reads from Polymarket at once. Each takes about a page
+  # a second, from the same budget of requests the server's other reads take, a turn
+  # among theirs. Applies at once.
+  # Environment: POLYTHOUGHT_ARCHIVE_FILLS.
+  # fills: 2
+
+backtests:
+
+  # Let users replay a workflow over a past period on a simulated clock, to see what it
+  # would have done: its orders fill on paper against history, and nothing it does
+  # reaches the outside. They run on the server in the background, one per user at a
+  # time. Off, none starts; those running finish. Applies at once.
+  # Environment: POLYTHOUGHT_BACKTESTS_ENABLED.
+  # enabled: true
+
+  # The longest period a backtest may replay. Polymarket keeps prices a minute apart for
+  # 7 days, 5 minutes apart for 60 and 30 minutes apart for 90; beyond, 3 hours apart.
+  # Environment: POLYTHOUGHT_BACKTESTS_MAX_PERIOD.
+  # max_period: "2160h"
+
+  # The most runs one backtest may have. One that reaches it stops there, saying so, its
+  # summary as it stood then. Each run is kept as an execution of the backtest's.
+  # Environment: POLYTHOUGHT_BACKTESTS_MAX_RUNS.
+  # max_runs: 10000
+
+  # Backtests that ended longer ago than this are deleted with their runs, hourly.
+  # Environment: POLYTHOUGHT_BACKTESTS_KEEP.
+  # keep: "720h"
+
+  # How many backtests run at once on the server, each a different user's; the rest wait
+  # their turn. Applies to the next to start.
+  # Environment: POLYTHOUGHT_BACKTESTS_CONCURRENCY.
+  # concurrency: 2
+
+  # How soon after an order a real trade must come for the order to fill against it: a
+  # trade at or better than its price, within this long after it, fills it, no more than
+  # that trade's size.
+  # Environment: POLYTHOUGHT_BACKTESTS_FILL_WINDOW.
+  # fill_window: "5m"
+
+  # Where there are no past trades to fill against, an order fills at the historical
+  # price plus this much for a buy, or less this much for a sell, flagged in the report.
+  # Books where nothing was recorded are made the same way.
+  # Environment: POLYTHOUGHT_BACKTESTS_ASSUMED_SPREAD.
+  # assumed_spread: 2
 
 agents:
 

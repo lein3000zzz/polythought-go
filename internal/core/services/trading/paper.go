@@ -137,6 +137,11 @@ func fill(req domain.OrderRequest, book domain.OrderBook, fees domain.FeeSchedul
 	}
 }
 
+// TakerFee is a taker's fee on a fill, as a paper order pays it: for a backtest's fills.
+func TakerFee(shares, price decimal.Decimal, s domain.FeeSchedule) decimal.Decimal {
+	return fee(shares, price, s)
+}
+
 // fee is a taker's fee on a fill: shares × rate × (p × (1 − p))^exponent, rounded to 5
 // decimals, as Polymarket charges it.
 func fee(shares, price decimal.Decimal, s domain.FeeSchedule) decimal.Decimal {

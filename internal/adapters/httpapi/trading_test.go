@@ -211,13 +211,28 @@ func TestTrading(t *testing.T) {
 				Price: num("0.4"), Shares: num("10"), Expires: expires,
 			},
 			ID: "o-7", Status: domain.OrderCanceled, Reason: "cancelled by its owner, 0 of 10 shares filled", CreatedAt: at,
+			QueueAhead: decimal.NewNullDecimal(num("12.5")),
 		}, nil).Once()
 
 		w := request{method: "POST", path: "/api/v1/workflows/wf-1/orders/o-7/cancel", headers: cookie}.do(t, srv)
 		assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		assert.JSONEq(t, `{"id":"o-7","nodeId":"buy","mode":"paper","tokenId":"t-yes","side":"buy","type":"GTD","postOnly":false,
 			"price":"0.4","shares":"10","status":"canceled","reason":"cancelled by its owner, 0 of 10 shares filled","fills":[],
-			"at":"2026-10-17T12:00:00Z","expiresAt":"2026-10-17T13:00:00Z"}`, w.Body.String())
+			"at":"2026-10-17T12:00:00Z","expiresAt":"2026-10-17T13:00:00Z","queueAhead":"12.5"}`, w.Body.String())
+
+		// Its item's place in a Throttle that counts fills: released, as nothing filled.
+		trading.EXPECT().Cancel(mock.Anything, byAlice, domain.WorkflowID("wf-1"), domain.OrderID("o-8")).Return(domain.PlacedOrder{
+			OrderRequest: domain.OrderRequest{
+				NodeID: "buy", Mode: domain.ModePaper, TokenID: "t-yes", Side: domain.SideBuy, Type: domain.OrderGTC,
+				Price: num("0.4"), Shares: num("10"),
+				Claims: []domain.Claim{{ID: "c-1", NodeID: "throttle", Key: "0xalice", At: at, State: domain.ClaimReleased}},
+			},
+			ID: "o-8", Status: domain.OrderCanceled, CreatedAt: at,
+		}, nil).Once()
+
+		w = request{method: "POST", path: "/api/v1/workflows/wf-1/orders/o-8/cancel", headers: cookie}.do(t, srv)
+		assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		assert.Contains(t, w.Body.String(), `"claims":[{"nodeId":"throttle","key":"0xalice","at":"2026-10-17T12:00:00Z","state":"released"}]`)
 
 		trading.EXPECT().Cancel(mock.Anything, byAlice, domain.WorkflowID("wf-1"), domain.OrderID("o-7")).
 			Return(domain.PlacedOrder{}, domain.ErrNotOpen).Once()

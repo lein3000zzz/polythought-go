@@ -371,6 +371,7 @@ describe('trading view', () => {
               status: 'open',
               reason: 'rests on the book at 0.4, 0 of 100 shares filled',
               expiresAt: '2026-10-18T13:00:00Z',
+              queueAhead: '1250',
             }),
           ],
         }),
@@ -396,7 +397,9 @@ describe('trading view', () => {
     const orders = within(screen.getByRole('region', { name: 'Orders' }))
     expect(await orders.findByText(/buy 100 shares at up to 0\.4, GTD until/)).toBeInTheDocument()
     expect(
-      orders.getByText('open: rests on the book at 0.4, 0 of 100 shares filled'),
+      orders.getByText(
+        'open: rests on the book at 0.4, 0 of 100 shares filled, 1,250 shares ahead of it in the queue',
+      ),
     ).toBeInTheDocument()
 
     await user.click(orders.getByRole('button', { name: /^Cancel buy 100 shares/ }))

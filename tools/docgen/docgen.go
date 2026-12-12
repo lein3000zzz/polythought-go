@@ -716,7 +716,17 @@ func nonEmpty(items []string) []string {
 }
 
 // retrySentence says how the node tries again what failed (D440).
+// One that weighs its items together tries them all again, and it says so.
 func retrySentence(t engine.NodeType) string {
+	s := retryRule(t)
+	if t.RetryAll && !t.NoRetry && !t.Trades {
+		s += " It tries all its items again, not only those that failed, each counting what those before it took."
+	}
+
+	return s
+}
+
+func retryRule(t engine.NodeType) string {
 	switch {
 	case t.NoRetry || t.Trades:
 		return "It is never tried again: a retry could do what it does twice."

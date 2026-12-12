@@ -143,6 +143,10 @@ When the run finishes, each node shows how it went and how many items it sent. S
 node and open its **Output** tab to see the items it sent on each port: runs you start by
 hand keep the first few.
 
+**Test run** runs your draft, unsaved changes included, from a trigger with an item you
+give, and changes nothing real: its orders go to a paper account of its own, and what it
+would send is kept, not sent. See [Test runs](/docs/guides/test-runs/).
+
 ## Active workflows
 
 Switch **Active** on to let the workflow's Schedule and Market activity triggers start it on

@@ -84,10 +84,11 @@ func serve(ctx context.Context) error {
 		MarketData: marketdata.New(marketdata.Deps{
 			Events: a.markets, Markets: a.markets, Books: a.markets, History: a.markets, Trades: a.markets, Positions: a.markets,
 		}),
-		Geoblock: a.geoblock, Tasks: a.tasks, TaskAgents: a.taskAgents,
-		Meta:    a.meta,
-		Updates: a.updates,
-		Stats:   a.stats, History: a.history,
+		Geoblock: a.geoblock, Tasks: a.tasks, TaskAgents: a.taskAgents, TradeArchive: a.tradeArchive,
+		Backtests: a.backtests,
+		Meta:      a.meta,
+		Updates:   a.updates,
+		Stats:     a.stats, History: a.history,
 		OAuth: a.oauth, Confirmations: a.confirmations,
 		MCP:     mcp,
 		Plugins: a.plugins,
@@ -118,11 +119,31 @@ func serve(ctx context.Context) error {
 		}
 	}()
 
+	// The best bid and ask of the tokens workflows use, over that feed, and the quotes past
+	// what is kept dropped hourly.
+	go a.quotes.Run(ctx)
+	go a.quotes.RunSweeper(ctx, time.Hour)
+	a.settings.Subscribe(func(*settings.Snapshot) { a.quotes.Wake() })
+
+	// The trade archive's trades past how far back it goes dropped hourly, and its markets
+	// read longest ago past its cap; fills waiting look again as the settings change.
+	go a.tradeArchive.RunSweeper(ctx, time.Hour)
+	a.settings.Subscribe(func(*settings.Snapshot) { a.tradeArchive.Wake() })
+
 	go func() {
 		if err := a.traders.Run(ctx); err != nil {
 			log.Error(ctx, "Trader feed stopped", logging.Err(err))
 		}
 	}()
+
+	// What a stop left of the claims of Throttle and Only new that count items once their
+	// orders fill: settled before any run starts, so no run holds one yet. Those cut short
+	// later are settled again every minute.
+	if err := a.trading.RecoverClaims(ctx); err != nil {
+		log.Error(ctx, "Claims not recovered: those left pending are tried again", logging.Err(err))
+	}
+
+	go a.trading.SettleClaimsEvery(ctx, time.Minute)
 
 	// Paper holdings of resolved markets settle on their own (D106).
 	go a.trading.SettleEvery(ctx, 5*time.Minute)
@@ -216,6 +237,13 @@ func serve(ctx context.Context) error {
 
 	go pruneSessions(ctx, a, log)
 	go pruneExecutions(ctx, a, log)
+	go pruneTestRuns(ctx, a, log)
+
+	// Backtests start as their turn comes, the queue looked at again as the settings change;
+	// those past their keeping are deleted hourly, with their runs.
+	go a.backtests.Run(ctx)
+	a.settings.Subscribe(func(*settings.Snapshot) { a.backtests.Wake() })
+	go pruneBacktests(ctx, a, log)
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Run() }()
@@ -326,6 +354,51 @@ func pruneExecutions(ctx context.Context, a *app, log logging.Logger) {
 			return
 		case <-ticker.C:
 			prune()
+		}
+	}
+}
+
+// pruneBacktests deletes, hourly, the backtests that ended longer ago than they are kept.
+func pruneBacktests(ctx context.Context, a *app, log logging.Logger) {
+	ticker := time.NewTicker(testRunPruneInterval)
+	defer ticker.Stop()
+
+	for {
+		if n, err := a.backtests.Prune(ctx); err != nil {
+			log.Warn(ctx, "Backtest pruning failed", logging.Err(err))
+		} else if n > 0 {
+			log.Info(ctx, "Old backtests pruned", "count", n)
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// testRunPruneInterval is how often test runs past their keeping are deleted: they are
+// kept a short while, hours, not days.
+const testRunPruneInterval = time.Hour
+
+func pruneTestRuns(ctx context.Context, a *app, log logging.Logger) {
+	ticker := time.NewTicker(testRunPruneInterval)
+	defer ticker.Stop()
+
+	for {
+		retention := a.settings.Current().Duration(config.KeyTestRunRetention)
+
+		if n, err := a.workflows.PruneTestRuns(ctx, retention); err != nil {
+			log.Warn(ctx, "Test run pruning failed", logging.Err(err))
+		} else if n > 0 {
+			log.Info(ctx, "Old test runs pruned", "count", n, "retention", retention)
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
 		}
 	}
 }

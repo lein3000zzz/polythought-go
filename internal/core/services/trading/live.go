@@ -110,12 +110,14 @@ type liveReady struct {
 	rules    domain.TradingRules
 	k        ports.OrderKey
 	release  func()
+	market   *marketHold // its part of its owner's cap on its market, if they set one
 	recorded bool
 }
 
 // done ends what r held: its part of the caps, and its being on its way.
 func (r *liveReady) done(s *Service) {
 	r.release()
+	r.market.release()
 	s.onTheWay(r.o.ID, false)
 }
 
@@ -158,6 +160,21 @@ func (s *Service) readyLive(ctx context.Context, o domain.PlacedOrder, rules dom
 		}
 	}()
 
+	market, why, err := s.admitMarket(ctx, o)
+	if err != nil {
+		return nil, domain.PlacedOrder{}, err
+	}
+
+	if why != "" {
+		return refuse(why)
+	}
+
+	defer func() {
+		if !ready {
+			market.release()
+		}
+	}()
+
 	if o.Side == domain.SideSell {
 		held, err := s.holding(ctx, o)
 		if err != nil {
@@ -190,7 +207,7 @@ func (s *Service) readyLive(ctx context.Context, o domain.PlacedOrder, rules dom
 
 	ready = true
 
-	return &liveReady{o: o, rules: rules, k: k, release: release}, domain.PlacedOrder{}, nil
+	return &liveReady{o: o, rules: rules, k: k, release: release, market: market}, domain.PlacedOrder{}, nil
 }
 
 // liveOrder is what the exchange signs and sends for r.
@@ -210,7 +227,8 @@ func (s *Service) liveOrder(r *liveReady) ports.LiveOrder {
 func (s *Service) recordFirst(ctx context.Context, r *liveReady, id string) error {
 	r.o.ClobID, r.o.Status, r.o.Reason = id, domain.OrderPending, "sending to Polymarket"
 
-	if err := s.d.Ledger.Record(ctx, r.o, nil); err != nil {
+	// Its part of the market's cap goes as it is recorded, at once.
+	if err := r.market.record(func() error { return s.d.Ledger.Record(ctx, r.o, nil) }); err != nil {
 		return fmt.Errorf("not sent, as it could not be recorded first: %w", err)
 	}
 

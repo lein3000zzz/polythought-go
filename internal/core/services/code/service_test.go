@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/engine"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/code"
 	portsmocks "github.com/lein3000zzz/polythought-go/internal/mocks/ports"
@@ -266,4 +267,31 @@ func TestUnknownRequest(t *testing.T) {
 
 	_, err := ask(t, h, "wallets.drain", `{}`)
 	require.EqualError(t, err, `there is no data request "wallets.drain"`)
+}
+
+// fixedClock is a backtest's clock, stopped at one time.
+type fixedClock struct{ at time.Time }
+
+func (c fixedClock) Now() time.Time { return c.at }
+
+func TestCodeGoesByTheRunsClock(t *testing.T) {
+	t.Parallel()
+
+	r := &runner{}
+	s := code.New(compiler{}, r, code.Data{})
+
+	_, err := s.Call(context.Background(), ports.CodeCall{Owner: "alice", Source: "s", Export: "run"})
+	require.NoError(t, err)
+	assert.True(t, r.job.Clock.IsZero(), "a real run's code goes by the real time")
+
+	past := time.Date(2026, 3, 1, 9, 30, 0, 0, time.UTC)
+	ctx := ports.WithClock(context.Background(), fixedClock{at: past})
+
+	_, err = s.Call(ctx, ports.CodeCall{Owner: "alice", Source: "s", Export: "run"})
+	require.NoError(t, err)
+	assert.Equal(t, past, r.job.Clock, "a backtest's code's Date starts at its simulated time")
+
+	_, err = s.Evaluate(ctx, engine.Evaluation{Expressions: []string{"new Date()"}, Items: []map[string]any{{}}})
+	require.Error(t, err, "the fake runner gives no rows")
+	assert.Equal(t, past, r.job.Clock, "and so do its expressions")
 }

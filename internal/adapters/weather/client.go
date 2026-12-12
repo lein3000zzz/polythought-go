@@ -1,6 +1,9 @@
 // Package weather reads forecasts from Open-Meteo and airports' observations from
 // aviationweather.gov (D441), each answer kept a while: many workflows ask for the same
-// city every few seconds, and the forecasts change hourly at most.
+// city every few seconds, and the forecasts change hourly at most. For backtests it reads
+// the weather as it was too: forecasts as the models' earlier runs made them, from
+// Open-Meteo's Previous Runs API, and airports' past reports, from aviationweather.gov for
+// the last 30 days and the Iowa Environmental Mesonet's archive before.
 package weather
 
 import (
@@ -35,10 +38,15 @@ const (
 
 	opForecast     = "weather.Forecast"
 	opObservations = "weather.Observations"
+	opPreviousRuns = "weather.PreviousRuns"
+	opPastReports  = "weather.PastReports"
 
-	forecastURL         = "https://api.open-meteo.com/v1/forecast"
-	customerForecastURL = "https://customer-api.open-meteo.com/v1/forecast"
-	metarURL            = "https://aviationweather.gov/api/data/metar"
+	forecastURL             = "https://api.open-meteo.com/v1/forecast"
+	customerForecastURL     = "https://customer-api.open-meteo.com/v1/forecast"
+	previousRunsURL         = "https://previous-runs-api.open-meteo.com/v1/forecast"
+	customerPreviousRunsURL = "https://customer-previous-runs-api.open-meteo.com/v1/forecast"
+	metarURL                = "https://aviationweather.gov/api/data/metar"
+	asosURL                 = "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py"
 
 	defaultForecastFor = 10 * time.Minute
 	observationsFor    = time.Minute
@@ -47,7 +55,10 @@ const (
 	userAgent          = "Polythought-Weather/1"
 )
 
-var _ ports.WeatherReader = (*Client)(nil)
+var (
+	_ ports.WeatherReader  = (*Client)(nil)
+	_ ports.WeatherArchive = (*Client)(nil)
+)
 
 // ErrStation is a station's code that is none.
 var ErrStation = errors.New("not a station's code: four letters or digits, like KLGA")
@@ -65,8 +76,9 @@ type Config struct {
 
 	// The services' addresses, and whether those may be inside the network, for tests;
 	// empty, and nil, for theirs.
-	ForecastURL, CustomerForecastURL, MetarURL string
-	AllowPrivate                               func() bool
+	ForecastURL, CustomerForecastURL, MetarURL     string
+	PreviousRunsURL, CustomerPreviousRunsURL, ASOS string
+	AllowPrivate                                   func() bool
 }
 
 type Client struct {
@@ -80,6 +92,9 @@ type Client struct {
 	group singleflight.Group
 	mu    sync.Mutex
 	kept  map[string]kept
+
+	// Each service's own pace, for what backtests read of the past.
+	pace pace
 }
 
 type kept struct {
@@ -113,6 +128,18 @@ func New(util *observability.Utility, cfg Config) (*Client, error) {
 		cfg.MetarURL = metarURL
 	}
 
+	if cfg.PreviousRunsURL == "" {
+		cfg.PreviousRunsURL = previousRunsURL
+	}
+
+	if cfg.CustomerPreviousRunsURL == "" {
+		cfg.CustomerPreviousRunsURL = customerPreviousRunsURL
+	}
+
+	if cfg.ASOS == "" {
+		cfg.ASOS = asosURL
+	}
+
 	// Public addresses only, through the outbound proxy where one is set; the services'
 	// own addresses are fixed, but a redirect is not.
 	dialer := webhook.GuardedDialer(cfg.AllowPrivate, cfg.Proxy)
@@ -135,6 +162,7 @@ func New(util *observability.Utility, cfg Config) (*Client, error) {
 		log:   log,
 		now:   time.Now,
 		kept:  map[string]kept{},
+		pace:  newPace(),
 	}, nil
 }
 
@@ -186,11 +214,7 @@ func (c *Client) Forecast(ctx context.Context, q ports.ForecastQuery) (f ports.F
 
 		span.SetAttributes(attribute.String("weather.models", v.Get("models")), attribute.Int("weather.days", q.Days))
 
-		base, key := c.cfg.ForecastURL, ""
-		if c.cfg.Key != nil {
-			key = strings.TrimSpace(c.cfg.Key())
-		}
-
+		base, key := c.cfg.ForecastURL, c.key()
 		if key != "" {
 			base = c.cfg.CustomerForecastURL
 		}
@@ -207,6 +231,15 @@ func (c *Client) Forecast(ctx context.Context, q ports.ForecastQuery) (f ports.F
 
 		return om.forecast(q.Models)
 	})
+}
+
+// key is the Open-Meteo customer key, empty for the free API.
+func (c *Client) key() string {
+	if c.cfg.Key == nil {
+		return ""
+	}
+
+	return strings.TrimSpace(c.cfg.Key())
 }
 
 func (c *Client) forecastFor() time.Duration {
@@ -292,6 +325,7 @@ type awcReport struct {
 	ICAO      string   `json:"icaoId"`
 	Name      string   `json:"name"`
 	ObsTime   int64    `json:"obsTime"`
+	Receipt   string   `json:"receiptTime"` // 2026-12-08T17:56:27.816Z
 	Type      string   `json:"metarType"`
 	Temp      *float64 `json:"temp"`
 	Dewpoint  *float64 `json:"dewp"`
@@ -327,30 +361,39 @@ func (c *Client) Observations(ctx context.Context, station string, hours int) (o
 			return nil, nil // no report: aviationweather.gov answers 204
 		}
 
-		var reports []awcReport
-		if err := json.Unmarshal(body, &reports); err != nil {
-			return nil, fmt.Errorf("aviationweather.gov: the answer is not one: %w", err)
-		}
-
-		out := make([]ports.Observation, 0, len(reports))
-
-		for _, r := range reports {
-			o := ports.Observation{
-				Station: r.ICAO, Name: r.Name, ObservedAt: time.Unix(r.ObsTime, 0).UTC(),
-				Routine: r.Type != "SPECI", TempC: r.Temp, DewpointC: r.Dewpoint,
-				WindKt: r.WindSpeed, GustKt: r.Gust, Raw: r.Raw,
-			}
-
-			if d, ok := r.WindDir.(float64); ok {
-				deg := int(d)
-				o.WindDir = &deg
-			}
-
-			out = append(out, o)
-		}
-
-		return out, nil
+		return awcObservations(body)
 	})
+}
+
+// awcObservations are aviationweather.gov's reports as observations.
+func awcObservations(body []byte) ([]ports.Observation, error) {
+	var reports []awcReport
+	if err := json.Unmarshal(body, &reports); err != nil {
+		return nil, fmt.Errorf("aviationweather.gov: the answer is not one: %w", err)
+	}
+
+	out := make([]ports.Observation, 0, len(reports))
+
+	for _, r := range reports {
+		o := ports.Observation{
+			Station: r.ICAO, Name: r.Name, ObservedAt: time.Unix(r.ObsTime, 0).UTC(),
+			Routine: r.Type != "SPECI", TempC: r.Temp, DewpointC: r.Dewpoint,
+			WindKt: r.WindSpeed, GustKt: r.Gust, Raw: r.Raw,
+		}
+
+		if t, err := time.Parse(time.RFC3339, strings.Replace(r.Receipt, " ", "T", 1)); err == nil {
+			o.ReceivedAt = t.UTC()
+		}
+
+		if d, ok := r.WindDir.(float64); ok {
+			deg := int(d)
+			o.WindDir = &deg
+		}
+
+		out = append(out, o)
+	}
+
+	return out, nil
 }
 
 // get is base's answer to v, kept for as long as for says; calls at once for the same
@@ -363,17 +406,7 @@ func (c *Client) get(ctx context.Context, base string, v url.Values, key string,
 	}
 
 	body, err, _ := c.group.Do(id, func() (any, error) {
-		q := v
-		if key != "" {
-			q = url.Values{}
-			for k, vs := range v {
-				q[k] = vs
-			}
-
-			q.Set("apikey", key)
-		}
-
-		body, err := c.fetch(ctx, base+"?"+q.Encode())
+		body, err := c.fetch(ctx, base+"?"+withKey(v, key).Encode(), "application/json")
 		if err != nil {
 			return nil, err
 		}
@@ -389,7 +422,23 @@ func (c *Client) get(ctx context.Context, base string, v url.Values, key string,
 	return body.([]byte), nil
 }
 
-func (c *Client) fetch(ctx context.Context, rawURL string) ([]byte, error) {
+// withKey is v with key as apikey, when there is one.
+func withKey(v url.Values, key string) url.Values {
+	if key == "" {
+		return v
+	}
+
+	q := url.Values{}
+	for k, vs := range v {
+		q[k] = vs
+	}
+
+	q.Set("apikey", key)
+
+	return q
+}
+
+func (c *Client) fetch(ctx context.Context, rawURL, accept string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
@@ -398,7 +447,7 @@ func (c *Client) fetch(ctx context.Context, rawURL string) ([]byte, error) {
 	host := req.URL.Hostname()
 
 	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 
 	resp, err := c.client.Do(req)
 	if err != nil {

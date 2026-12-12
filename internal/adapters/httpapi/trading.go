@@ -93,9 +93,30 @@ type orderDTO struct {
 	At     time.Time      `json:"at" format:"date-time"`
 	// ExpiresAt is when a GTD's rest is cancelled.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty" validate:"optional" format:"date-time"`
+	// QueueAhead is, for a paper order that rested on the book, the shares ahead of it in
+	// the queue at its price: trades at its price use them up before it fills. Kept as it
+	// last stood once the order ended; absent for other orders.
+	QueueAhead string `json:"queueAhead,omitempty" validate:"optional"`
 	// By is the agent or token behind its run when it was placed (D408); absent for you.
 	By *actorDTO `json:"by,omitempty" validate:"optional"`
+	// Claims are the places its item took in a Throttle or Only new that counts items
+	// once their orders fill, and whether this order counted them; absent for none.
+	Claims []orderClaimDTO `json:"claims,omitempty" validate:"optional"`
 } // @name Order
+
+// orderClaimDTO is a place an order's item took in a Throttle or Only new that counts an
+// item once an order placed for it fills.
+type orderClaimDTO struct {
+	NodeID string `json:"nodeId"`
+	// Key is the value the node counts it under, such as a trader's address; empty when
+	// it counts all items together.
+	Key string    `json:"key"`
+	At  time.Time `json:"at" format:"date-time"` // when the item passed the node
+	// State pending: the order may still fill, and the item counts meanwhile. counted: it
+	// filled, at least in part, so the item counts. released: it ended with nothing
+	// filled, so it counted nothing.
+	State string `json:"state" enums:"pending,counted,released"`
+} // @name OrderClaim
 
 type orderPage struct {
 	Orders     []orderDTO `json:"orders"`
@@ -255,11 +276,19 @@ func toOrderDTO(o domain.PlacedOrder) orderDTO {
 		out.ExpiresAt = &o.Expires
 	}
 
+	if o.QueueAhead.Valid {
+		out.QueueAhead = o.QueueAhead.Decimal.String()
+	}
+
 	for i, f := range o.Fills {
 		out.Fills[i] = orderFillDTO{
 			Price: f.Price.String(), Shares: f.Shares.String(), Dollars: f.Dollars.String(), Fee: f.Fee.String(),
 			Status: string(f.Status),
 		}
+	}
+
+	for _, c := range o.Claims {
+		out.Claims = append(out.Claims, orderClaimDTO{NodeID: string(c.NodeID), Key: c.Key, At: c.At, State: string(c.State)})
 	}
 
 	return out

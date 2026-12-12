@@ -7,7 +7,7 @@
 # On the builder's own platform, Go cross-compiling for the image's (D373): no emulation.
 # The Python SDK's wheel (sdk/python), for the server to serve: built for its version, on
 # the builder's platform, as it is pure Python.
-FROM --platform=$BUILDPLATFORM python:3.12-slim AS python-sdk
+FROM --platform=$BUILDPLATFORM python:3.15-slim AS python-sdk
 
 WORKDIR /sdk
 COPY sdk/python ./
@@ -16,7 +16,7 @@ ARG VERSION=dev
 RUN --mount=type=cache,target=/root/.cache/pip \
     python set_version.py "$VERSION" && pip wheel --no-deps -w dist .
 
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 
 ARG TARGETOS TARGETARCH
 

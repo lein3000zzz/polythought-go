@@ -13,12 +13,13 @@ import (
 )
 
 type Datasets struct {
-	ID        uuid.UUID `sql:"primary_key"`
-	OwnerID   uuid.UUID
-	Name      string
-	KeyField  string
-	KeepDays  int32
-	KeepRows  int32
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID         uuid.UUID `sql:"primary_key"`
+	OwnerID    uuid.UUID
+	Name       string
+	KeyField   string
+	KeepDays   int32
+	KeepRows   int32
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	ReplacedAt *time.Time
 }

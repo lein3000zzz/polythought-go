@@ -12,9 +12,13 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 )
 
-// gemini is a client of the Gemini API with the key. Backend, key and base URL are all
-// given, so no GOOGLE_* or GEMINI_* variable of the server's picks them instead. It
-// retries as the other SDKs do: unless told, it would not at all.
+// geminiVersion is the version of the Gemini API the client calls. genai's default is now
+// v1, which lacks models users pick, such as the -latest aliases and some previews.
+const geminiVersion = "v1beta"
+
+// gemini is a client of the Gemini API with the key. Backend, key, base URL and API
+// version are all given, so no GOOGLE_* or GEMINI_* variable of the server's picks them
+// instead. It retries as the other SDKs do: unless told, it would not at all.
 func (c *Client) gemini(ctx context.Context, key ports.LLMKey) (*genai.Client, error) {
 	attempts := int32(1 + maxRetries)
 
@@ -23,7 +27,7 @@ func (c *Client) gemini(ctx context.Context, key ports.LLMKey) (*genai.Client, e
 		Backend:    genai.BackendGeminiAPI,
 		HTTPClient: c.public,
 		HTTPOptions: genai.HTTPOptions{
-			BaseURL: c.geminiURL, RetryOptions: &genai.HTTPRetryOptions{Attempts: &attempts},
+			BaseURL: c.geminiURL, APIVersion: geminiVersion, RetryOptions: &genai.HTTPRetryOptions{Attempts: &attempts},
 		},
 	})
 }

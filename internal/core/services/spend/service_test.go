@@ -460,3 +460,20 @@ func TestWarnings(t *testing.T) {
 	assert.Equal(t, "dollars", f.notices.all()[1].What)
 	assert.Equal(t, "$17.00", f.notices.all()[1].Used)
 }
+
+// testBox is a test run's sandbox, for the context a test run's calls go under.
+type testBox struct{ ports.Sandbox }
+
+// A test run's spend counts, but tells nobody: a real run's crossing does.
+func TestWarningsNotInATestRun(t *testing.T) {
+	f := setup(midOctober)
+	*f.instance = domain.AgentCaps{TotalTokens: n(1000)}
+	b := f.s.Run(alice)
+
+	inTest := ports.WithSandbox(context.Background(), testBox{})
+	admit(t, b, asking(10)).Record(inTest, ports.LLMUsage{InputTokens: 900})
+	assert.Empty(t, f.notices.all(), "past 80% in a test run: no notice")
+
+	admit(t, b, asking(10)).Record(context.Background(), ports.LLMUsage{InputTokens: 10})
+	assert.Len(t, f.notices.all(), 1, "the next real call tells them")
+}

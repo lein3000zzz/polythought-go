@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -49,4 +50,13 @@ type Position struct {
 type PricePoint struct {
 	At    time.Time
 	Price decimal.Decimal
+	// Bucket is the span the point stands for, from At on, where Polymarket says: a
+	// minute, 5 minutes, 30 minutes or 3 hours, by its age. Zero when it does not say.
+	Bucket time.Duration
+	// Settlement marks the point a resolved market's history ends with: its result, put
+	// at the end of whatever window was asked for, even one long before it resolved.
+	Settlement bool
 }
+
+// ErrTradeArchiveOff is the trade archive asked for while an admin has it off.
+var ErrTradeArchiveOff = errors.New("the trade archive is off on this server: an admin can turn it on under Config, Trade archive")

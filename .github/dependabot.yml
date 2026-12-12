@@ -1,9 +1,13 @@
 # Updates once a month (D421), each ecosystem's in one pull request, which runs the checks.
+# They go to dev, as every change does; main gets them with the next release. Each is labelled
+# ci, so its checks run without waiting for a maintainer to label it.
 version: 2
 
 updates:
   - package-ecosystem: gomod
     directories: ['/', '/examples/plugins/movers']
+    target-branch: dev
+    labels: [dependencies, ci]
     schedule:
       interval: monthly
     groups:
@@ -12,6 +16,8 @@ updates:
 
   - package-ecosystem: npm # pnpm's lockfiles
     directories: ['/web', '/docs']
+    target-branch: dev
+    labels: [dependencies, ci]
     schedule:
       interval: monthly
     groups:
@@ -20,6 +26,8 @@ updates:
 
   - package-ecosystem: github-actions
     directory: '/'
+    target-branch: dev
+    labels: [dependencies, ci]
     schedule:
       interval: monthly
     groups:
@@ -28,6 +36,8 @@ updates:
 
   - package-ecosystem: docker
     directories: ['/deployments', '/web']
+    target-branch: dev
+    labels: [dependencies, ci]
     schedule:
       interval: monthly
     groups:
@@ -36,6 +46,8 @@ updates:
 
   - package-ecosystem: docker-compose
     directory: '/deployments'
+    target-branch: dev
+    labels: [dependencies, ci]
     schedule:
       interval: monthly
     groups:

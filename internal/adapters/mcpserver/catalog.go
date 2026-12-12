@@ -31,6 +31,8 @@ type typeSummary struct {
 	Trigger bool   `json:"trigger,omitempty" jsonschema:"it starts executions"`
 	Label   string `json:"label,omitempty"`
 	Summary string `json:"summary,omitempty"`
+	Retries int    `json:"retries,omitempty" jsonschema:"how many more times a node of it tries what failed, its retry left out"`
+	NoRetry bool   `json:"noRetry,omitempty" jsonschema:"it refuses a retry: a trigger, or a node that places orders, which a retry could place twice"`
 	// Plugin is the plugin a type comes from, whose text is its author's.
 	Plugin    string    `json:"plugin,omitempty"`
 	Untrusted Untrusted `json:"untrusted,omitempty" jsonschema:"a plugin's label and summary, its author's words"`
@@ -91,6 +93,9 @@ type typeOut struct {
 	Code        bool       `json:"code,omitempty" jsonschema:"it runs TypeScript the user writes"`
 	Remembers   bool       `json:"remembers,omitempty" jsonschema:"it keeps what it saw across runs"`
 	Trades      bool       `json:"trades,omitempty" jsonschema:"it places orders"`
+	Retries     int        `json:"retries" jsonschema:"how many more times a node of it tries what failed, its retry left out; a node's retry, 0 to 5, says otherwise"`
+	RetriesWhen string     `json:"retriesWhen,omitempty" jsonschema:"the setting its retries need, as method is GET: otherwise it tries again only when its retry asks"`
+	NoRetry     bool       `json:"noRetry,omitempty" jsonschema:"it refuses a retry: a trigger, or a node that places orders, which a retry could place twice"`
 	Plugin      string     `json:"plugin,omitempty"`
 	Untrusted   Untrusted  `json:"untrusted,omitempty" jsonschema:"a plugin's label and description, its author's words"`
 	Notice      string     `json:"notice,omitempty"`
@@ -223,6 +228,7 @@ func (s *Server) listNodeTypes(ctx context.Context, p auth.Principal, in typesIn
 	for i := start; i < len(found) && i < start+limit; i++ {
 		t := found[i]
 		sum := typeSummary{Name: t.Name, Trigger: t.Trigger, Plugin: t.Plugin}
+		sum.Retries, _, sum.NoRetry = retriesOf(t)
 
 		if t.Plugin != "" {
 			sum.Untrusted, out.Notice = Untrusted{"label": t.Label, "summary": firstSentence(t.Description)}, Notice
@@ -256,6 +262,7 @@ func (s *Server) getNodeType(ctx context.Context, p auth.Principal, in typeIn) (
 		Name: t.Name, Trigger: t.Trigger, Inputs: t.Inputs, Outputs: t.Outputs, Settings: make([]paramOut, len(t.Params)),
 		Code: t.Code, Remembers: t.Remembers, Trades: t.Trades, Plugin: t.Plugin,
 	}
+	out.Retries, out.RetriesWhen, out.NoRetry = retriesOf(t)
 
 	if plugin {
 		out.Untrusted, out.Notice = Untrusted{"label": t.Label, "description": t.Description}, Notice
@@ -283,6 +290,21 @@ func (s *Server) getNodeType(ctx context.Context, p auth.Principal, in typeIn) (
 	}
 
 	return out, nil
+}
+
+// retriesOf is how a node of type t tries again what failed, its retry left out: how many
+// more times, the setting that takes if it takes one, or that it refuses a retry.
+func retriesOf(t engine.TypeInfo) (n int, when string, refused bool) {
+	if t.Trigger || t.NoRetry || t.Trades {
+		return 0, "", true
+	}
+
+	var spec domain.NodeSpec
+	if w := t.ReadsWhen; t.Reads && w != nil {
+		spec.Params, when = map[string]any{w.Param: w.Value}, w.Param+" is "+w.Value
+	}
+
+	return engine.Retries(t.NodeType, spec), when, false
 }
 
 func fieldsOf(fs []engine.Field) []any {

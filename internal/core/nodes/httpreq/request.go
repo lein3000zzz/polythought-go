@@ -121,6 +121,7 @@ func (*Request) Type() engine.NodeType {
 				Name: "timeout", Label: "Timeout", Kind: engine.ParamDuration, Default: "10s",
 				Description: "How long a request may take, redirects and all; at most a minute.",
 			},
+			engine.InBacktestsParam(),
 		},
 	}
 }
@@ -351,6 +352,11 @@ func (n *Request) prepare(rc engine.RunContext, item engine.Item, src engine.Ite
 
 	for name, value := range a.header {
 		c.req.Header[textproto.CanonicalMIMEHeaderKey(name)] = value // the credential's wins
+		c.req.Secret = append(c.req.Secret, textproto.CanonicalMIMEHeaderKey(name))
+	}
+
+	for name := range a.query {
+		c.req.Secret = append(c.req.Secret, name)
 	}
 
 	if err := body(p, item, &c.req); err != nil {

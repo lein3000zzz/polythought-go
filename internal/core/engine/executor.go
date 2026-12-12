@@ -34,6 +34,10 @@ var (
 	ErrItemsFailed = errors.New("items failed")
 
 	ErrNodePanicked = errors.New("node panicked")
+
+	// ErrStopped ends a run in a sandbox at a node that asks, when nothing was given to
+	// answer it: the execution is cancelled there, saying so.
+	ErrStopped = errors.New("stopped")
 )
 
 // Result is a finished execution and every node's output, for inspection and tests.
@@ -55,6 +59,7 @@ type Executor struct {
 	retryWait func(n int) time.Duration
 	recorder  ports.ExecutionRecorder
 	notifiers []ports.ExecutionNotifier
+	runEnds   ports.RunEnds
 
 	waits      ports.WaitRepository
 	waitLimits func() WaitLimits
@@ -172,7 +177,10 @@ func (e *Executor) Execute(
 		id = e.newExecID()
 	}
 
-	exec := domain.NewExecution(id, w.ID, trigger, e.now())
+	// A backtest's run goes by its simulated clock, as every node in it does.
+	now := e.clockOf(ctx)
+
+	exec := domain.NewExecution(id, w.ID, trigger, now())
 	exec.WorkflowVersion = w.Version
 
 	exec.By = w.ActedBy
@@ -180,7 +188,14 @@ func (e *Executor) Execute(
 		exec.By = *o.by
 	}
 
+	// Its nodes act on the sandbox through the ports they use, which look for it here.
+	if o.sandbox != nil {
+		ctx = ports.WithSandbox(ctx, o.sandbox)
+		exec.Test = &domain.TestRun{}
+	}
+
 	x := e.newExecution(w, &exec, o.samples, reg)
+	x.sandbox, x.now, x.skip = o.sandbox, now, o.skip
 
 	return e.drive(ctx, x, func(ctx context.Context) error {
 		// Saving checked it, but the node types may have changed since.
@@ -288,6 +303,7 @@ func (e *Executor) Cancel(ctx context.Context, rec ports.WaitRecord, reason stri
 
 	e.logFinished(ctx, exec, cause)
 	e.record(ctx, exec)
+	e.runEnded(ctx, &execution{workflow: snap.Workflow, exec: &exec})
 	e.notify(snap.Workflow.OwnerID, exec)
 
 	return exec, nil
@@ -295,10 +311,20 @@ func (e *Executor) Cancel(ctx context.Context, rec ports.WaitRecord, reason stri
 
 func (e *Executor) newExecution(w domain.Workflow, exec *domain.Execution, samples bool, reg *Registry) *execution {
 	return &execution{
-		executor: e, registry: reg, workflow: w, exec: exec, samples: samples,
+		executor: e, registry: reg, workflow: w, exec: exec, samples: samples, now: e.now,
 		inputs:  make(map[domain.NodeID]Ports, len(w.Nodes)),
 		outputs: make(map[domain.NodeID]Ports, len(w.Nodes)),
 	}
+}
+
+// clockOf is the time a run under ctx goes by: its clock's, a backtest's, or the
+// executor's own.
+func (e *Executor) clockOf(ctx context.Context) func() time.Time {
+	if c := ports.ClockOf(ctx); c != nil {
+		return c.Now
+	}
+
+	return e.now
 }
 
 // drive runs body as the execution's work, then finishes the execution, or parks it when a
@@ -320,7 +346,11 @@ func (e *Executor) drive(ctx context.Context, x *execution, body func(context.Co
 	})
 
 	done(x.exec.Status == domain.ExecutionSucceeded || x.exec.Status == domain.ExecutionWaiting)
-	e.notify(x.workflow.OwnerID, *x.exec)
+
+	// A run in a sandbox is kept apart from what real runs feed: nobody is told of it.
+	if x.sandbox == nil {
+		e.notify(x.workflow.OwnerID, *x.exec)
+	}
 
 	return result
 }
@@ -329,7 +359,7 @@ func (e *Executor) drive(ctx context.Context, x *execution, body func(context.Co
 // returns what the execution ended with: nil when it succeeded or waits.
 func (e *Executor) settle(ctx context.Context, x *execution, cause error) error {
 	var p *pause
-	if errors.As(cause, &p) {
+	if errors.As(cause, &p) && x.sandbox == nil { // a run in a sandbox never waits
 		if cause = e.park(ctx, x, p); cause == nil {
 			e.log.Info(ctx, "Execution waiting",
 				"workflow_id", x.workflow.ID, "execution_id", x.exec.ID, "node_id", p.node, "until", p.wait.Until)
@@ -341,10 +371,15 @@ func (e *Executor) settle(ctx context.Context, x *execution, cause error) error 
 	}
 
 	status := statusOf(ctx, cause)
-	_ = x.exec.Finish(status, e.now(), cause) // running or waiting, so this cannot fail
+	_ = x.exec.Finish(status, x.now(), cause) // running or waiting, so this cannot fail
+
+	if x.sandbox != nil {
+		x.exec.Test = x.sandbox.Report(context.WithoutCancel(ctx))
+	}
 
 	e.logFinished(ctx, *x.exec, cause)
 	e.record(ctx, *x.exec)
+	e.runEnded(ctx, x)
 
 	return cause
 }
@@ -428,7 +463,7 @@ func statusOf(ctx context.Context, cause error) domain.ExecutionStatus {
 	switch {
 	case cause == nil:
 		return domain.ExecutionSucceeded
-	case ctx.Err() != nil:
+	case ctx.Err() != nil, errors.Is(cause, ErrStopped):
 		return domain.ExecutionCancelled
 	default:
 		return domain.ExecutionFailed
@@ -442,6 +477,10 @@ func (e *Executor) logFinished(ctx context.Context, exec domain.Execution, cause
 		"status", exec.Status,
 		"duration", exec.Duration(),
 		"nodes", len(exec.Runs),
+	}
+
+	if exec.Test != nil {
+		attrs = append(attrs, "test", true)
 	}
 
 	switch exec.Status {
@@ -463,11 +502,20 @@ type execution struct {
 	samples  bool // keep the first items of each node's output
 	inputs   map[domain.NodeID]Ports
 	outputs  map[domain.NodeID]Ports
+
+	// sandbox, for a test run, is where its nodes act instead; nil for a real run.
+	sandbox ports.Sandbox
+
+	// now is the time the run goes by: a backtest's simulated clock, or the executor's.
+	now func() time.Time
+
+	// skip are the nodes a backtest skips: their items go on unchanged.
+	skip map[domain.NodeID]bool
 }
 
 // start records the trigger's run and hands its output on.
 func (x *execution) start(trigger domain.NodeID, output Ports) {
-	now := x.executor.now()
+	now := x.now()
 	x.record(domain.NodeRun{
 		NodeID: trigger, Status: domain.NodeRunSucceeded,
 		StartedAt: now, FinishedAt: now, Output: output.Counts(), Samples: x.sample(output),
@@ -487,7 +535,7 @@ func (x *execution) runFrom(ctx context.Context, order []domain.NodeID) error {
 		delete(x.inputs, id) // what is left is what a pause keeps
 
 		if in.Len() == 0 {
-			now := x.executor.now()
+			now := x.now()
 			x.record(domain.NodeRun{NodeID: id, Status: domain.NodeRunSkipped, StartedAt: now, FinishedAt: now})
 
 			continue
@@ -495,7 +543,15 @@ func (x *execution) runFrom(ctx context.Context, order []domain.NodeID) error {
 
 		if err := x.runNode(ctx, id, in); err != nil {
 			var p *pause
-			if errors.As(err, &p) {
+			if errors.As(err, &p) && x.sandbox != nil {
+				if err := x.endWait(ctx, p); err != nil {
+					return err
+				}
+
+				continue
+			}
+
+			if p != nil {
 				p.remaining = order[i+1:]
 			}
 
@@ -507,9 +563,37 @@ func (x *execution) runFrom(ctx context.Context, order []domain.NodeID) error {
 }
 
 func (x *execution) runNode(ctx context.Context, id domain.NodeID, in Ports) error {
+	if x.skip[id] {
+		return x.skipNode(id, in)
+	}
+
 	return x.step(ctx, id, in, true, func(ctx context.Context, node Node, rc RunContext, given Ports) (Ports, error) {
 		return node.Run(ctx, rc, given)
 	})
+}
+
+// skipNode records a node a backtest skips, as set to: it does not run, and the items it
+// was given go on unchanged out of its first output.
+func (x *execution) skipNode(id domain.NodeID, in Ports) error {
+	spec, _ := x.workflow.Node(id)
+	node, _ := x.registry.Node(spec.Type)
+
+	out := Ports{}
+	if outs := node.Type().OutputsOf(spec.Params); len(outs) > 0 {
+		for _, items := range in {
+			out.Add(outs[0], items...)
+		}
+	}
+
+	now := x.now()
+	x.record(domain.NodeRun{
+		NodeID: id, Status: domain.NodeRunSucceeded, StartedAt: now, FinishedAt: now, Input: in.Counts(),
+		Output: out.Counts(), Samples: x.sample(out),
+		Logs: []domain.LogLine{{Level: "info", Text: "Skipped, as set for backtests: its items went on unchanged."}},
+	})
+	x.route(id, out)
+
+	return nil
 }
 
 // resumeNode finishes the run of a node that waited.
@@ -538,9 +622,18 @@ func (x *execution) step(
 	node, _ := x.registry.Node(spec.Type) // Validate guarantees non-trigger types are nodes
 	typ := node.Type()
 
-	run := domain.NodeRun{NodeID: id, StartedAt: x.executor.now(), Input: in.Counts()}
+	if x.sandbox != nil {
+		ctx = ports.AtNode(ctx, id) // what its sandbox keeps of it says it was this node's
+	}
+
+	run := domain.NodeRun{NodeID: id, StartedAt: x.now(), Input: in.Counts()}
+	logs := &runLogs{}
+
 	if prev, ok := x.waitingRun(id); ok {
 		run.StartedAt = prev.StartedAt // a resumed run counts from when it began
+		for _, l := range prev.Logs {
+			logs.add(l.Level, l.Text)
+		}
 	}
 
 	var wait *Wait
@@ -562,6 +655,7 @@ func (x *execution) step(
 			OwnerID:     x.workflow.OwnerID,
 			NodeID:      id,
 			By:          x.exec.By,
+			Log:         logs.add,
 			Params: x.executor.resolverFor(ctx, typ, spec.Params, in, map[string]any{
 				"id": string(x.exec.ID), "workflowId": string(x.workflow.ID), "startedAt": x.exec.StartedAt,
 			}),
@@ -577,12 +671,12 @@ func (x *execution) step(
 		out, err := try(ctx, rc, given)
 
 		if retries := Retries(typ, spec); retry && retries > 0 {
-			out, run.Tries, err = x.retried(ctx, id, retries, rc, given, out, err, try)
+			out, run.Tries, err = x.retried(ctx, id, retries, typ.RetryAll, rc, given, out, err, try)
 			span.SetAttributes(attribute.Int("node.tries", run.Tries))
 		}
 
 		if err == nil {
-			out = screened.restore(out)
+			out = carryClaims(screened.restore(out), in)
 		}
 
 		if errors.As(err, &wait) {
@@ -610,6 +704,8 @@ func (x *execution) step(
 		return out, nil
 	})
 
+	run.Logs = logs.kept()
+
 	if wait != nil {
 		run.Status = domain.NodeRunWaiting
 		x.keep(run)
@@ -617,7 +713,7 @@ func (x *execution) step(
 		return &pause{node: id, in: in, wait: wait}
 	}
 
-	run.FinishedAt = x.executor.now()
+	run.FinishedAt = x.now()
 	run.Output = out.Counts()
 	run.Samples = x.sample(out)
 	run.Status = domain.NodeRunSucceeded
@@ -696,7 +792,7 @@ func (x *execution) waitingRun(id domain.NodeID) (domain.NodeRun, bool) {
 // failWait marks the run that could not wait as failed.
 func (x *execution) failWait(id domain.NodeID, cause error) {
 	if run, ok := x.waitingRun(id); ok {
-		run.Status, run.Error, run.FinishedAt = domain.NodeRunFailed, cause.Error(), x.executor.now()
+		run.Status, run.Error, run.FinishedAt = domain.NodeRunFailed, cause.Error(), x.now()
 		_ = x.exec.UpdateRun(run)
 	}
 }

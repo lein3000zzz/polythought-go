@@ -35,10 +35,10 @@ works too, sent as `Authorization: Bearer pt_…`, with the scopes it was made w
 
 | Scope | What the agent may do |
 |---|---|
-| Read | See your workflows and their runs, the node catalog, the library, market data, your wallets' balances and orders, your datasets' rows and your models. Every scope brings it. |
-| Build | Create, change, check, run and switch workflows; custom nodes and code; credentials you give it; the library. |
+| Read | See your workflows and their runs, your backtests and their reports, the node catalog, the library, market data, your wallets' balances and orders, your datasets' rows and your models. Every scope brings it. |
+| Build | Create, change, check, run, test, backtest and switch workflows; custom nodes and code; credentials you give it; the library. |
 | Take tasks | Take and answer the tasks of your Local agent nodes. |
-| Write datasets and models | Make your datasets, add rows to them, replace and delete them; make, ask and delete your models. |
+| Write datasets and models | Make your datasets, add rows to them, replace and delete them, and save a backtest as one; make, ask and delete your models. |
 | Change settings | Your notifications, and your connected agents. |
 | Trade on paper | Set workflows to trade on paper, and cancel paper orders. |
 | Trade live | Set workflows to trade live from your wallets, and cancel live orders, within your caps and kill switch. |
@@ -54,6 +54,11 @@ agents and tokens may see personal settings such as webhook URLs, delete workflo
 nodes and credentials, share to the library, use your credentials in workflows, and answer
 the questions your workflows ask, such as a Telegram question approving a trade.
 
+Personal settings include an [inbound webhook](/docs/guides/inbound-webhooks/)'s secret
+address. With that switch on, `get_workflow` gives each Inbound webhook trigger's address
+under `hooks`, so an agent that built the workflow can tell you where to send calls. Off, the
+address shows as hidden. Renewing it stays yours, at a browser.
+
 ## What waits for you
 
 What reaches real money waits for you to confirm it, a switch each under **Confirm my
@@ -68,6 +73,43 @@ Confirm in the agent itself. That answer comes from the agent's own client, so o
 compromised could give it for you; leave the switch off if that worries you. API tokens get
 the link only. Confirmed, Polythought carries it out as the agent asked. Your own actions
 never wait, and neither does turning the kill switch on.
+
+## Trying a change first
+
+An agent can check a change before it makes it: `update_workflow` with `dryRun` runs every
+check saving would and saves nothing, saying the problems, the nodes and connections it would
+add, remove and change, and whether you would have to confirm it. It can try a workflow
+started by an [inbound webhook](/docs/guides/inbound-webhooks/) too: `run_workflow` with a
+`body` and a `query` runs it as if its address were called with them, so it never needs the
+address.
+
+`test_workflow` goes further and changes nothing real: it runs the workflow, or a graph not
+saved yet, from any trigger with an item the agent gives, its orders on a paper account of
+its own and what it would send kept, not sent. See [Test runs](/docs/guides/test-runs/).
+
+## Backtesting
+
+After a test run, an agent can replay the workflow over a past period, as saved, and read
+what it came to. Nothing real changes here either: its orders fill on paper against past
+trades, and what it would send is kept.
+
+- `backtest_workflow` starts one, with the workflow's ID, the period's `from` and `to`, its
+  starting `cash`, and the `version` it read. It returns at once with the backtest's ID:
+  backtests are queued and run on the server in the background, one of yours at a time.
+- `get_backtest` says how it stands. With `wait`, up to 50 seconds, it answers once it
+  ended, or when the wait is up; the agent calls again to wait more. Once it ended, it gives
+  the report's key numbers, its flags, where it could not be wholly true to the past, and a
+  page of its trades, `cursor` paging the rest.
+- `get_backtest_runs` lists its runs, by outcome and simulated time, and `get_execution`
+  reads one.
+- `list_backtests` lists yours, and `compare_backtests` puts two side by side, saying what
+  they came to and what else differs. A backtest replays the version saved now, so to
+  compare two versions, an agent backtests one before it saves a change and again after.
+- `cancel_backtest` cancels one, and `save_backtest_dataset`, with the Write datasets and
+  models scope, saves its trades or equity curve as a dataset.
+
+Starting and cancelling take Build; the rest, Read. See
+[Backtests](/docs/guides/backtests/#agents-over-mcp).
 
 ## Who switched it
 

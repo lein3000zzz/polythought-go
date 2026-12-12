@@ -22,6 +22,9 @@ type Request struct {
 	Items    []json.RawMessage `json:"items"`
 	Schema   json.RawMessage   `json:"schema,omitempty"`
 	Deadline time.Time         `json:"deadline"`
+	// Now is the time a backtest asks at, its simulated clock's, for a model to answer as
+	// of then; absent for a real run, which asks at the real time.
+	Now *time.Time `json:"now,omitempty"`
 }
 
 // Answer is a model's answer to a request.
@@ -270,7 +273,7 @@ func (b *broker) ask(ctx context.Context, model domain.ModelID, items []json.Raw
 	}
 
 	p := &pending{
-		Request: Request{ID: newRequestID(), Items: items, Schema: schema, Deadline: now.Add(timeout)},
+		Request: Request{ID: newRequestID(), Items: items, Schema: schema, Deadline: now.Add(timeout), Now: simulatedNow(ctx)},
 		model:   model,
 		done:    make(chan outcome, 1),
 	}
@@ -311,4 +314,17 @@ func newRequestID() string {
 	_, _ = rand.Read(b)
 
 	return hex.EncodeToString(b)
+}
+
+// simulatedNow is the time a backtest's run asks at, for its model to answer as of then:
+// nil for a real run.
+func simulatedNow(ctx context.Context) *time.Time {
+	c, ok := ports.Simulated(ctx)
+	if !ok {
+		return nil
+	}
+
+	now := c.Now().UTC()
+
+	return &now
 }

@@ -415,14 +415,18 @@ func (s *Server) getMarketTrades(ctx context.Context, c *app.RequestContext) {
 
 	out := marketTradeListDTO{Trades: make([]marketTradeDTO, len(trades))}
 	for i, t := range trades {
-		out.Trades[i] = marketTradeDTO{
-			MarketID: string(t.MarketID), TokenID: string(t.TokenID), Outcome: t.Outcome, Side: string(t.Side),
-			Price: t.Price.String(), Size: t.Size.String(), Wallet: string(t.Wallet), Name: t.Name, At: t.At.UTC(),
-			TxHash: t.TxHash, Title: t.Title, Slug: t.Slug, EventSlug: t.EventSlug,
-		}
+		out.Trades[i] = toMarketTradeDTO(t)
 	}
 
 	c.JSON(http.StatusOK, out)
+}
+
+func toMarketTradeDTO(t domain.Trade) marketTradeDTO {
+	return marketTradeDTO{
+		MarketID: string(t.MarketID), TokenID: string(t.TokenID), Outcome: t.Outcome, Side: string(t.Side),
+		Price: t.Price.String(), Size: t.Size.String(), Wallet: string(t.Wallet), Name: t.Name, At: t.At.UTC(),
+		TxHash: t.TxHash, Title: t.Title, Slug: t.Slug, EventSlug: t.EventSlug,
+	}
 }
 
 // getAddressPositions are an address's open positions, public on the chain.

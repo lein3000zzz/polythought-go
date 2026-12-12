@@ -37,13 +37,16 @@ const (
 	KeyMaxNodes            = "workflows.max_nodes"
 	KeyScheduleMinInterval = "workflows.schedule_min_interval"
 	KeyMaxRunsPerHour      = "workflows.max_runs_per_hour"
+	KeyMaxTestRuns         = "workflows.max_test_runs_per_hour"
 	KeyMaxHTTPRequests     = "workflows.max_http_requests"
+	KeyMaxMarkets          = "workflows.max_markets"
 	KeyHooksEnabled        = "workflows.inbound_webhooks"
 	KeyHookRate            = "workflows.inbound_webhook_rate"
 	KeyFeedMaxTokens       = "workflows.feed_max_tokens"
 	KeyPnLSampleEvery      = "workflows.pnl_sample_every"
 	KeyExecutionRetention  = "executions.retention"
 	KeyHistoryRetention    = "executions.history_retention"
+	KeyTestRunRetention    = "executions.test_run_retention"
 	KeyMaxWaiting          = "executions.max_waiting_per_user"
 	KeyMaxWait             = "executions.max_wait"
 	KeyCodeAccess          = "code.access"
@@ -73,6 +76,27 @@ const (
 	KeyBuilderCode         = "trading.builder_code"
 	KeyMaxLiveOrder        = "trading.max_live_order"
 	KeyMaxLiveDay          = "trading.max_live_day"
+
+	// Quotes recorded from the live market for backtests: the best bid and ask of the
+	// tokens workflows use.
+	KeyQuotesRecord    = "quotes.record"
+	KeyQuotesKeep      = "quotes.keep"
+	KeyQuotesMaxTokens = "quotes.max_tokens"
+
+	// Backtests: a workflow replayed over a past period on a simulated clock.
+	KeyBacktestsOn         = "backtests.enabled"
+	KeyBacktestMaxPeriod   = "backtests.max_period"
+	KeyBacktestMaxRuns     = "backtests.max_runs"
+	KeyBacktestKeep        = "backtests.keep"
+	KeyBacktestConcurrency = "backtests.concurrency"
+	KeyBacktestFillWindow  = "backtests.fill_window"
+	KeyBacktestSpread      = "backtests.assumed_spread"
+
+	// The trade archive: markets' past trades, paged back from Polymarket and kept.
+	KeyArchiveOn     = "archive.trades"
+	KeyArchiveMonths = "archive.months"
+	KeyArchiveMiB    = "archive.max_mib"
+	KeyArchiveFills  = "archive.fills"
 
 	// Agent spend caps a month, for every user unless an admin gives them their own
 	// (D271): dollars to the cent, as providers report them, and tokens; 0 is no cap.
@@ -178,6 +202,9 @@ const (
 	groupCode       = "Code"
 	groupPlugins    = "Plugins"
 	groupTrading    = "Trading"
+	groupQuotes     = "Recorded quotes"
+	groupArchive    = "Trade archive"
+	groupBacktests  = "Backtests"
 	groupAgents     = "AI agents"
 	groupMCP        = "Agents over MCP"
 	groupNetwork    = "Network"
@@ -279,10 +306,23 @@ func Settings() (*settings.Registry, error) {
 			Kind: settings.KindInt, Default: 1000, Check: between(0, 1_000_000),
 		},
 		settings.Spec{
+			Key: KeyMaxTestRuns, Group: groupWorkflows, Label: "Test runs per user per hour",
+			Description: "The most test runs one user, with their agents and tokens, may start in an hour. A test run " +
+				"changes nothing real, but it reads markets and may call a model. The one past it is refused, saying " +
+				"so. 0 for no limit.",
+			Kind: settings.KindInt, Default: 60, Check: between(0, 10_000),
+		},
+		settings.Spec{
 			Key: KeyMaxHTTPRequests, Group: groupWorkflows, Label: "HTTP requests per node per run",
 			Description: "The most requests an HTTP request node makes in a run, one an item. The items past it fail, " +
 				"saying why.",
 			Kind: settings.KindInt, Default: 100, Check: between(1, 10_000),
+		},
+		settings.Spec{
+			Key: KeyMaxMarkets, Group: groupWorkflows, Label: "Markets per node per run",
+			Description: "The most markets a Markets or Search markets node fetches in a run, a hundred a request " +
+				"from Polymarket. A node with a limit above it fails, saying why.",
+			Kind: settings.KindInt, Default: 1000, Check: between(1, 10_000),
 		},
 		settings.Spec{
 			Key: KeyHooksEnabled, Group: groupWorkflows, Label: "Inbound webhooks",
@@ -319,6 +359,12 @@ func Settings() (*settings.Registry, error) {
 			Description: "Who switched each workflow on or off, to paper or live, reset its paper account or turned the kill switch, " +
 				"and why: kept this long, then deleted daily. A workflow's history goes with it.",
 			Kind: settings.KindDuration, Default: 90 * 24 * time.Hour, Check: atLeast(24 * time.Hour),
+		},
+		settings.Spec{
+			Key: KeyTestRunRetention, Group: groupExecutions, Label: "Keep test runs for",
+			Description: "Test runs older than this are deleted, checked every hour, or sooner by Keep executions for " +
+				"when that is shorter. They are kept apart from other executions.",
+			Kind: settings.KindDuration, Default: 3 * 24 * time.Hour, Check: within(time.Hour, 90*24*time.Hour),
 		},
 		settings.Spec{
 			Key: KeyMaxWaiting, Group: groupExecutions, Label: "Waiting executions per user",
@@ -468,6 +514,100 @@ func Settings() (*settings.Registry, error) {
 			Key: KeyPolygonRPC, Group: groupTrading, Label: "Polygon RPC",
 			Description: "The Polygon JSON-RPC endpoint the server reads approvals from before it grants any, and estimates proxy wallets' gas with: https://polygon.drpc.org, the one Polymarket's client uses, unless you set another, such as your own node or a provider's URL. Kept secret, as such URLs often hold a key.",
 			Kind:        settings.KindString, Secret: true, Default: DefaultPolygonRPC, Check: rpcURL,
+		},
+		settings.Spec{
+			Key: KeyQuotesRecord, Group: groupQuotes, Label: "Record quotes",
+			Description: "Record the best bid and ask, and the shares at them, of the outcome tokens workflows use, from " +
+				"the live market: Polymarket keeps no history of its order books, and backtests need to know whether " +
+				"a fill was there to be had. A token is in use while a market trigger watches it, for 2 days after a " +
+				"node last read its book or one watched it, and for 7 days after a workflow last placed an order on " +
+				"it. A row a token a minute at most, for a minute its quote changed in, and one an hour while it holds, " +
+				"so a backtest can tell a quiet market from a gap in recording. Applies at once.",
+			Kind: settings.KindBool, Default: true,
+		},
+		settings.Spec{
+			Key: KeyQuotesKeep, Group: groupQuotes, Label: "Keep quotes for",
+			Description: "Recorded quotes older than this are deleted, hourly. A token whose quote changes every " +
+				"minute takes about 180 KB a day; one that holds all day, about 3 KB, a row an hour.",
+			Kind: settings.KindDuration, Default: 90 * 24 * time.Hour, Check: within(24*time.Hour, 3650*24*time.Hour),
+		},
+		settings.Spec{
+			Key: KeyQuotesMaxTokens, Group: groupQuotes, Label: "Tokens recorded at once",
+			Description: "The most tokens whose quotes are recorded at once. Past it, those watched by a market trigger " +
+				"come first, then those used last. Applies at once.",
+			Kind: settings.KindInt, Default: 2000, Check: between(1, 20_000),
+		},
+		settings.Spec{
+			Key: KeyArchiveOn, Group: groupArchive, Label: "Trade archive",
+			Description: "Keep markets' past trades, for backtests and for reading them over the API and the Python SDK. " +
+				"Polymarket lists a market's trades only newest first, 1000 a request, so going back a year in a busy " +
+				"market reads a few hundred pages, some minutes' worth. The archive reads them once, in the background, " +
+				"a market at a time, and keeps them; a later ask reads only the newer ones, or those further back. " +
+				"Applies at once.",
+			Kind: settings.KindBool, Default: false,
+		},
+		settings.Spec{
+			Key: KeyArchiveMonths, Group: groupArchive, Label: "Months back",
+			Description: "How far back the archive reads and keeps trades. Older ones are deleted, hourly. Polymarket " +
+				"keeps a market's trades for three years.",
+			Kind: settings.KindInt, Default: 12, Check: between(1, 36),
+		},
+		settings.Spec{
+			Key: KeyArchiveMiB, Group: groupArchive, Label: "Storage cap (MiB)",
+			Description: "The most the archive's trades may take, at about 260 bytes a trade: a busy market's year is some " +
+				"200,000 trades, about 50 MiB. Past it, the markets read longest ago are deleted, whole, and a fill that " +
+				"finds nothing more to delete stops.",
+			Kind: settings.KindInt, Default: 2048, Check: between(16, 1_000_000),
+		},
+		settings.Spec{
+			Key: KeyArchiveFills, Group: groupArchive, Label: "Fills at once",
+			Description: "How many markets the archive reads from Polymarket at once. Each takes about a page a second, " +
+				"from the same budget of requests the server's other reads take, a turn among theirs. Applies at once.",
+			Kind: settings.KindInt, Default: 2, Check: between(1, 8),
+		},
+		settings.Spec{
+			Key: KeyBacktestsOn, Group: groupBacktests, Label: "Backtests",
+			Description: "Let users replay a workflow over a past period on a simulated clock, to see what it would have " +
+				"done: its orders fill on paper against history, and nothing it does reaches the outside. They run on " +
+				"the server in the background, one per user at a time. Off, none starts; those running finish. Applies " +
+				"at once.",
+			Kind: settings.KindBool, Default: true,
+		},
+		settings.Spec{
+			Key: KeyBacktestMaxPeriod, Group: groupBacktests, Label: "Longest period",
+			Description: "The longest period a backtest may replay. Polymarket keeps prices a minute apart for 7 days, " +
+				"5 minutes apart for 60 and 30 minutes apart for 90; beyond, 3 hours apart.",
+			Kind: settings.KindDuration, Default: 90 * 24 * time.Hour, Check: within(time.Hour, 3650*24*time.Hour),
+		},
+		settings.Spec{
+			Key: KeyBacktestMaxRuns, Group: groupBacktests, Label: "Most runs",
+			Description: "The most runs one backtest may have. One that reaches it stops there, saying so, its summary " +
+				"as it stood then. Each run is kept as an execution of the backtest's.",
+			Kind: settings.KindInt, Default: 10_000, Check: between(1, 1_000_000),
+		},
+		settings.Spec{
+			Key: KeyBacktestKeep, Group: groupBacktests, Label: "Keep reports for",
+			Description: "Backtests that ended longer ago than this are deleted with their runs, hourly.",
+			Kind:        settings.KindDuration, Default: 30 * 24 * time.Hour, Check: within(time.Hour, 3650*24*time.Hour),
+		},
+		settings.Spec{
+			Key: KeyBacktestConcurrency, Group: groupBacktests, Label: "Backtests at once",
+			Description: "How many backtests run at once on the server, each a different user's; the rest wait their " +
+				"turn. Applies to the next to start.",
+			Kind: settings.KindInt, Default: 2, Check: between(1, 32),
+		},
+		settings.Spec{
+			Key: KeyBacktestFillWindow, Group: groupBacktests, Label: "Fill window",
+			Description: "How soon after an order a real trade must come for the order to fill against it: a trade at " +
+				"or better than its price, within this long after it, fills it, no more than that trade's size.",
+			Kind: settings.KindDuration, Default: 5 * time.Minute, Check: within(time.Second, time.Hour),
+		},
+		settings.Spec{
+			Key: KeyBacktestSpread, Group: groupBacktests, Label: "Assumed spread (cents)",
+			Description: "Where there are no past trades to fill against, an order fills at the historical price plus " +
+				"this much for a buy, or less this much for a sell, flagged in the report. Books where nothing was " +
+				"recorded are made the same way.",
+			Kind: settings.KindInt, Default: 2, Check: between(0, 50),
 		},
 		settings.Spec{
 			Key: KeyAgentDollars, Group: groupAgents, Label: "Max $ a month of agent spend",

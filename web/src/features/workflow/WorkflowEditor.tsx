@@ -8,16 +8,18 @@ import {
   useEdgesState,
   useNodesState,
   useReactFlow,
-  type EdgeChange,
+  type EdgeChangeset,
   type IsValidConnection,
-  type NodeChange,
+  type NodeChangeset,
   type OnConnect,
   type XYPosition,
 } from '@xyflow/react'
 import { cn } from 'cn'
 import {
+  ChartCandlestick,
   ChevronLeft,
   EllipsisVertical,
+  FlaskConical,
   History,
   Keyboard,
   PanelLeftClose,
@@ -121,6 +123,10 @@ import { localAgentType, TaskStatus } from './TaskStatus'
 import { RunsContext } from './runs'
 import { receivedPorts } from './shapes'
 import { ShareDialog } from './ShareDialog'
+import { BacktestDialog } from './BacktestDialog'
+import { TestRunDialog } from './TestRunDialog'
+import { NodeTestOutput, TestRunOutput } from './TestRunOutput'
+import { nodeLabel } from './testRun'
 import { WorkflowNodeView } from './WorkflowNodeView'
 
 // Defined once: React Flow re-mounts every node when this object changes identity.
@@ -136,8 +142,9 @@ const viewNames: Record<View, string> = { canvas: 'Canvas', code: 'Code', tradin
 // A new workflow starts with this trigger, the one "Run" uses.
 const manualTrigger = 'trigger.manual'
 
-// Fitting never zooms in past 100%, so a small workflow is not blown up.
-const fitViewOptions = { padding: 0.2, maxZoom: 1 }
+// Fitting never zooms in past 100%, so a small workflow is not blown up. The margin is a
+// share of the canvas on each side: a bare number would be pixels.
+const fitViewOptions = { padding: '8%', maxZoom: 1 } as const
 
 // New nodes are placed by their top-left corner; these centre them on the target point.
 const nodeOffset = { x: 120, y: 40 }
@@ -222,23 +229,38 @@ function Editor({ workflow, types, onReload }: Props) {
   const [conflict, setConflict] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [testing, setTesting] = useState(false) // asking for a test run
+  const [backtesting, setBacktesting] = useState(false) // the Backtest dialog is open
   const [nodeListOpen, setNodeListOpen] = useStoredFlag('polythought.nodeList', true)
   const [settingsOpen, setSettingsOpen] = useStoredFlag('polythought.settingsPanel', true)
   const leaving = useRef(false) // set before navigating away on purpose
 
   // Undo and redo (D420): a step for each change, a save clearing them.
   const history = useRef(new UndoHistory<Snapshot>())
-  const [, setSteps] = useState(0) // bumped as the history changes, for its buttons
+  // What the history allows, for its buttons: read from it each time it changes.
+  const [steps, setSteps] = useState({ canUndo: false, canRedo: false })
   const dragging = useRef(false)
   // A deletion's nodes and connections go as one step: React Flow says them apart.
   const deleting = useRef(0)
+  // Pasting again in the same place steps each copy further off the last.
+  const pastes = useRef(0)
   const [listingShortcuts, setListingShortcuts] = useState(false)
   const keymap: Keymap = useMemo(() => keymapOf(me?.shortcuts), [me?.shortcuts])
 
-  // An execution shown on the canvas: each node's status, counts and kept items.
-  const [inspectedId, setInspectedId] = useState<string>()
+  // An execution shown on the canvas: each node's status, counts and kept items. A link
+  // may open one, a backtest's run say, as ?run=<id>.
+  const [query] = useSearchParams()
+  const [inspectedId, setInspectedId] = useState<string | undefined>(
+    () => query.get('run') ?? undefined,
+  )
   const [showExecutions, setShowExecutions] = useState(false)
-  const [panelTab, setPanelTab] = useState<'settings' | 'output'>('settings')
+  const [panelTab, setPanelTab] = useState<'settings' | 'output'>(() =>
+    query.get('run') ? 'output' : 'settings',
+  )
+  const linkedRun = query.get('run')
+  useEffect(() => {
+    if (linkedRun) setSettingsOpen(true) // the run shows in the panel
+  }, [linkedRun, setSettingsOpen])
   // Following shows the newest execution, which live events keep moving.
   const [follow, setFollow] = useState(false)
   const latest = useExecutions(workflow?.id ?? '', workflow !== undefined && follow).data?.[0]
@@ -249,6 +271,8 @@ function Editor({ workflow, types, onReload }: Props) {
     [inspected.data],
   )
   const kept = inspected.data?.runs.some((r) => r.samples !== undefined) ?? false
+  // What a test run inspected did instead of acting: shown beside its node runs.
+  const tested = inspected.data?.test
 
   // The panels' sizes (D369, D390), each in its bounds; the side ones give way so the
   // canvas keeps canvasMin, and get their own back as the window widens.
@@ -297,7 +321,6 @@ function Editor({ workflow, types, onReload }: Props) {
   // The workflow as code (D76), printed when the Code view opens. base is the code the
   // canvas has: text that differs is not applied yet (D77). A link may open its Trading
   // view instead, as the dashboard's do (D429).
-  const [query] = useSearchParams()
   const [view, setView] = useState<View>(query.get('view') === 'trading' ? 'trading' : 'canvas')
 
   // Double-clicking a node opens the settings panel on it (D390). React Flow would zoom in
@@ -368,7 +391,7 @@ function Editor({ workflow, types, onReload }: Props) {
       setVersion(w.version)
       setProblems([])
       history.current.clear()
-      setSteps((n) => n + 1)
+      showSteps()
 
       if (!workflow && !stay) {
         leaving.current = true
@@ -478,6 +501,22 @@ function Editor({ workflow, types, onReload }: Props) {
       },
       onError: (error) => toast.error(errorMessage(error)),
     })
+  }
+
+  /** Shows a test run's result: on the canvas, with what it did instead in the panel. */
+  // Shows a test run, or a backtest's run, on the canvas.
+  function showTest(e: { id: string }) {
+    setFollow(false)
+    setInspectedId(e.id)
+    setPanelTab('output')
+    setSettingsOpen(true)
+    setNodes((ns) => ns.map((n) => (n.selected ? { ...n, selected: false } : n)))
+  }
+
+  // A node's name as the canvas shows it, or its ID once gone.
+  const nameOf = (id: string) => {
+    const n = nodes.find((x) => x.id === id)
+    return n ? nodeLabel(n) : id
   }
 
   // The editor's shortcuts (D420), as the user has them. Saving goes wherever the focus is;
@@ -607,10 +646,15 @@ function Editor({ workflow, types, onReload }: Props) {
       nextLocation.pathname !== '/login',
   )
 
+  /** Shows what the history allows now, on its buttons. */
+  function showSteps() {
+    setSteps({ canUndo: history.current.canUndo, canRedo: history.current.canRedo })
+  }
+
   /** Keeps the canvas as it is now, before a change, to undo to; key joins a change to the last. */
   function record(key?: string) {
     history.current.record({ nodes, edges, name, description }, key)
-    setSteps((n) => n + 1)
+    showSteps()
   }
 
   function restore(to: Snapshot) {
@@ -618,7 +662,7 @@ function Editor({ workflow, types, onReload }: Props) {
     setEdges(to.edges.map((e) => ({ ...e, selected: false })))
     setName(to.name)
     setDescription(to.description)
-    setSteps((n) => n + 1)
+    showSteps()
   }
 
   function undo() {
@@ -673,11 +717,12 @@ function Editor({ workflow, types, onReload }: Props) {
     }
   }
 
-  function handleNodesChange(changes: NodeChange<FlowNode>[]) {
+  function handleNodesChange(changes: NodeChangeset<FlowNode>) {
     // A step before nodes go, before a drag moves them, and before a nudge, nudging on
     // joining it; selecting and measuring are no change.
-    const moved = changes.filter((c) => c.type === 'position')
-    if (changes.some((c) => c.type === 'remove')) {
+    const moved = changes.getByType('position')
+    const removed = changes.getByType('remove').map((c) => c.id)
+    if (removed.length > 0) {
       record(`delete:${deleting.current}`)
     } else if (moved.some((c) => c.dragging)) {
       if (!dragging.current) record()
@@ -689,14 +734,13 @@ function Editor({ workflow, types, onReload }: Props) {
 
     onNodesChange(changes)
 
-    const removed = changes.flatMap((c) => (c.type === 'remove' ? [c.id] : []))
     if (removed.length > 0) {
       setProblems((ps) => ps.filter((p) => !p.nodeId || !removed.includes(p.nodeId)))
     }
   }
 
-  function handleEdgesChange(changes: EdgeChange<FlowEdge>[]) {
-    if (changes.some((c) => c.type === 'remove')) record(`delete:${deleting.current}`)
+  function handleEdgesChange(changes: EdgeChangeset<FlowEdge>) {
+    if (changes.getByType('remove').length > 0) record(`delete:${deleting.current}`)
     onEdgesChange(changes)
   }
 
@@ -708,9 +752,6 @@ function Editor({ workflow, types, onReload }: Props) {
       edges: edges.filter((e) => e.selected).map((e) => ({ id: e.id })),
     })
   }
-
-  // Pasting again in the same place steps each copy further off the last (D420).
-  const pastes = useRef(0)
 
   /** Puts copied nodes on the canvas, selected: beside the originals where they are here, else mid-view. */
   function put(c: Copied) {
@@ -821,6 +862,8 @@ function Editor({ workflow, types, onReload }: Props) {
             onSave={() => void save()}
             running={run.isPending}
             onRun={() => void runNow()}
+            onTest={() => setTesting(true)}
+            onBacktest={() => setBacktesting(true)}
             showExecutions={showExecutions}
             onToggleExecutions={() => setShowExecutions((s) => !s)}
             onShare={() => setSharing(true)}
@@ -829,8 +872,8 @@ function Editor({ workflow, types, onReload }: Props) {
             onView={(v) => (v === 'code' ? showCode() : leave(v))}
             trading={trading}
             keymap={keymap}
-            canUndo={history.current.canUndo}
-            canRedo={history.current.canRedo}
+            canUndo={steps.canUndo}
+            canRedo={steps.canRedo}
             onUndo={undo}
             onRedo={redo}
             onShortcuts={() => setListingShortcuts(true)}
@@ -960,7 +1003,7 @@ function Editor({ workflow, types, onReload }: Props) {
                   }}
                 >
                   <ReactFlow
-                    colorMode={theme}
+                    forceColorMode={theme}
                     nodes={nodes}
                     edges={edges}
                     nodeTypes={nodeTypes}
@@ -969,6 +1012,8 @@ function Editor({ workflow, types, onReload }: Props) {
                     onConnect={onConnect}
                     isValidConnection={isValidConnection}
                     deleteKeyCode={null}
+                    // Connections stay under the nodes when they or their nodes are selected.
+                    elevateEdgesOnSelect={false}
                     fitView
                     fitViewOptions={fitViewOptions}
                   >
@@ -1053,25 +1098,30 @@ function Editor({ workflow, types, onReload }: Props) {
                       </div>
                     ) : (
                       <span className="text-sm text-muted-foreground">
-                        {selectedNode ? 'Settings' : 'Workflow'}
+                        {selectedNode ? 'Settings' : tested ? 'Test run' : 'Workflow'}
                       </span>
                     )}
                   </div>
 
                   <div className="min-h-0 flex-1 overflow-y-auto">
                     {selectedNode && runs && panelTab === 'output' ? (
-                      <RunOutput
-                        key={selectedNode.id}
-                        run={runs.get(selectedNode.id)}
-                        kept={kept}
-                        task={
-                          workflow &&
-                          inspected.data &&
-                          selectedNode.data.spec.type === localAgentType
-                            ? { workflowId: workflow.id, executionId: inspected.data.id }
-                            : undefined
-                        }
-                      />
+                      <>
+                        <RunOutput
+                          key={selectedNode.id}
+                          run={runs.get(selectedNode.id)}
+                          kept={kept}
+                          task={
+                            workflow &&
+                            inspected.data &&
+                            selectedNode.data.spec.type === localAgentType
+                              ? { workflowId: workflow.id, executionId: inspected.data.id }
+                              : undefined
+                          }
+                        />
+                        {tested && <NodeTestOutput test={tested} nodeId={selectedNode.id} />}
+                      </>
+                    ) : !selectedNode && tested ? (
+                      <TestRunOutput test={tested} name={nameOf} />
                     ) : selectedNode ? (
                       <NodePanel
                         key={selectedNode.id}
@@ -1164,6 +1214,28 @@ function Editor({ workflow, types, onReload }: Props) {
             onCancel={() => blocker.reset?.()}
           />
 
+          {workflow && testing && (
+            <TestRunDialog
+              workflowId={workflow.id}
+              definition={definition}
+              nodes={nodes}
+              unapplied={unapplied}
+              onClose={() => setTesting(false)}
+              onDone={showTest}
+            />
+          )}
+
+          {workflow && backtesting && (
+            <BacktestDialog
+              workflowId={workflow.id}
+              version={version}
+              dirty={unsaved}
+              nameOf={nameOf}
+              onClose={() => setBacktesting(false)}
+              onOpenRun={(id) => showTest({ id })}
+            />
+          )}
+
           {workflow && (
             <ShareDialog
               workflow={workflow}
@@ -1242,6 +1314,8 @@ type HeaderProps = {
   onSave: () => void
   running: boolean
   onRun: () => void
+  onTest: () => void
+  onBacktest: () => void
   showExecutions: boolean
   onToggleExecutions: () => void
   onShare: () => void
@@ -1267,6 +1341,8 @@ function Header({
   onSave,
   running,
   onRun,
+  onTest,
+  onBacktest,
   showExecutions,
   onToggleExecutions,
   onShare,
@@ -1389,6 +1465,34 @@ function Header({
           </Tooltip>
         )}
 
+        {workflow && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="outline" onClick={onTest} disabled={saving}>
+                <FlaskConical />
+                Test run
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              Run this draft with an item you give, changing nothing real
+            </TooltipContent>
+          </Tooltip>
+        )}
+
+        {workflow && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="outline" onClick={onBacktest} disabled={saving}>
+                <ChartCandlestick />
+                Backtest
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              Replay the saved workflow over a past period, changing nothing real
+            </TooltipContent>
+          </Tooltip>
+        )}
+
         <Tooltip>
           <TooltipTrigger asChild>
             <Button onClick={onSave} disabled={saving || (workflow !== undefined && !dirty)}>
@@ -1443,8 +1547,15 @@ function InspectBar({ workflowId, execution: e, version, onTask, onClose }: Insp
   return (
     <div className="flex items-center gap-3 border-b bg-muted/50 px-4 py-1.5 text-sm">
       <ExecutionStatus status={e.status} />
+      {e.test && (
+        <Badge variant="outline">
+          {e.test.backtestId ? <ChartCandlestick /> : <FlaskConical />}
+          {e.test.backtestId ? 'Backtest run' : 'Test run'}
+        </Badge>
+      )}
       <span>
-        Execution at {formatTime(e.startedAt)}
+        {e.test?.backtestId ? 'Backtest run' : e.test ? 'Test run' : 'Execution'} at{' '}
+        {e.test?.backtestId ? formatDateTime(e.startedAt) : formatTime(e.startedAt)}
         {e.finishedAt && ` · ${formatDuration(e.durationMs)}`} · started by {e.triggeredBy}
       </span>
       {e.status === 'waiting' && (

@@ -32,16 +32,27 @@ type Data struct {
 	OrderBooks ports.OrderBookReader
 	Wallets    ports.WalletDirectory
 	Positions  ports.PositionReader
+	History    ports.PriceHistoryReader
+	// Exposures are what the owner's workflows hold together, and their cap on one market;
+	// optional: without them, those requests fail.
+	Exposures ports.Exposures
 }
 
 type Service struct {
 	compiler ports.CodeCompiler
 	runner   ports.CodeRunner
 	data     Data
+	now      func() time.Time
 }
 
 func New(compiler ports.CodeCompiler, runner ports.CodeRunner, data Data) *Service {
-	return &Service{compiler: compiler, runner: runner, data: data}
+	return &Service{compiler: compiler, runner: runner, data: data, now: time.Now}
+}
+
+// WithClock replaces time.Now, for tests.
+func (s *Service) WithClock(now func() time.Time) *Service {
+	s.now = now
+	return s
 }
 
 var _ ports.CodeCaller = (*Service)(nil)
@@ -73,13 +84,23 @@ func (s *Service) Call(ctx context.Context, c ports.CodeCall) (ports.CodeResult,
 	}
 
 	return s.runner.Run(ports.WithCodeOwner(ctx, c.Owner), ports.CodeJob{
-		Source: code.Script, Entry: code.Invoke, Input: input, Host: s.host(c.Owner), Limits: c.Limits,
+		Source: code.Script, Entry: code.Invoke, Input: input, Host: s.host(c.Owner, domain.WorkflowID(c.Execution.WorkflowID)), Limits: c.Limits,
+		Clock: clockOf(ctx),
 	})
 }
 
-// host answers the SDK's data requests for owner. Errors go back to the code, thrown, so
-// they say what the code asked for.
-func (s *Service) host(owner domain.UserID) ports.CodeHost {
+// clockOf is the time a backtest's code goes by, for its Date: zero for the real time.
+func clockOf(ctx context.Context) time.Time {
+	if c := ports.ClockOf(ctx); c != nil {
+		return c.Now()
+	}
+
+	return time.Time{}
+}
+
+// host answers the SDK's data requests for owner, whose workflow runs the code. Errors go
+// back to the code, thrown, so they say what the code asked for.
+func (s *Service) host(owner domain.UserID, workflow domain.WorkflowID) ports.CodeHost {
 	return func(ctx context.Context, name string, args json.RawMessage) (json.RawMessage, error) {
 		var (
 			answer any
@@ -95,8 +116,14 @@ func (s *Service) host(owner domain.UserID) ports.CodeHost {
 			answer, err = s.orderBooks(ctx, args)
 		case "positions.list":
 			answer, err = s.positions(ctx, owner, args)
+		case "holdings.list":
+			answer, err = s.holdings(ctx, owner, workflow, args)
+		case "holdings.cap":
+			answer, err = s.marketCap(ctx, owner, workflow, args)
+		case "priceHistory.get":
+			answer, err = s.priceHistory(ctx, args, ports.Now(ctx, s.now))
 		case "zone":
-			answer, err = zoneOf(args, time.Now())
+			answer, err = zoneOf(args, ports.Now(ctx, s.now))
 		default:
 			return nil, fmt.Errorf("there is no data request %q", name)
 		}

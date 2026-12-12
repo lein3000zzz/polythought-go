@@ -44,6 +44,7 @@ Items that fail stop the execution, unless **Continue on failure** is on: then t
 | Max output tokens a run (`maxRunOutput`) | whole number | no |  | The most output tokens this node may take in one run, a call counting its Max tokens. Empty for no cap. |
 | Max tokens a run (`maxRunTotal`) | whole number | no |  | The most tokens this node may take in one run, input and output together. Empty for no cap. |
 | Tool results (`toolResults`) | text | no | `full` | What the answer keeps of each call: full, what it gave too; inputs, only what was asked. One of `full`, `inputs`. |
+| In backtests (`inBacktests`) | text | no | `refuse` | What a backtest does with this node, which cannot see the past as it was. refuse: the backtest does not start, and says so. live: it runs as it would now, seeing today, and the report flags it. skip: it does not run, and its items go on unchanged out of its first output. One of `refuse`, `live`, `skip`. |
 
 ### Fields columns
 

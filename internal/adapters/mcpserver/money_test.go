@@ -102,8 +102,18 @@ var order = domain.PlacedOrder{
 	Fills: []domain.OrderFill{{Price: d("0.6"), Shares: d("10"), Dollars: d("6"), Fee: d("0.06")}},
 }
 
+// resting is a paper order resting on the book, 30 shares ahead of it.
+var resting = domain.PlacedOrder{
+	ID: "o-2", Status: domain.OrderOpen, CreatedAt: at, QueueAhead: decimal.NewNullDecimal(d("30")),
+	OrderRequest: domain.OrderRequest{
+		WorkflowID: "wf-1", Mode: domain.ModePaper, TokenID: "t-yes", MarketID: "0xabc", Side: domain.SideBuy, Type: domain.OrderGTC,
+		Price: d("0.4"), Shares: d("10"),
+		Claims: []domain.Claim{{ID: "c-1", NodeID: "throttle", Key: "0xalice", At: at, State: domain.ClaimPending}},
+	},
+}
+
 func (*trades) Orders(context.Context, auth.Principal, domain.WorkflowID, ports.PageFilter) (ports.Page[domain.PlacedOrder], error) {
-	return ports.Page[domain.PlacedOrder]{Items: []domain.PlacedOrder{order}, NextCursor: "n-2"}, nil
+	return ports.Page[domain.PlacedOrder]{Items: []domain.PlacedOrder{order, resting}, NextCursor: "n-2"}, nil
 }
 
 func (t *trades) OrderLog(_ context.Context, _ auth.Principal, f ports.OrderLogFilter) (ports.Page[trading.LogEntry], error) {
@@ -189,6 +199,15 @@ func TestMoneyTools(t *testing.T) {
 	assert.Equal(t, map[string]any{"question": btc.Question, "outcome": "Yes"}, h["untrusted"])
 	assert.Equal(t, false, tr["killSwitch"])
 	assert.Equal(t, "Alice", tr["traders"].([]any)[0].(map[string]any)["label"])
+	assert.NotContains(t, tr["marketCaps"], "paper", "no cap set")
+	assert.Contains(t, tr["marketCaps"].(map[string]any)["note"], "Only the user changes the caps, at a browser")
+
+	capped := alice
+	forty := d("40")
+	capped.MarketCaps.Live = &forty
+	tr, _ = call(t, builder(t, capped, domain.ScopeRead), "get_trading", map[string]any{"workflow": "wf-1"})
+	assert.Equal(t, "40.00", tr["marketCaps"].(map[string]any)["live"], "an agent reads the cap")
+	assert.NotContains(t, tr["marketCaps"], "paper")
 
 	_, err = call(t, agent, "get_trading", map[string]any{"workflow": "wf-1", "mode": "both"})
 	assert.Contains(t, err, "mode is paper or live")
@@ -200,7 +219,16 @@ func TestMoneyTools(t *testing.T) {
 	assert.Equal(t, "0.06", o["fees"])
 	assert.Equal(t, "6", o["dollars"])
 	assert.NotContains(t, o, "shares", "a buy for dollars")
+	assert.NotContains(t, o, "queueAhead", "a live order has no paper queue")
 	assert.Equal(t, "n-2", orders["next"])
+
+	resting := orders["orders"].([]any)[1].(map[string]any)
+	assert.Equal(t, "open", resting["status"])
+	assert.Equal(t, "30", resting["queueAhead"], "a resting paper order says what is ahead of it")
+	assert.NotContains(t, o, "claims", "an order of an item that claimed nothing")
+	assert.Equal(t, []any{map[string]any{
+		"node": "throttle", "state": "pending", "at": at.UTC().Format("2006-01-02T15:04:05Z07:00"), "untrusted": map[string]any{"key": "0xalice"},
+	}}, resting["claims"], "it holds its item's place in the Throttle, pending, the key the item's")
 }
 
 func TestLiveOrderLog(t *testing.T) {

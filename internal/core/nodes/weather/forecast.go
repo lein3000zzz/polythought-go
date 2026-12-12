@@ -79,7 +79,8 @@ func (*Forecast) Type() engine.NodeType {
 		Name:  ForecastType,
 		Label: "Weather forecast",
 		Description: "Puts a forecast on each item: the daily highs and lows of several weather models side by side, " +
-			"from Open-Meteo, for a city Polymarket lists temperature markets for or any place.",
+			"from Open-Meteo, for a city Polymarket lists temperature markets for or any place. In a backtest, the " +
+			"forecast as the models' runs issued it then.",
 		Inputs:  []string{engine.DefaultPort},
 		Outputs: []string{engine.DefaultPort},
 		Reads:   true,

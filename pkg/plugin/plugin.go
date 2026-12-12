@@ -51,6 +51,11 @@ type Run struct {
 	NodeID      string
 	StartedAt   time.Time
 
+	// Test says it is a test run, which must change nothing real. What the node asks of
+	// the host stays in the run: orders, messages, its store. What the plugin does on its
+	// own, writing files or calling out, it should hold back.
+	Test bool
+
 	// Host is what the run may ask of Polythought (5b). Log logs through it, with the
 	// plugin's name and the run's, a line's message and fields kept to 16 KiB together.
 	Host Host

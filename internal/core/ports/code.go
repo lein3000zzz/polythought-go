@@ -114,6 +114,9 @@ type CodeJob struct {
 	Input  json.RawMessage
 	Host   CodeHost // nil: the code has no host calls
 	Limits CodeLimits
+	// Clock is the time of day the code's Date starts from, going on as the run does: a
+	// backtest's simulated time. Zero for the real time.
+	Clock time.Time
 }
 
 // CodeHost answers the code's host calls, its only way out of the sandbox. An error goes

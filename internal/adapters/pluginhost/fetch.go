@@ -3,6 +3,7 @@ package pluginhost
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,8 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/lein3000zzz/polythought-go/internal/adapters/webhook"
+	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 	"github.com/lein3000zzz/polythought-go/pkg/plugin"
 	pluginv1 "github.com/lein3000zzz/polythought-go/pkg/plugin/v1"
 )
@@ -97,6 +100,13 @@ func (a *api) Fetch(ctx context.Context, req *pluginv1.FetchRequest) (*pluginv1.
 		host := hreq.URL.Hostname()
 		span.SetAttributes(attribute.String("http.request.method", hreq.Method), attribute.String("server.address", host))
 
+		// A test run sends only what reads: the rest it keeps, answered 204 No Content.
+		if sb := ports.SandboxOf(ctx); sb != nil && !ports.OnlyReads(hreq.Method) {
+			keep(sb, s.rc.NodeID, hreq, req.GetBody())
+
+			return &pluginv1.FetchResponse{Status: http.StatusNoContent}, nil
+		}
+
 		resp, err := a.http.Do(hreq)
 		if err != nil {
 			return nil, a.fetchError(ctx, s, host, err)
@@ -129,6 +139,23 @@ func (a *api) Fetch(ctx context.Context, req *pluginv1.FetchRequest) (*pluginv1.
 
 		return out, nil
 	})
+}
+
+// keep keeps a request a test run did not send: its method, scheme and host, and its
+// headers by name. Not its path, query or body: a plugin may put a secret in any of them,
+// a credential or an admin's setting, which its user must not see.
+func keep(sb ports.Sandbox, node domain.NodeID, req *http.Request, body []byte) {
+	to := (&url.URL{Scheme: req.URL.Scheme, Host: req.URL.Host}).String()
+	payload, _ := json.Marshal(fmt.Sprintf("(a plugin's request: its path and its body of %d bytes are not kept, as they may "+
+		"carry its secrets)", len(body)))
+
+	sb.Capture(domain.Sent{
+		NodeID: node, Kind: domain.SentHTTP, To: to, Method: req.Method,
+		Headers: slices.Sorted(maps.Keys(req.Header)), Payload: payload,
+	})
+
+	sb.Note(node, fmt.Sprintf("Its plugin's %s to %s was not sent: a test run sends only requests that read. "+
+		"The plugin got 204 No Content instead.", req.Method, req.URL.Hostname()))
 }
 
 // request is the plugin's request, held to its permissions and the run's limits.

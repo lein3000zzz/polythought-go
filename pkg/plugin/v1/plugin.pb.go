@@ -121,14 +121,17 @@ func (x *DescribeResponse) GetManifest() []byte {
 
 // RunContext is the run a node or trigger works in.
 type RunContext struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ExecutionId   string                 `protobuf:"bytes,1,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"` // empty for a trigger
-	WorkflowId    string                 `protobuf:"bytes,2,opt,name=workflow_id,json=workflowId,proto3" json:"workflow_id,omitempty"`
-	OwnerId       string                 `protobuf:"bytes,3,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
-	NodeId        string                 `protobuf:"bytes,4,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	StartedAt     string                 `protobuf:"bytes,5,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"` // RFC 3339, the execution's
-	Session       string                 `protobuf:"bytes,6,opt,name=session,proto3" json:"session,omitempty"`                      // what its calls to HostService name, good while it runs
-	Settings      []byte                 `protobuf:"bytes,7,opt,name=settings,proto3" json:"settings,omitempty"`                    // the plugin's own settings as admins set them (D329): JSON
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ExecutionId string                 `protobuf:"bytes,1,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"` // empty for a trigger
+	WorkflowId  string                 `protobuf:"bytes,2,opt,name=workflow_id,json=workflowId,proto3" json:"workflow_id,omitempty"`
+	OwnerId     string                 `protobuf:"bytes,3,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	NodeId      string                 `protobuf:"bytes,4,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	StartedAt   string                 `protobuf:"bytes,5,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"` // RFC 3339, the execution's
+	Session     string                 `protobuf:"bytes,6,opt,name=session,proto3" json:"session,omitempty"`                      // what its calls to HostService name, good while it runs
+	Settings    []byte                 `protobuf:"bytes,7,opt,name=settings,proto3" json:"settings,omitempty"`                    // the plugin's own settings as admins set them (D329): JSON
+	// test says it is a test run, which must change nothing real: what the node asks of the
+	// host stays in the run, but what the plugin does on its own is its own to hold back.
+	Test          bool `protobuf:"varint,8,opt,name=test,proto3" json:"test,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -210,6 +213,13 @@ func (x *RunContext) GetSettings() []byte {
 		return x.Settings
 	}
 	return nil
+}
+
+func (x *RunContext) GetTest() bool {
+	if x != nil {
+		return x.Test
+	}
+	return false
 }
 
 type RunNodeRequest struct {
@@ -1197,7 +1207,7 @@ const file_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x0fDescribeRequest\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\rR\x04host\".\n" +
 	"\x10DescribeResponse\x12\x1a\n" +
-	"\bmanifest\x18\x01 \x01(\fR\bmanifest\"\xd9\x01\n" +
+	"\bmanifest\x18\x01 \x01(\fR\bmanifest\"\xed\x01\n" +
 	"\n" +
 	"RunContext\x12!\n" +
 	"\fexecution_id\x18\x01 \x01(\tR\vexecutionId\x12\x1f\n" +
@@ -1208,7 +1218,8 @@ const file_plugin_v1_plugin_proto_rawDesc = "" +
 	"\n" +
 	"started_at\x18\x05 \x01(\tR\tstartedAt\x12\x18\n" +
 	"\asession\x18\x06 \x01(\tR\asession\x12\x1a\n" +
-	"\bsettings\x18\a \x01(\fR\bsettings\"\xa2\x01\n" +
+	"\bsettings\x18\a \x01(\fR\bsettings\x12\x12\n" +
+	"\x04test\x18\b \x01(\bR\x04test\"\xa2\x01\n" +
 	"\x0eRunNodeRequest\x12\x12\n" +
 	"\x04node\x18\x01 \x01(\tR\x04node\x12'\n" +
 	"\x03run\x18\x02 \x01(\v2\x15.plugin.v1.RunContextR\x03run\x12(\n" +

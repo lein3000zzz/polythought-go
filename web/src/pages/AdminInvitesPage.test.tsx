@@ -107,9 +107,17 @@ describe('admin invites page (D371)', () => {
     await user.type(code, 'Spring-2026')
     expect(await screen.findByText('Free to take.')).toBeInTheDocument()
 
+    // A month from today, as the form takes it: a fixed date would pass into the past.
+    const month = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+    const expires = [
+      month.getFullYear(),
+      String(month.getMonth() + 1).padStart(2, '0'),
+      String(month.getDate()).padStart(2, '0'),
+    ].join('-')
+
     await user.clear(screen.getByLabelText('Sign-ups'))
     await user.type(screen.getByLabelText('Sign-ups'), '25')
-    await user.type(screen.getByLabelText('Expires'), '2026-11-30')
+    await user.type(screen.getByLabelText('Expires'), expires)
     await user.click(screen.getByRole('button', { name: 'Make invite' }))
 
     expect(await screen.findByText('Invite made: share its link')).toBeInTheDocument()
@@ -121,7 +129,7 @@ describe('admin invites page (D371)', () => {
       {
         code: 'Spring-2026',
         maxUses: 25,
-        expiresAt: new Date('2026-11-30T23:59:59').toISOString(),
+        expiresAt: new Date(`${expires}T23:59:59`).toISOString(),
       },
     ])
   })

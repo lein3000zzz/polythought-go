@@ -1,6 +1,10 @@
 package polymarket
 
-import "github.com/shopspring/decimal"
+import (
+	"time"
+
+	"github.com/shopspring/decimal"
+)
 
 // Market is a Gamma market. Only the fields used so far are declared; the rest are ignored.
 type Market struct {
@@ -24,6 +28,7 @@ type Market struct {
 	ResolutionStatus      string                       `json:"resolutionStatus"`    // v2: inactive, active, resolved
 	StartDate             string                       `json:"startDate"`
 	EndDate               string                       `json:"endDate"`
+	ClosedTime            string                       `json:"closedTime"` // when it closed, "2026-10-08 14:59:26+00"
 	CreatedAt             string                       `json:"createdAt"`
 	Volume                decimal.Decimal              `json:"volume"`
 	Liquidity             decimal.Decimal              `json:"liquidity"`
@@ -108,6 +113,17 @@ type MarketsQuery struct {
 	Slugs        []string
 	TokenIDs     []string // the markets of these outcome tokens
 	IncludeTags  bool     // their tags too, which say what they are about
+
+	// Windows and floors; zero leaves each out. EndDate is the scheduled end, which a
+	// market can beat by closing early.
+	EndDateMin   time.Time
+	EndDateMax   time.Time
+	StartDateMin time.Time
+	StartDateMax time.Time
+	LiquidityMin decimal.Decimal // liquidityNum, in dollars
+	LiquidityMax decimal.Decimal
+	VolumeMin    decimal.Decimal // volumeNum, the dollars traded over its life
+	VolumeMax    decimal.Decimal
 }
 
 // EventsQuery maps to GET /events/keyset.

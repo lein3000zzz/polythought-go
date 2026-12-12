@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -18,7 +19,10 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 )
 
-var _ ports.Ledger = (*Ledger)(nil)
+var (
+	_ ports.Ledger        = (*Ledger)(nil)
+	_ ports.OrderedTokens = (*Ledger)(nil)
+)
 
 // Ledger keeps orders, paper accounts and holdings. Amounts are numeric, read and written
 // as decimals: nothing rounds on the way.
@@ -467,7 +471,8 @@ func (r *Ledger) Update(ctx context.Context, o domain.PlacedOrder, change *ports
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		t := table.Orders
 
-		res, err := t.UPDATE(t.Status, t.Reason).SET(jet.String(string(o.Status)), jet.String(o.Reason)).
+		res, err := t.UPDATE(t.Status, t.Reason, t.QueueAhead).
+			MODEL(model.Orders{Status: string(o.Status), Reason: o.Reason, QueueAhead: decimalPtr(o.QueueAhead)}).
 			WHERE(t.ID.EQ(jet.UUID(id))).
 			ExecContext(ctx, r.db.conn(ctx))
 		if err := affectedOne(res, err); err != nil {
@@ -546,6 +551,79 @@ func (r *Ledger) OwnerUnsettled(ctx context.Context, owner domain.UserID, mode d
 	return r.ordersWhere(ctx, o.OwnerID.EQ(jet.UUID(uid)).
 		AND(o.Mode.EQ(jet.String(string(mode)))).
 		AND(o.Status.IN(jet.String(string(domain.OrderOpen)), jet.String(string(domain.OrderPending)))), o.ID.ASC())
+}
+
+// OwnerExposure reads owner's buys resting or pending in mode, then their holdings with
+// shares in it, each with its workflow's name: in one market when market is set.
+func (r *Ledger) OwnerExposure(ctx context.Context, owner domain.UserID, mode domain.TradingMode, market domain.MarketID) (ports.Exposure, error) {
+	uid, err := parseID(owner)
+	if err != nil {
+		return ports.Exposure{}, err
+	}
+
+	o, fl, h, w := table.Orders, table.OrderFills, table.Holdings, table.Workflows
+
+	buys := o.OwnerID.EQ(jet.UUID(uid)).
+		AND(o.Mode.EQ(jet.String(string(mode)))).
+		AND(o.Side.EQ(jet.String(string(domain.SideBuy)))).
+		AND(o.Status.IN(jet.String(string(domain.OrderOpen)), jet.String(string(domain.OrderPending))))
+	held := h.OwnerID.EQ(jet.UUID(uid)).
+		AND(h.Mode.EQ(jet.String(string(mode)))).
+		AND(h.Shares.GT(jet.Float(0)))
+
+	if market != "" {
+		buys = buys.AND(o.MarketID.EQ(jet.String(string(market))))
+		held = held.AND(h.MarketID.EQ(jet.String(string(market))))
+	}
+
+	var orders []struct {
+		model.Orders
+
+		Fills []model.OrderFills
+		Now   *string `alias:"workflow_now"` // its workflow's name; NULL once deleted
+	}
+
+	err = jet.SELECT(o.AllColumns, fl.AllColumns, w.Name.AS("workflow_now")).
+		FROM(o.LEFT_JOIN(fl, fl.OrderID.EQ(o.ID)).LEFT_JOIN(w, w.ID.EQ(o.WorkflowID))).
+		WHERE(buys).
+		ORDER_BY(o.ID.ASC(), fl.Seq).
+		QueryContext(ctx, r.db.conn(ctx), &orders)
+	if err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return ports.Exposure{}, err
+	}
+
+	var holdings []struct {
+		model.Holdings
+
+		Now *string `alias:"workflow_now"`
+	}
+
+	err = jet.SELECT(h.AllColumns, w.Name.AS("workflow_now")).
+		FROM(h.LEFT_JOIN(w, w.ID.EQ(h.WorkflowID))).
+		WHERE(held).
+		ORDER_BY(h.MarketID, h.TokenID, h.WorkflowID, h.Trader).
+		QueryContext(ctx, r.db.conn(ctx), &holdings)
+	if err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return ports.Exposure{}, err
+	}
+
+	out := ports.Exposure{Buys: make([]ports.LoggedOrder, len(orders)), Holdings: make([]ports.NamedHolding, len(holdings))}
+
+	for i, row := range orders {
+		out.Buys[i] = ports.LoggedOrder{PlacedOrder: toPlacedOrder(row.Orders, row.Fills), Workflow: row.WorkflowName, Deleted: row.Now == nil}
+		if row.Now != nil {
+			out.Buys[i].Workflow = *row.Now
+		}
+	}
+
+	for i, row := range holdings {
+		out.Holdings[i] = ports.NamedHolding{Holding: toHolding(row.Holdings), Workflow: row.WorkflowName, Deleted: row.Now == nil}
+		if row.Now != nil {
+			out.Holdings[i].Workflow = *row.Now
+		}
+	}
+
+	return out, nil
 }
 
 func (r *Ledger) OwnerOrders(ctx context.Context, owner domain.UserID, f ports.OrderLogFilter) (ports.Page[ports.LoggedOrder], error) {
@@ -831,7 +909,13 @@ func toOrderModel(o domain.PlacedOrder) (model.Orders, error) {
 		wallet = &w
 	}
 
+	claims, pending, err := claimsDoc(o.Claims)
+	if err != nil {
+		return model.Orders{}, err
+	}
+
 	return model.Orders{
+		Claims: claims, ClaimsPending: pending,
 		ID: id, WorkflowID: wid, OwnerID: oid, ExecutionID: execution, NodeID: string(o.NodeID),
 		Mode: string(o.Mode), Trader: string(o.Trader), TraderLabel: o.TraderLabel,
 		TokenID: string(o.TokenID), MarketID: string(o.MarketID), Side: string(o.Side),
@@ -839,8 +923,17 @@ func toOrderModel(o domain.PlacedOrder) (model.Orders, error) {
 		ExpiresAt: timePtr(o.Expires), Status: string(o.Status), Reason: o.Reason, CreatedAt: o.CreatedAt,
 		WalletID: wallet, ClobID: o.ClobID,
 		ByHow: string(o.By.How), ByGrant: string(o.By.GrantID), ByToken: string(o.By.TokenID), ByName: o.By.Name,
-		ByConfirmed: o.By.Confirmed,
+		ByConfirmed: o.By.Confirmed, QueueAhead: decimalPtr(o.QueueAhead),
 	}, nil
+}
+
+// decimalPtr is a nullable numeric column's value: nil for NULL.
+func decimalPtr(d decimal.NullDecimal) *decimal.Decimal {
+	if !d.Valid {
+		return nil
+	}
+
+	return &d.Decimal
 }
 
 func toPlacedOrder(m model.Orders, fills []model.OrderFills) domain.PlacedOrder {
@@ -870,6 +963,14 @@ func toPlacedOrder(m model.Orders, fills []model.OrderFills) domain.PlacedOrder 
 
 	if m.ExpiresAt != nil {
 		o.Expires = m.ExpiresAt.UTC()
+	}
+
+	if m.QueueAhead != nil {
+		o.QueueAhead = decimal.NewNullDecimal(*m.QueueAhead)
+	}
+
+	if m.Claims != nil {
+		_ = json.Unmarshal([]byte(*m.Claims), &o.Claims) // written by claimsDoc
 	}
 
 	for _, f := range fills {
@@ -916,4 +1017,34 @@ func toHoldingModel(h domain.Holding, workflow uuid.UUID) (model.Holdings, error
 		TokenID: string(h.TokenID), MarketID: string(h.MarketID),
 		Shares: h.Shares, Cost: h.Cost, Realized: h.Realized, UpdatedAt: h.UpdatedAt,
 	}, nil
+}
+
+// TokensOrdered are the tokens workflows placed orders on since then, each with when its
+// latest order was placed; settlements are no orders.
+func (r *Ledger) TokensOrdered(ctx context.Context, since time.Time) (map[domain.TokenID]time.Time, error) {
+	rows, err := r.db.conn(ctx).QueryContext(ctx, `
+		SELECT token_id, max(created_at) FROM orders
+		WHERE created_at >= $1 AND order_type <> $2
+		GROUP BY token_id`, since.UTC(), string(domain.OrderSettle))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := map[domain.TokenID]time.Time{}
+
+	for rows.Next() {
+		var (
+			token string
+			at    time.Time
+		)
+
+		if err := rows.Scan(&token, &at); err != nil {
+			return nil, err
+		}
+
+		out[domain.TokenID(token)] = at.UTC()
+	}
+
+	return out, rows.Err()
 }

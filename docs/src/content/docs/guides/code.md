@@ -43,8 +43,24 @@ refuses only code that does not compile.
 - **`ctx`**, after your function's own arguments: `ctx.params`, the node's other settings;
   `ctx.execution`, the run's ID, workflow and start; `ctx.log(...)`, like `console.log`.
 - **Data**, through the SDK's requests, which you `await`: `markets.search` and
-  `markets.get`, `orderBooks.get`, and `positions.list` for one of your own wallets. Each one
+  `markets.get`, `orderBooks.get`, `priceHistory.get`, `positions.list` for one of your
+  own wallets, and `holdings.list` and `holdings.cap` for what your workflows hold. Each one
   counts against the run's limit.
+- **What your workflows hold**: `holdings.list()` is what all your workflows hold, in the
+  mode the run's workflow trades in, paper or live. Each entry is one outcome of a market:
+  its shares, their cost, what buys resting on the book may still get and spend, and which
+  workflows hold it or bid for it. `holdings.list({ market })` gives one market's, by its
+  condition ID. `holdings.cap(marketId)` is your
+  [cap on one market](/docs/guides/copy-traders/#across-all-your-workflows) in that mode:
+  `cap`, `used` and `left`, `null` when you set none. Size a buy within `left`, or skip a
+  market another workflow holds. A buy over the cap is refused when it is placed anyway.
+- **Price history**: `priceHistory.get(tokenId, { window })` is an outcome's prices, oldest
+  first, each `{ at, price }` with the price as text for `dec()`. The window goes back from
+  now: `1h`, `6h`, `1d` (the default), `1w`, `1m` (30 days), or `max` for the whole history.
+  Or give `{ start, end }`, each a `Date`, RFC 3339 text or milliseconds, at most 30 days
+  apart; `end` is now unless given. It gives about 500 points over the time asked, a minute
+  apart at the finest, and `max` comes at Polymarket's own resolution. A resolved market's
+  last point is where it settled: 1 for the outcome that won, 0 for one that lost.
 - **Time zones**: `zone("America/Chicago")` is the time now by that zone's clock, daylight
   saving followed: its `date`, `time`, `weekday`, `offset` like `-06:00`, `abbreviation`
   like `CST`, `dst` and `iso`. `zone(name, at)` reads another moment within a year of now.
@@ -95,7 +111,11 @@ Route. As for any failed item, the run fails, unless the node has **Continue on 
 on: then they go out of its `error` port. See
 [When items fail](/docs/guides/concepts/#when-items-fail).
 
-What the code writes with `console.log` or `ctx.log` goes to the server's log for now.
+Polythought keeps what the code writes with `console.log` or `ctx.log` on the node's run.
+Open the execution and select the node, and its **Output** tab lists the lines under
+**Logs**, with warnings and errors marked. A run keeps its first 100 lines, each cut past
+500 characters, and says how many more there were. Agents read them with `get_execution`,
+and they go to the server's log as well.
 
 ## After a code node
 

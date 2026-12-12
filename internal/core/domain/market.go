@@ -48,7 +48,8 @@ type Market struct {
 	CreatedAt       time.Time // when Polymarket listed it (D437); zero when unknown
 	StartsAt        time.Time // when it opens, as Polymarket has it; zero when unknown
 	EndsAt          time.Time
-	Tags            []string // what it is about, like Politics or Crypto
+	ClosedAt        time.Time // when it actually closed; zero while open, or when unknown
+	Tags            []string  // what it is about, like Politics or Crypto
 }
 
 type Outcome struct {

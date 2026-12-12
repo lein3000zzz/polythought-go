@@ -35,8 +35,32 @@ __all__ = [
     "ApprovalSigning",
     "Approvals",
     "ApprovePluginRequest",
+    "ArchivedTrades",
     "AskModelRequest",
     "AuthConfig",
+    "Backtest",
+    "BacktestApproximations",
+    "BacktestComparison",
+    "BacktestDatasetRequest",
+    "BacktestDifference",
+    "BacktestDrawdown",
+    "BacktestEquityPoint",
+    "BacktestExposure",
+    "BacktestFlag",
+    "BacktestList",
+    "BacktestMarket",
+    "BacktestPnL",
+    "BacktestProgress",
+    "BacktestReport",
+    "BacktestRequest",
+    "BacktestResults",
+    "BacktestRunCounts",
+    "BacktestSentCount",
+    "BacktestSentItem",
+    "BacktestSentPage",
+    "BacktestSummary",
+    "BacktestTrade",
+    "BacktestTradeStats",
     "BookLevel",
     "BrokenWorkflow",
     "CanvasPosition",
@@ -113,6 +137,7 @@ __all__ = [
     "LiveCaps",
     "LiveConfirm",
     "LiveConfirmRequest",
+    "LogLine",
     "LoggedOrder",
     "LoggedOrderPage",
     "LoginRequest",
@@ -121,6 +146,7 @@ __all__ = [
     "MLModelList",
     "MLModelURLRequest",
     "Market",
+    "MarketCaps",
     "MarketList",
     "MarketOutcome",
     "MarketTrade",
@@ -154,6 +180,7 @@ __all__ = [
     "OrderActor",
     "OrderBook",
     "OrderBookList",
+    "OrderClaim",
     "OrderFill",
     "OrderPage",
     "PaperAccount",
@@ -187,6 +214,7 @@ __all__ = [
     "RunCounts",
     "RunRequest",
     "RunStats",
+    "SentItem",
     "ServerVersion",
     "SessionKey",
     "SessionKeySigning",
@@ -213,7 +241,16 @@ __all__ = [
     "TemplateCustomNode",
     "TemplateInput",
     "TemplatePage",
+    "TestAccount",
     "TestMailRequest",
+    "TestNote",
+    "TestRun",
+    "TestRunRequest",
+    "TestTrade",
+    "TestTradeList",
+    "TestTradesRequest",
+    "TradeArchiveStatus",
+    "TradePick",
     "TraderResult",
     "TraderSummary",
     "TradingResult",
@@ -504,6 +541,28 @@ class ApprovePluginRequest(TypedDict):
     permissions: list[str]
 
 
+class ArchivedTrades(TypedDict):
+    # Complete says every trade of the window is held. Until it is, the pages may miss trades
+    # still being filled: ask again, or wait.
+    complete: bool
+    # Failed says why the market's last fill stopped short, if it did: asking again tries again.
+    failed: NotRequired[str]
+    # Filling says the archive is reading the market from Polymarket, or waiting for its turn to.
+    filling: bool
+    # HeldFrom is where the trades held without a gap up to until start: how far back the fill has
+    # got. Absent while none are held.
+    heldFrom: NotRequired[str]
+    # NextCursor is where the next page starts; absent on the last.
+    nextCursor: NotRequired[str]
+    # Since and Until are the window served: since no further back than the archive goes, until no
+    # later than a minute ago, as Polymarket takes some seconds to list a trade. Sent back as they
+    # are, they keep the window put while asking again or paging.
+    since: str
+    # Trades are the oldest first. Trades of the same second come in no particular order.
+    trades: list[MarketTrade]
+    until: str
+
+
 class AskModelRequest(TypedDict):
     # Items are JSON objects, one per answer wanted.
     items: list[dict[str, Any]]
@@ -521,6 +580,283 @@ class AuthConfig(TypedDict):
     registration: Literal["open", "invite", "closed"]
     # Requests says people without an invite can ask for one.
     requests: bool
+
+
+Backtest = TypedDict(
+    "Backtest",
+    {
+        "cash": "str",
+        "createdAt": "str",
+        "error": "NotRequired[str]",
+        "finishedAt": "NotRequired[str]",
+        "from": "str",
+        "id": "str",
+        "progress": "BacktestProgress",
+        "startedAt": "NotRequired[str]",
+        "status": "Literal[\"queued\", \"running\", \"succeeded\", \"failed\", \"cancelled\"]",
+        "summary": "NotRequired[BacktestSummary]",
+        "to": "str",
+        "workflowId": "str",
+        "workflowName": "str",
+        "workflowVersion": "int",
+    },
+)
+
+
+class BacktestApproximations(TypedDict):
+    flags: list[BacktestFlag]
+    # GrainSeconds is the step of the prices it went by; LagSeconds how late a price may be, as
+    # one counts only once its bucket ended.
+    grainSeconds: int
+    lagSeconds: int
+
+
+class BacktestComparison(TypedDict):
+    # A and B are each backtest's report, without its trades, and its equity curve, each point's
+    # normalized value its equity over its own starting cash.
+    a: BacktestReport
+    b: BacktestReport
+    # Differences say what they differ in beside what they came to: their workflows or versions,
+    # periods, starting cash and prices' grain.
+    differences: list[BacktestDifference]
+
+
+class BacktestDatasetRequest(TypedDict):
+    # Name is the new dataset's: lower-case letters, digits, - and _, up to 64.
+    name: str
+    # Table is what to save: trades, a row a trade; or equity, a row a point of its curve.
+    table: Literal["trades", "equity"]
+
+
+class BacktestDifference(TypedDict):
+    # Kind is what they differ in: workflow, two workflows; version, two versions of one; period;
+    # length, of the period; cash, the starting cash; grain, of the prices.
+    kind: Literal["workflow", "version", "period", "length", "cash", "grain"]
+    text: str
+
+
+class BacktestDrawdown(TypedDict):
+    # Bottom is when it was lowest.
+    bottom: NotRequired[str]
+    dollars: str
+    # End is when it got back to the high; absent if it never did.
+    end: NotRequired[str]
+    high: str
+    low: str
+    # Percent is the fall over the high, in percent.
+    percent: str
+    # Start is when it was at the high, before the fall; absent with no fall.
+    start: NotRequired[str]
+
+
+class BacktestEquityPoint(TypedDict):
+    at: str
+    cash: str
+    equity: str
+    # Normalized is equity over the starting cash: 1 where it started.
+    normalized: str
+
+
+class BacktestExposure(TypedDict):
+    at: NotRequired[str]
+    dollars: str
+    # Percent is of the starting cash.
+    percent: str
+
+
+class BacktestFlag(TypedDict):
+    # Count is how many times it happened.
+    count: int
+    # Kind: lookahead, something read as it is now; live, a node run live, seeing today; skipped,
+    # a node skipped; assumedFill, a fill at the historical price plus the assumed spread;
+    # recordedFill, a fill against a recorded best bid or ask; noTrades, no past trades to fill
+    # against; queue, a resting order with no recorded depth; copySizing, a trader's portfolio
+    # value as it is now; dropped, a schedule's time passed over; assumedBook, a book made of the
+    # historical price; reconstructed, a trader's positions rebuilt from their trades; weather,
+    # the weather as it was read with a limit, such as a forecast from an earlier run; note,
+    # anything else.
+    kind: Literal["lookahead", "live", "skipped", "assumedFill", "recordedFill", "noTrades", "queue", "copySizing", "dropped", "assumedBook", "reconstructed", "weather", "note"]
+    # NodeID is the node it is about; absent for the whole backtest.
+    nodeId: NotRequired[str]
+    text: str
+
+
+class BacktestList(TypedDict):
+    backtests: list[Backtest]
+    nextCursor: NotRequired[str]
+
+
+class BacktestMarket(TypedDict):
+    # dollars spent on its shares, fees included
+    bought: str
+    fees: str
+    marketId: str
+    open: int
+    pnl: str
+    question: str
+    realized: str
+    trades: int
+    unrealized: str
+
+
+class BacktestPnL(TypedDict):
+    # Fees are every fee it paid, counted in the costs and proceeds above.
+    fees: str
+    # Realized is what its sales and payouts made over what the shares cost.
+    realized: str
+    # ReturnPercent is Total over the starting cash, in percent.
+    returnPercent: str
+    # Total is its end equity less its starting cash.
+    total: str
+    # Unrealized is what the shares still held at the end were worth then, at their last price
+    # known, over what they cost.
+    unrealized: str
+
+
+class BacktestProgress(TypedDict):
+    # At is the simulated time it has reached; absent before it starts.
+    at: NotRequired[str]
+    # Percent is how much of its period it has replayed, 0 to 100.
+    percent: int
+    runs: int
+
+
+class BacktestReport(TypedDict):
+    backtest: Backtest
+    # Equity is its equity curve so far, the oldest first: in each hour of its simulated time
+    # (wider for a period over 100 days), the last valuation, and the highest and lowest where
+    # they are others. It is valued after each run, fill and payout, and each hour while it holds
+    # something or has orders resting.
+    equity: list[BacktestEquityPoint]
+    # Report is what it came to, worked out as it ended; absent before then, and for one that
+    # never started.
+    report: NotRequired[BacktestResults]
+
+
+BacktestRequest = TypedDict(
+    "BacktestRequest",
+    {
+        "cash": "NotRequired[str]",
+        "from": "str",
+        "to": "str",
+        "version": "NotRequired[int]",
+    },
+)
+
+
+class BacktestResults(TypedDict):
+    # Approximations are where it could not be wholly true to the past: the prices' grain and lag,
+    # and every flag with how many times it happened.
+    approximations: BacktestApproximations
+    drawdown: BacktestDrawdown
+    exposure: BacktestExposure
+    # Markets are its profit and loss by market, the largest gain or loss first.
+    markets: list[BacktestMarket]
+    # OrdersKept is how many of its orders its orders download has, at most 20,000.
+    ordersKept: int
+    pnl: BacktestPnL
+    runs: BacktestRunCounts
+    # Sent is what its runs would have sent, counted by node and kind, the most first.
+    sent: list[BacktestSentCount]
+    tradeStats: BacktestTradeStats
+    # Trades are its trades, the first opened first, at most 10,000. A trade is a position in one
+    # outcome of a market, from the buy that opened it to the sale or payout that closed it. The
+    # comparison leaves them out.
+    trades: list[BacktestTrade]
+
+
+class BacktestRunCounts(TypedDict):
+    # Cancelled are runs stopped: a Wait past the period's end, say.
+    cancelled: int
+    failed: int
+    # Skipped are the runs in which a node set to skip in backtests was skipped; SkippedNodes how
+    # many times such a node was.
+    skipped: int
+    skippedNodes: int
+    succeeded: int
+    total: int
+
+
+class BacktestSentCount(TypedDict):
+    count: int
+    kind: Literal["telegram", "question", "webhook", "http", "dataset", "agentTask"]
+    nodeId: str
+
+
+class BacktestSentItem(TypedDict):
+    # RunID is the run it is on, an execution of the workflow's.
+    runId: str
+    sent: SentItem
+
+
+class BacktestSentPage(TypedDict):
+    items: list[BacktestSentItem]
+    nextCursor: NotRequired[str]
+
+
+class BacktestSummary(TypedDict):
+    # Cash is its paper cash at the end.
+    cash: str
+    # EndEquity is its cash and its open positions, each at its last price known at the end.
+    endEquity: str
+    fills: int
+    # Flags are where it could not be wholly true to the past.
+    flags: list[BacktestFlag]
+    # GrainSeconds is the step of the prices it went by: the finest Polymarket keeps for its
+    # period, a minute for the last 7 days, 5 minutes for 60, 30 for 90, 3 hours beyond. A price
+    # counts only once its bucket ended, so its prices lag by up to one bucket.
+    grainSeconds: int
+    orders: int
+    # Payouts are its holdings paid out as their markets resolved, at 1 or 0 a share.
+    payouts: int
+    # PnL is its end equity less its start cash.
+    pnl: str
+    runs: int
+    startCash: str
+    # Stopped says why it ended before its period did, if it did.
+    stopped: NotRequired[str]
+
+
+class BacktestTrade(TypedDict):
+    # shares
+    bought: str
+    closed: NotRequired[str]
+    # ClosedBy is sale or payout; absent while it is open.
+    closedBy: NotRequired[Literal["sale", "payout"]]
+    # Cost is what the shares bought cost, fees included.
+    cost: str
+    fees: str
+    # Held and Value are the shares still held at the end and their worth then.
+    held: str
+    marketId: str
+    open: bool
+    opened: str
+    outcome: str
+    # PnL is Proceeds less Cost; for one still open, Proceeds and Value less Cost.
+    pnl: str
+    # Proceeds are what sales and payouts brought, fees taken off.
+    proceeds: str
+    # Question and Outcome are as Polymarket has them now; empty where not known.
+    question: str
+    # shares, those paid out included
+    sold: str
+    tokenId: str
+    value: str
+
+
+class BacktestTradeStats(TypedDict):
+    # AvgLoss is a loss's average, below zero.
+    avgLoss: str
+    avgWin: str
+    closed: int
+    losses: int
+    # Open are the trades still open at the end, counted apart from the rest.
+    open: int
+    # OpenPnL is the open trades' profit and loss at the end.
+    openPnl: str
+    # WinRatePercent is wins over closed trades, in percent; one even is neither.
+    winRatePercent: str
+    wins: int
 
 
 class BookLevel(TypedDict):
@@ -908,6 +1244,8 @@ class Execution(TypedDict):
     runs: list[NodeRun]
     startedAt: str
     status: Literal["running", "waiting", "succeeded", "failed", "cancelled"]
+    # Test is what a test run did instead of acting; absent for a real run.
+    test: NotRequired[TestRun]
     triggeredBy: str
     # WaitingOn is the node a waiting execution paused at, and WaitingUntil when the wait ends at
     # the latest.
@@ -1229,10 +1567,18 @@ class LiveConfirmRequest(TypedDict):
     run: NotRequired[bool]
 
 
+class LogLine(TypedDict):
+    level: Literal["log", "info", "warn", "error"]
+    text: str
+
+
 class LoggedOrder(TypedDict):
     at: str
     # By is the agent or token behind its run when it was placed; absent for you.
     by: NotRequired[Actor]
+    # Claims are the places its item took in a Throttle or Only new that counts items once their
+    # orders fill, and whether this order counted them; absent for none.
+    claims: NotRequired[list[OrderClaim]]
     deleted: bool
     dollars: NotRequired[str]
     executionId: NotRequired[str]
@@ -1249,6 +1595,10 @@ class LoggedOrder(TypedDict):
     price: str
     # Question and Outcome name its market and outcome, when known.
     question: NotRequired[str]
+    # QueueAhead is, for a paper order that rested on the book, the shares ahead of it in the
+    # queue at its price: trades at its price use them up before it fills. Kept as it last stood
+    # once the order ended; absent for other orders.
+    queueAhead: NotRequired[str]
     reason: NotRequired[str]
     # Shares asked for, or for a buy of dollars, Dollars.
     shares: NotRequired[str]
@@ -1354,6 +1704,11 @@ class Market(TypedDict):
     volume24h: str
 
 
+class MarketCaps(TypedDict):
+    live: NotRequired[str]
+    paper: NotRequired[str]
+
+
 class MarketList(TypedDict):
     markets: list[Market]
 
@@ -1456,6 +1811,10 @@ class NodeRun(TypedDict):
     finishedAt: NotRequired[str]
     # items per input port
     input: NotRequired[dict[str, int]]
+    # Logs are the lines the node wrote as it ran, such as a code node's ctx.log calls: the first
+    # 100, each cut short. The text is the code's, and may repeat what it read. Execution lists
+    # leave them out.
+    logs: NotRequired[list[LogLine]]
     nodeId: str
     # items per output port
     output: NotRequired[dict[str, int]]
@@ -1642,6 +2001,9 @@ class Order(TypedDict):
     at: str
     # By is the agent or token behind its run when it was placed; absent for you.
     by: NotRequired[Actor]
+    # Claims are the places its item took in a Throttle or Only new that counts items once their
+    # orders fill, and whether this order counted them; absent for none.
+    claims: NotRequired[list[OrderClaim]]
     dollars: NotRequired[str]
     executionId: NotRequired[str]
     # ExpiresAt is when a GTD's rest is cancelled.
@@ -1654,6 +2016,10 @@ class Order(TypedDict):
     postOnly: bool
     # Price is the limit: the most a buy pays per share, the least a sell takes.
     price: str
+    # QueueAhead is, for a paper order that rested on the book, the shares ahead of it in the
+    # queue at its price: trades at its price use them up before it fills. Kept as it last stood
+    # once the order ended; absent for other orders.
+    queueAhead: NotRequired[str]
     reason: NotRequired[str]
     # Shares asked for, or for a buy of dollars, Dollars.
     shares: NotRequired[str]
@@ -1693,6 +2059,19 @@ class OrderBook(TypedDict):
 class OrderBookList(TypedDict):
     # Books are in the order the tokens were asked for, null for a token without one.
     books: list[OrderBook]
+
+
+class OrderClaim(TypedDict):
+    # when the item passed the node
+    at: str
+    # Key is the value the node counts it under, such as a trader's address; empty when it counts
+    # all items together.
+    key: str
+    nodeId: str
+    # State pending: the order may still fill, and the item counts meanwhile. counted: it filled,
+    # at least in part, so the item counts. released: it ended with nothing filled, so it counted
+    # nothing.
+    state: Literal["pending", "counted", "released"]
 
 
 class OrderFill(TypedDict):
@@ -1973,7 +2352,14 @@ class RunCounts(TypedDict):
 
 
 class RunRequest(TypedDict):
-    # Trigger is the trigger node to start from; left out means the manual trigger.
+    # Body is the body of the call an inbound webhook trigger runs as if it had: any JSON, read as
+    # a real call's would be. For inbound webhook triggers only.
+    body: NotRequired[Any]
+    # Query is that call's query, each name's values. For inbound webhook triggers only.
+    query: NotRequired[dict[str, list[str]]]
+    # Trigger is the trigger node to start from; left out means the only manual trigger, or else
+    # the only schedule, or else the only inbound webhook, and with a body or a query, the only
+    # inbound webhook.
     trigger: NotRequired[str]
 
 
@@ -1983,6 +2369,22 @@ class RunStats(TypedDict):
     # Last is the latest run; absent when none is kept.
     last: NotRequired[LastRun]
     week: RunCounts
+
+
+class SentItem(TypedDict):
+    at: str
+    # Headers name the headers it would have sent; their values are not kept.
+    headers: NotRequired[list[str]]
+    # Kind is what it is: a Telegram message or question, a webhook's POST, an HTTP request that
+    # could change something, rows for a dataset, or a task for your agents.
+    kind: Literal["telegram", "question", "webhook", "http", "dataset", "agentTask"]
+    # Method is an HTTP request's.
+    method: NotRequired[str]
+    nodeId: str
+    # Payload is all it would have sent: a message, a body, rows.
+    payload: NotRequired[Any]
+    # To is where it would have gone: an address, a dataset, your Telegram.
+    to: str
 
 
 class ServerVersion(TypedDict):
@@ -2223,9 +2625,116 @@ class TemplatePage(TypedDict):
     templates: list[Template]
 
 
+class TestAccount(TypedDict):
+    cash: str
+    holdings: list[Holding]
+    orders: list[Order]
+    startedWith: str
+
+
 class TestMailRequest(TypedDict):
     # To is the address the test email goes to.
     to: str
+
+
+class TestNote(TypedDict):
+    nodeId: str
+    text: str
+
+
+class TestRun(TypedDict):
+    # Account is the paper account made for it, thrown away after: its orders, and the cash and
+    # holdings they left.
+    account: TestAccount
+    # BacktestID is the backtest it is a run of; absent for a test run. A backtest's runs share
+    # one paper account: account is it as this run left it, its orders those placed or changed
+    # since the run before, the past's fills between runs included.
+    backtestId: NotRequired[str]
+    # Draft says it ran a graph not saved.
+    draft: NotRequired[bool]
+    # Notes say where it went otherwise than a real run would, node by node.
+    notes: list[TestNote]
+    # Sent is what it would have sent, in order, kept instead.
+    sent: list[SentItem]
+
+
+class TestRunRequest(TypedDict):
+    # Answers are what to answer the nodes that ask, by node ID: a Telegram question with a
+    # button's text, or its index from 0; a Local agent with what your agents would answer. A node
+    # that asks with no answer here stops the run there.
+    answers: NotRequired[dict[str, Any]]
+    # Body and Query are the call an inbound webhook trigger runs as if it had.
+    body: NotRequired[Any]
+    # Item is what the trigger would have emitted: one item's fields, or a list of items, held to
+    # the fields the trigger emits. Manual and schedule triggers need none, an inbound webhook
+    # takes body and query instead, and a Wallet activity trigger may pick a trade instead.
+    item: NotRequired[Any]
+    # Port is the trigger's output the item goes out of; left out, its first.
+    port: NotRequired[str]
+    query: NotRequired[dict[str, list[str]]]
+    # Trade picks one of the followed traders' recent trades for a Wallet activity trigger to
+    # replay; left out with no item, it replays the latest the trigger would start on.
+    trade: NotRequired[TradePick]
+    # Trigger is the trigger node to start from; left out means the only one.
+    trigger: NotRequired[str]
+    # Workflow is the graph to test, not saved, such as the editor's draft; left out tests the
+    # workflow as saved. Its name may be left empty.
+    workflow: NotRequired[WorkflowDefinition]
+
+
+class TestTrade(TypedDict):
+    at: str
+    dollars: str
+    # Item is the item the trigger would have started the workflow with.
+    item: dict[str, Any]
+    # Key picks it for a test run.
+    key: str
+    marketId: NotRequired[str]
+    outcome: NotRequired[str]
+    price: str
+    question: NotRequired[str]
+    shares: str
+    side: Literal["buy", "sell"]
+    # Skip says why the trigger would have skipped it; a test run replays it all the same.
+    skip: NotRequired[str]
+    tokenId: str
+    trader: str
+    traderLabel: str
+    traderName: NotRequired[str]
+
+
+class TestTradeList(TypedDict):
+    trades: list[TestTrade]
+
+
+class TestTradesRequest(TypedDict):
+    # Trader narrows them to one followed trader's, by address.
+    trader: NotRequired[str]
+    # Trigger is the Wallet activity trigger; left out means the only trigger.
+    trigger: NotRequired[str]
+    # Workflow is the graph, not saved, whose trigger to read; left out, the saved one's.
+    workflow: NotRequired[WorkflowDefinition]
+
+
+class TradeArchiveStatus(TypedDict):
+    # Bytes is what the trades take as the cap counts them; Disk what the archive's tables take on
+    # disk, space freed but not yet reused included.
+    bytes: int
+    cap: int
+    disk: int
+    markets: int
+    queued: int
+    # Running and Queued are the markets being read from Polymarket now, and those waiting for
+    # their turn.
+    running: int
+    trades: int
+
+
+class TradePick(TypedDict):
+    # Key is the trade's, as the trades list gives it; left out, their latest.
+    key: NotRequired[str]
+    # Trader is their address; left out, any trader the trigger follows.
+    trader: NotRequired[str]
 
 
 class TraderResult(TypedDict):
@@ -2451,6 +2960,9 @@ class User(TypedDict):
     # orders.
     liveStopped: bool
     liveStoppedAt: NotRequired[str]
+    # MarketCaps are the most all your workflows together may put in any one market: yours, in /me
+    # only.
+    marketCaps: NotRequired[MarketCaps]
     mayUseData: bool
     # MayWriteCode says whether they may write code now, as code access and CodeChosen have it.
     mayWriteCode: bool
@@ -2577,6 +3089,9 @@ class WorkerTask(TypedDict):
     id: str
     # Items are the asker's, one answer each.
     items: list[Any]
+    # Now is the time a backtest asks at, on its simulated clock: answer as of then, as far as the
+    # model can. Absent for a real run, which asks now.
+    now: NotRequired[str]
     # Schema is what each answer is to keep to, if any.
     schema: NotRequired[Any]
 

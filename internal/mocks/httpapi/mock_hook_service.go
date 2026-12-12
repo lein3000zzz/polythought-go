@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/hooks"
 	mock "github.com/stretchr/testify/mock"
 )
@@ -49,8 +50,8 @@ func (_m *MockHookService) EXPECT() *MockHookService_Expecter {
 }
 
 // Address provides a mock function for the type MockHookService
-func (_mock *MockHookService) Address(ctx context.Context, owner domain.UserID, workflow domain.WorkflowID, node domain.NodeID) (hooks.Address, error) {
-	ret := _mock.Called(ctx, owner, workflow, node)
+func (_mock *MockHookService) Address(ctx context.Context, p auth.Principal, workflow domain.WorkflowID, node domain.NodeID) (hooks.Address, error) {
+	ret := _mock.Called(ctx, p, workflow, node)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Address")
@@ -58,16 +59,16 @@ func (_mock *MockHookService) Address(ctx context.Context, owner domain.UserID, 
 
 	var r0 hooks.Address
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, domain.WorkflowID, domain.NodeID) (hooks.Address, error)); ok {
-		return returnFunc(ctx, owner, workflow, node)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID) (hooks.Address, error)); ok {
+		return returnFunc(ctx, p, workflow, node)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, domain.WorkflowID, domain.NodeID) hooks.Address); ok {
-		r0 = returnFunc(ctx, owner, workflow, node)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID) hooks.Address); ok {
+		r0 = returnFunc(ctx, p, workflow, node)
 	} else {
 		r0 = ret.Get(0).(hooks.Address)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, domain.WorkflowID, domain.NodeID) error); ok {
-		r1 = returnFunc(ctx, owner, workflow, node)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID) error); ok {
+		r1 = returnFunc(ctx, p, workflow, node)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -81,22 +82,22 @@ type MockHookService_Address_Call struct {
 
 // Address is a helper method to define mock.On call
 //   - ctx context.Context
-//   - owner domain.UserID
+//   - p auth.Principal
 //   - workflow domain.WorkflowID
 //   - node domain.NodeID
-func (_e *MockHookService_Expecter) Address(ctx any, owner any, workflow any, node any) *MockHookService_Address_Call {
-	return &MockHookService_Address_Call{Call: _e.mock.On("Address", ctx, owner, workflow, node)}
+func (_e *MockHookService_Expecter) Address(ctx any, p any, workflow any, node any) *MockHookService_Address_Call {
+	return &MockHookService_Address_Call{Call: _e.mock.On("Address", ctx, p, workflow, node)}
 }
 
-func (_c *MockHookService_Address_Call) Run(run func(ctx context.Context, owner domain.UserID, workflow domain.WorkflowID, node domain.NodeID)) *MockHookService_Address_Call {
+func (_c *MockHookService_Address_Call) Run(run func(ctx context.Context, p auth.Principal, workflow domain.WorkflowID, node domain.NodeID)) *MockHookService_Address_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 domain.UserID
+		var arg1 auth.Principal
 		if args[1] != nil {
-			arg1 = args[1].(domain.UserID)
+			arg1 = args[1].(auth.Principal)
 		}
 		var arg2 domain.WorkflowID
 		if args[2] != nil {
@@ -121,7 +122,7 @@ func (_c *MockHookService_Address_Call) Return(address hooks.Address, err error)
 	return _c
 }
 
-func (_c *MockHookService_Address_Call) RunAndReturn(run func(ctx context.Context, owner domain.UserID, workflow domain.WorkflowID, node domain.NodeID) (hooks.Address, error)) *MockHookService_Address_Call {
+func (_c *MockHookService_Address_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, workflow domain.WorkflowID, node domain.NodeID) (hooks.Address, error)) *MockHookService_Address_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -211,8 +212,8 @@ func (_c *MockHookService_Call_Call) RunAndReturn(run func(ctx context.Context, 
 }
 
 // Renew provides a mock function for the type MockHookService
-func (_mock *MockHookService) Renew(ctx context.Context, owner domain.UserID, workflow domain.WorkflowID, node domain.NodeID) (hooks.Address, error) {
-	ret := _mock.Called(ctx, owner, workflow, node)
+func (_mock *MockHookService) Renew(ctx context.Context, p auth.Principal, workflow domain.WorkflowID, node domain.NodeID) (hooks.Address, error) {
+	ret := _mock.Called(ctx, p, workflow, node)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Renew")
@@ -220,16 +221,16 @@ func (_mock *MockHookService) Renew(ctx context.Context, owner domain.UserID, wo
 
 	var r0 hooks.Address
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, domain.WorkflowID, domain.NodeID) (hooks.Address, error)); ok {
-		return returnFunc(ctx, owner, workflow, node)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID) (hooks.Address, error)); ok {
+		return returnFunc(ctx, p, workflow, node)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.UserID, domain.WorkflowID, domain.NodeID) hooks.Address); ok {
-		r0 = returnFunc(ctx, owner, workflow, node)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID) hooks.Address); ok {
+		r0 = returnFunc(ctx, p, workflow, node)
 	} else {
 		r0 = ret.Get(0).(hooks.Address)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.UserID, domain.WorkflowID, domain.NodeID) error); ok {
-		r1 = returnFunc(ctx, owner, workflow, node)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, domain.NodeID) error); ok {
+		r1 = returnFunc(ctx, p, workflow, node)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -243,22 +244,22 @@ type MockHookService_Renew_Call struct {
 
 // Renew is a helper method to define mock.On call
 //   - ctx context.Context
-//   - owner domain.UserID
+//   - p auth.Principal
 //   - workflow domain.WorkflowID
 //   - node domain.NodeID
-func (_e *MockHookService_Expecter) Renew(ctx any, owner any, workflow any, node any) *MockHookService_Renew_Call {
-	return &MockHookService_Renew_Call{Call: _e.mock.On("Renew", ctx, owner, workflow, node)}
+func (_e *MockHookService_Expecter) Renew(ctx any, p any, workflow any, node any) *MockHookService_Renew_Call {
+	return &MockHookService_Renew_Call{Call: _e.mock.On("Renew", ctx, p, workflow, node)}
 }
 
-func (_c *MockHookService_Renew_Call) Run(run func(ctx context.Context, owner domain.UserID, workflow domain.WorkflowID, node domain.NodeID)) *MockHookService_Renew_Call {
+func (_c *MockHookService_Renew_Call) Run(run func(ctx context.Context, p auth.Principal, workflow domain.WorkflowID, node domain.NodeID)) *MockHookService_Renew_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 domain.UserID
+		var arg1 auth.Principal
 		if args[1] != nil {
-			arg1 = args[1].(domain.UserID)
+			arg1 = args[1].(auth.Principal)
 		}
 		var arg2 domain.WorkflowID
 		if args[2] != nil {
@@ -283,7 +284,7 @@ func (_c *MockHookService_Renew_Call) Return(address hooks.Address, err error) *
 	return _c
 }
 
-func (_c *MockHookService_Renew_Call) RunAndReturn(run func(ctx context.Context, owner domain.UserID, workflow domain.WorkflowID, node domain.NodeID) (hooks.Address, error)) *MockHookService_Renew_Call {
+func (_c *MockHookService_Renew_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, workflow domain.WorkflowID, node domain.NodeID) (hooks.Address, error)) *MockHookService_Renew_Call {
 	_c.Call.Return(run)
 	return _c
 }
