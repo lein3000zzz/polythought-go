@@ -18,6 +18,30 @@ Every alert is encrypted for the phone it goes to, the same way for both: Web Pu
 encryption (RFC 8291), with a key the phone made, which never leaves it, and a secret it
 shares only with your server. The relay, FCM and the distributor carry only ciphertext.
 
+## How a phone registers
+
+A phone takes alerts once the user turns them on in the app. The app makes the key and the
+secret, and sends them to the server with its FCM token or its UnifiedPush endpoint:
+`PUT /api/v1/me/devices/{id}/push`, with the phone's own token. Only the phone itself may do
+this, never a browser, an API token or another phone. The server keeps one target for each
+phone, with the secret sealed. The app registers again whenever FCM renews its token or the
+distributor changes its endpoint, and the new target replaces the old one.
+`DELETE /api/v1/me/devices/{id}/push` turns alerts off.
+
+The server checks what a phone gives. The key must be an uncompressed P-256 point and the
+secret 16 bytes, both in base64url. An FCM token must be 32 to 2048 letters, digits and
+`: _ -`. An endpoint must be https, at most 2048 characters, with no user or password in it.
+
+**Settings → Devices** shows how each phone takes alerts: Firebase, UnifiedPush, or off. It
+never shows a token or an endpoint. From there, or from the phone itself,
+`POST /api/v1/me/devices/{id}/push/test` sends a test alert at once. It answers whether the
+relay or the endpoint took the alert, or why not, so a user can tell where delivery stops.
+A phone takes three tests at once, then one a minute.
+
+Revoking a phone drops its target, and so does changing the password, which signs every phone
+out. A phone signed out because it was not used for so long keeps its target until the server
+removes the phone, a week later.
+
 ## The settings
 
 Under **Admin → Config → Phone alerts**:
@@ -35,9 +59,9 @@ Under **Admin → Config → Phone alerts**:
   it to register again.
 
 UnifiedPush endpoints are addresses the phones give, so the server treats them as it treats
-webhooks: public addresses only, checked as each connection is made, unless **Private
-addresses** under Network allows the server's own network; plain http only inside it;
-through the outbound proxy; never following a redirect. An endpoint that answers 404 or 410
+webhooks: https only, public addresses only, checked as each connection is made, unless
+**Private addresses** under Network allows the server's own network; through the outbound
+proxy; never following a redirect. An endpoint that answers 404 or 410
 is dropped, and so is an FCM phone the relay reports gone, so a phone that removed the app
 is not sent to again.
 
