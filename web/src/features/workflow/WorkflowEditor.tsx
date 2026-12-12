@@ -8,9 +8,9 @@ import {
   useEdgesState,
   useNodesState,
   useReactFlow,
-  type EdgeChange,
+  type EdgeChangeset,
   type IsValidConnection,
-  type NodeChange,
+  type NodeChangeset,
   type OnConnect,
   type XYPosition,
 } from '@xyflow/react'
@@ -142,8 +142,9 @@ const viewNames: Record<View, string> = { canvas: 'Canvas', code: 'Code', tradin
 // A new workflow starts with this trigger, the one "Run" uses.
 const manualTrigger = 'trigger.manual'
 
-// Fitting never zooms in past 100%, so a small workflow is not blown up.
-const fitViewOptions = { padding: 0.2, maxZoom: 1 }
+// Fitting never zooms in past 100%, so a small workflow is not blown up. The margin is a
+// share of the canvas on each side: a bare number would be pixels.
+const fitViewOptions = { padding: '8%', maxZoom: 1 } as const
 
 // New nodes are placed by their top-left corner; these centre them on the target point.
 const nodeOffset = { x: 120, y: 40 }
@@ -708,11 +709,12 @@ function Editor({ workflow, types, onReload }: Props) {
     }
   }
 
-  function handleNodesChange(changes: NodeChange<FlowNode>[]) {
+  function handleNodesChange(changes: NodeChangeset<FlowNode>) {
     // A step before nodes go, before a drag moves them, and before a nudge, nudging on
     // joining it; selecting and measuring are no change.
-    const moved = changes.filter((c) => c.type === 'position')
-    if (changes.some((c) => c.type === 'remove')) {
+    const moved = changes.getByType('position')
+    const removed = changes.getByType('remove').map((c) => c.id)
+    if (removed.length > 0) {
       record(`delete:${deleting.current}`)
     } else if (moved.some((c) => c.dragging)) {
       if (!dragging.current) record()
@@ -724,14 +726,13 @@ function Editor({ workflow, types, onReload }: Props) {
 
     onNodesChange(changes)
 
-    const removed = changes.flatMap((c) => (c.type === 'remove' ? [c.id] : []))
     if (removed.length > 0) {
       setProblems((ps) => ps.filter((p) => !p.nodeId || !removed.includes(p.nodeId)))
     }
   }
 
-  function handleEdgesChange(changes: EdgeChange<FlowEdge>[]) {
-    if (changes.some((c) => c.type === 'remove')) record(`delete:${deleting.current}`)
+  function handleEdgesChange(changes: EdgeChangeset<FlowEdge>) {
+    if (changes.getByType('remove').length > 0) record(`delete:${deleting.current}`)
     onEdgesChange(changes)
   }
 
@@ -997,7 +998,7 @@ function Editor({ workflow, types, onReload }: Props) {
                   }}
                 >
                   <ReactFlow
-                    colorMode={theme}
+                    forceColorMode={theme}
                     nodes={nodes}
                     edges={edges}
                     nodeTypes={nodeTypes}
@@ -1006,6 +1007,8 @@ function Editor({ workflow, types, onReload }: Props) {
                     onConnect={onConnect}
                     isValidConnection={isValidConnection}
                     deleteKeyCode={null}
+                    // Connections stay under the nodes when they or their nodes are selected.
+                    elevateEdgesOnSelect={false}
                     fitView
                     fitViewOptions={fitViewOptions}
                   >

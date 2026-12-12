@@ -285,7 +285,7 @@ describe('workflows page', () => {
     expect(card('Whale alert').style.transform).toBe('')
 
     fireEvent.pointerMove(card('Spread watch'), { ...pointer, clientX: 20, clientY: 50 })
-    expect(card('Whale alert').style.transform).toBe('translate(300px, 0px)')
+    expect(card('Whale alert').style.transform).toBe('translate(300px)')
     expect(card('Spread watch')).toHaveAttribute('data-dragging')
 
     fireEvent.pointerUp(card('Spread watch'), pointer)
@@ -302,7 +302,7 @@ describe('workflows page', () => {
     sits('Whale alert', 300)
     fireEvent.pointerDown(card('Whale alert'), { ...pointer, clientX: 310, clientY: 50 })
     fireEvent.pointerMove(card('Whale alert'), { ...pointer, clientX: 20, clientY: 50 })
-    expect(card('Spread watch').style.transform).toBe('translate(300px, 0px)')
+    expect(card('Spread watch').style.transform).toBe('translate(300px)')
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(card('Spread watch').style.transform).toBe(''))
 
