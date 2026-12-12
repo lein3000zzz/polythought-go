@@ -178,22 +178,26 @@ func (agents) Around(domain.UserID) bool { return true }
 // no, which opened on May 20, and closes and resolves to yes as closes says. Its price is
 // as price says, a point every bucket; a resolved one's history ends with its settlement.
 type pastMarket struct {
-	mu     sync.Mutex
-	starts time.Time
-	closes time.Time // zero: still open
-	price  func(token domain.TokenID, t time.Time) decimal.Decimal
-	asked  []ports.PriceHistoryFilter
-	trades []domain.Trade
-	worth  decimal.Decimal
-	fee    decimal.Decimal
+	mu         sync.Mutex
+	starts     time.Time
+	closes     time.Time // zero: still open
+	price      func(token domain.TokenID, t time.Time) decimal.Decimal
+	asked      []ports.PriceHistoryFilter
+	trades     []domain.Trade
+	worth      decimal.Decimal
+	fee        decimal.Decimal
+	archiveOff bool // the trade archive is off
 }
 
 func newPastMarket() *pastMarket {
 	return &pastMarket{
 		starts: time.Date(2026, 5, 20, 0, 0, 0, 0, time.UTC),
 		price: func(token domain.TokenID, t time.Time) decimal.Decimal {
-			if token == "no" {
+			switch token {
+			case "no":
 				return d("0.60")
+			case "up", "down":
+				return d("0.30")
 			}
 
 			return d("0.40")
@@ -218,31 +222,52 @@ func (m *pastMarket) market() domain.Market {
 	return mk
 }
 
+// second is a second market, m2, of tokens up and down, which never closes.
+func second(starts time.Time) domain.Market {
+	return domain.Market{
+		ID: "m2", Slug: "temp", Question: "Up or down?", Status: domain.MarketOpen, AcceptingOrders: true,
+		TickSize: d("0.01"), MinOrderSize: d("1"), StartsAt: starts, EndsAt: time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC),
+		Outcomes: []domain.Outcome{{TokenID: "up", Label: "Up", Price: d("0.5")}, {TokenID: "down", Label: "Down", Price: d("0.5")}},
+	}
+}
+
 func (m *pastMarket) ListMarkets(_ context.Context, f ports.MarketFilter) (ports.Page[domain.Market], error) {
-	mk := m.market()
-	closed := !mk.ClosedAt.IsZero()
+	var out []domain.Market
 
-	if f.Closed != nil && *f.Closed != closed || f.Closed == nil && closed {
-		return ports.Page[domain.Market]{}, nil
+	for _, mk := range []domain.Market{m.market(), second(m.starts)} {
+		closed := !mk.ClosedAt.IsZero()
+
+		if f.Closed != nil && *f.Closed != closed || f.Closed == nil && closed {
+			continue
+		}
+
+		if len(f.TokenIDs) > 0 && !slices.ContainsFunc(f.TokenIDs, func(t domain.TokenID) bool { return slices.Contains(mk.TokenIDs(), t) }) {
+			continue
+		}
+
+		if len(f.TokenIDs) == 0 && mk.ID == "m2" {
+			continue // lists show m1 alone
+		}
+
+		if !f.StartsBefore.IsZero() && mk.StartsAt.After(f.StartsBefore) {
+			continue
+		}
+
+		out = append(out, mk)
 	}
 
-	if len(f.TokenIDs) > 0 && !slices.ContainsFunc(f.TokenIDs, func(t domain.TokenID) bool { return t == "yes" || t == "no" }) {
-		return ports.Page[domain.Market]{}, nil
-	}
-
-	if !f.StartsBefore.IsZero() && mk.StartsAt.After(f.StartsBefore) {
-		return ports.Page[domain.Market]{}, nil
-	}
-
-	return ports.Page[domain.Market]{Items: []domain.Market{mk}}, nil
+	return ports.Page[domain.Market]{Items: out}, nil
 }
 
 func (m *pastMarket) GetMarket(_ context.Context, id domain.MarketID) (domain.Market, error) {
-	if id != "m1" {
-		return domain.Market{}, domain.ErrNotFound
+	switch id {
+	case "m1":
+		return m.market(), nil
+	case "m2":
+		return second(m.starts), nil
 	}
 
-	return m.market(), nil
+	return domain.Market{}, domain.ErrNotFound
 }
 
 func (m *pastMarket) GetMarketBySlug(ctx context.Context, _ string) (domain.Market, error) {
@@ -284,7 +309,7 @@ func (m *pastMarket) PriceHistory(_ context.Context, f ports.PriceHistoryFilter)
 		out = append(out, domain.PricePoint{At: t, Price: m.price(f.TokenID, t)})
 	}
 
-	if !m.closes.IsZero() {
+	if !m.closes.IsZero() && (f.TokenID == "yes" || f.TokenID == "no") {
 		final := d("1")
 		if f.TokenID == "no" {
 			final = d("0")
@@ -318,6 +343,31 @@ func (m *pastMarket) OrderBooks(_ context.Context, tokens ...domain.TokenID) ([]
 	}
 
 	return out, nil
+}
+
+// ArchivedTrades are the market's trades in the window, all held, unless the archive is off.
+func (m *pastMarket) ArchivedTrades(_ context.Context, q ports.ArchiveQuery) (ports.ArchivePage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.archiveOff {
+		return ports.ArchivePage{}, domain.ErrTradeArchiveOff
+	}
+
+	since, until := q.Since.Truncate(time.Second), q.Until.Truncate(time.Second)
+	page := ports.ArchivePage{Trades: []domain.Trade{}, Since: since, Until: until, Complete: true, HeldFrom: since}
+
+	for _, t := range m.trades {
+		if t.MarketID == q.Market && !t.At.Before(since) && !t.At.After(until) {
+			page.Trades = append(page.Trades, t)
+		}
+	}
+
+	if q.Limit > 0 && len(page.Trades) > q.Limit {
+		page.Trades = page.Trades[:q.Limit]
+	}
+
+	return page, nil
 }
 
 func (m *pastMarket) PortfolioValue(context.Context, domain.WalletAddress) (decimal.Decimal, error) {
@@ -635,7 +685,7 @@ func newWorld(t *testing.T) *world {
 		Repo: w.repo, Runs: w.runs, Workflows: workflows{of: func() *domain.Workflow { return w.workflow }}, Types: registry, Executor: executor,
 		Sandboxes: testruns.NewMaker(testruns.Reads{Logger: util.Logger}),
 		Markets:   m, Events: m, History: m, Trades: m, Portfolios: m, Rules: m, Prices: NewPrices(m, func() time.Time { return now }),
-		Quotes: w.quotes, Datasets: w.rows,
+		Quotes: w.quotes, Datasets: w.rows, Archive: m,
 		Owned: func(_ context.Context, _ domain.UserID, wallet domain.WalletAddress) (bool, error) {
 			return strings.EqualFold(string(wallet), "0xmine"), nil
 		},

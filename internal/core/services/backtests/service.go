@@ -92,6 +92,10 @@ type Deps struct {
 	Prices *Prices
 	// Quotes are the best bids and asks Polythought recorded; optional.
 	Quotes ports.QuoteRepository
+	// Archive is markets' past trades, which orders fill against; optional: without it,
+	// or while an admin has it off, fills fall back to recorded quotes or the historical
+	// price, flagged.
+	Archive ports.TradeArchive
 	// Datasets are users' datasets' rows; optional: without them, a backtest refuses to
 	// read datasets.
 	Datasets DatasetRows
@@ -543,7 +547,8 @@ func (s *Service) newSim(ctx context.Context, b domain.Backtest, set Settings) (
 	sm := &sim{
 		d: s, b: b, set: set, grain: grainFor(s.deps.Now(), b.From), clock: newClock(b.From, b.To), plan: p,
 		markets: map[domain.MarketID]domain.Market{}, byToken: map[domain.TokenID]domain.MarketID{},
-		worths: map[domain.WalletAddress]decimal.Decimal{}, progress: func() {},
+		worths: map[domain.WalletAddress]decimal.Decimal{}, archive: map[domain.MarketID]*archived{},
+		used: map[string]decimal.Decimal{}, progress: func() {},
 	}
 	sm.flags.list = append(sm.flags.list, p.flags...)
 
@@ -558,8 +563,11 @@ func (s *Service) newSim(ctx context.Context, b domain.Backtest, set Settings) (
 
 	sm.sb = s.deps.Sandboxes.NewBacktest(testruns.BacktestRun{
 		Workflow: b.Workflow, Backtest: b.ID, Cash: b.Cash, Clock: sm.clock, Past: pastReads,
-		Market: &market{s: sm}, Markets: reads, Rules: s.deps.Rules, Personal: s.personal(b.Workflow),
+		Market: &market{s: sm}, Markets: reads, Rules: s.deps.Rules, Personal: s.personal(b.Workflow), Listen: sm.heard,
 	})
+
+	sm.replay = sm.sb.Trading().Replay()
+	sm.clock.pass = sm.pass
 
 	return sm, nil
 }

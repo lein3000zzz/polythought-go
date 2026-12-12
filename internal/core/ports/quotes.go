@@ -8,8 +8,9 @@ import (
 )
 
 // QuoteRepository keeps the best bid and ask recorded for outcome tokens: a row a token a
-// minute at most, the latest quote of that minute. A minute without a row saw no change,
-// so the quote before it still held.
+// minute at most, the latest quote of that minute, and one an hour at least while it is
+// recorded. A minute without a row saw no change, so the quote before it still held; an
+// hour without one, the token was not being recorded.
 type QuoteRepository interface {
 	// SaveQuotes keeps each quote as its token's for the minute it falls in, in place of
 	// an earlier one of that minute.

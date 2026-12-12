@@ -23,8 +23,9 @@ type clock struct {
 	end time.Time
 
 	// pass does what falls due as the clock moves from one time to a later one: orders
-	// filling as trades come, markets resolving. Nil for nothing.
-	pass func(ctx context.Context, from, to time.Time) error
+	// filling as trades come, markets resolving. It may stop short, saying where. Nil for
+	// nothing.
+	pass func(ctx context.Context, from, to time.Time) (time.Time, error)
 }
 
 func newClock(start, end time.Time) *clock {
@@ -38,45 +39,64 @@ func (c *clock) Now() time.Time {
 	return c.now
 }
 
-// Until moves the clock on to t, doing what falls due on the way. A time past the end of
-// the backtest's period stops the run waiting for it there.
+// Until moves the clock on to t, as a run's Wait does, doing all that falls due on the way.
+// A time past the end of the backtest's period stops the run waiting for it there.
 func (c *clock) Until(ctx context.Context, t time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 
+	end := t
 	if t.After(c.end) {
-		if err := c.move(ctx, c.end); err != nil {
+		end = c.end
+	}
+
+	for c.Now().Before(end) {
+		if err := c.move(ctx, end); err != nil {
 			return err
 		}
+	}
 
+	if t.After(c.end) {
 		return fmt.Errorf("%w: the backtest's period ends at %s, before its wait would", engine.ErrStopped,
 			c.end.UTC().Format(time.RFC3339))
 	}
 
-	return c.move(ctx, t)
+	return nil
 }
 
-// move moves the clock on to t, never back.
+// move moves the clock on toward t, never back, doing what falls due on the way: as far
+// as t, or where what fell due stopped it.
 func (c *clock) move(ctx context.Context, t time.Time) error {
 	from := c.Now()
 	if !t.After(from) {
 		return nil
 	}
 
+	reached := t
+
 	if c.pass != nil {
-		if err := c.pass(ctx, from, t); err != nil {
+		r, err := c.pass(ctx, from, t)
+		if err != nil {
 			return err
 		}
+
+		reached = r
 	}
 
+	c.set(reached)
+
+	return nil
+}
+
+// set puts the clock at t, if t is later.
+func (c *clock) set(t time.Time) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
+
 	if t.After(c.now) {
 		c.now = t
 	}
-	c.mu.Unlock()
-
-	return nil
 }
 
 // flags are where a backtest was not wholly true to the past: each kind of thing at each

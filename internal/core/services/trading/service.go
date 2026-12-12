@@ -87,6 +87,10 @@ type Deps struct {
 	// Market fills paper orders from the past in place of the live book, for a backtest;
 	// optional.
 	Market PaperMarket
+
+	// Listen hears what happens to orders after the runs that placed them as it happens,
+	// none dropped, for a backtest to run Order activity on; optional.
+	Listen func(domain.OrderEvent)
 }
 
 // PaperMarket is where a backtest's paper orders fill: the past, at its simulated time.

@@ -115,8 +115,8 @@ type testRunDTO struct {
 	// Notes say where it went otherwise than a real run would, node by node.
 	Notes []testNoteDTO `json:"notes"`
 	// BacktestID is the backtest it is a run of; absent for a test run. A backtest's runs
-	// share one paper account: account is it as this run left it, its orders those this
-	// run placed or changed.
+	// share one paper account: account is it as this run left it, its orders those placed
+	// or changed since the run before, the past's fills between runs included.
 	BacktestID string `json:"backtestId,omitempty" validate:"optional"`
 } // @name TestRun
 

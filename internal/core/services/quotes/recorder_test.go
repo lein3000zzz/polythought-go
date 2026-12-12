@@ -781,3 +781,52 @@ func TestSweep(t *testing.T) {
 
 	assert.Equal(t, start.Add(-90*24*time.Hour), f.repo.before)
 }
+
+// A quote that holds is written again every hour, as now's: a backtest tells a quiet market
+// by it from a gap in recording.
+func TestQuietQuotesRewrittenHourly(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	f := newFixture(t, on(10), 0)
+	f.r.Used("a")
+	f.r.Reconcile(ctx)
+
+	f.r.apply(domain.QuoteUpdate{TokenID: "a", BestBid: d("0.4"), BestAsk: d("0.6"), At: start.Add(time.Second)})
+	f.r.Flush(ctx)
+
+	_, batches := f.repo.last()
+	require.Equal(t, 1, batches)
+
+	// Quiet for 59 minutes: nothing more.
+	for range 59 {
+		f.clock.add(time.Minute)
+		f.r.Flush(ctx)
+	}
+
+	_, batches = f.repo.last()
+	assert.Equal(t, 1, batches, "within the hour, a quote that held is not written again")
+
+	f.clock.add(time.Minute)
+	f.r.Flush(ctx)
+
+	saved, batches := f.repo.last()
+	require.Equal(t, 2, batches, "an hour on, it is")
+	assert.Equal(t, f.clock.now().UTC(), saved["a"].At, "as now's, saying it still held")
+	assert.Equal(t, "0.4", saved["a"].Bid.Price.String())
+
+	// A change after it is written at once, as ever; the hour counts from that write.
+	f.clock.add(10 * time.Minute)
+	f.r.apply(domain.QuoteUpdate{TokenID: "a", BestBid: d("0.41"), BestAsk: d("0.6"), At: f.clock.now()})
+	f.r.Flush(ctx)
+
+	_, batches = f.repo.last()
+	require.Equal(t, 3, batches)
+
+	f.clock.add(59 * time.Minute)
+	f.r.Flush(ctx)
+
+	_, batches = f.repo.last()
+	assert.Equal(t, 3, batches)
+}

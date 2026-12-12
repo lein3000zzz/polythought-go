@@ -257,7 +257,7 @@ func (w *paperWatch) stop() {
 func (w *paperWatch) update(ctx context.Context, u domain.MarketUpdate) {
 	switch e := u.(type) {
 	case domain.TradeUpdate:
-		if err := w.traded(ctx, e.Trade); err != nil && ctx.Err() == nil {
+		if _, err := w.traded(ctx, e.Trade); err != nil && ctx.Err() == nil {
 			w.s.d.Logger.Warn(ctx, "Paper resting orders not filled", "token_id", e.TokenID, logging.Err(err))
 		}
 	case domain.BookChanges:
@@ -270,8 +270,9 @@ func (w *paperWatch) update(ctx context.Context, u domain.MarketUpdate) {
 // level. Then those at its price that its taker traded against, a sell for a resting buy
 // and a buy for a resting sell, the nearest the front of the queue first: the trade uses
 // up the shares ahead of each, and what it has left beyond them fills it. Paper orders
-// are in no one's book, so one filled before another is ahead of it too.
-func (w *paperWatch) traded(ctx context.Context, t domain.Trade) error {
+// are in no one's book, so one filled before another is ahead of it too. It says how much
+// of the trade they took.
+func (w *paperWatch) traded(ctx context.Context, t domain.Trade) (decimal.Decimal, error) {
 	type hit struct {
 		i    int
 		past decimal.Decimal // how far the trade went through its price; zero at it
@@ -332,7 +333,7 @@ func (w *paperWatch) traded(ctx context.Context, t domain.Trade) error {
 		left = left.Sub(took)
 	}
 
-	return errors.Join(errs...)
+	return t.Size.Sub(left), errors.Join(errs...)
 }
 
 // cleared is what is ahead of an order once the market traded through its price: nothing.

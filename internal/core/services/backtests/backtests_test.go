@@ -42,8 +42,9 @@ func buy(dollars string) domain.NodeSpec {
 	}}
 }
 
-func TestBacktestOfAWeekOnASchedule(t *testing.T) {
+func TestBacktestOfAWeekWithTheArchiveOff(t *testing.T) {
 	w := newWorld(t)
+	w.market.archiveOff = true
 
 	// Its price climbs a cent a day from 0.40.
 	w.market.price = func(token domain.TokenID, at time.Time) decimal.Decimal {
@@ -64,6 +65,7 @@ func TestBacktestOfAWeekOnASchedule(t *testing.T) {
 	assert.Equal(t, 7, s.Fills)
 	assert.Equal(t, 5*time.Minute, s.Grain, "9 days back, prices are kept 5 minutes apart")
 	assert.True(t, flagged(s, domain.FlagAssumedFill, "buy"), "with nothing recorded or traded, it filled at the price and the spread")
+	assert.True(t, flagged(s, domain.FlagNoTrades, ""), "and says the archive was off")
 
 	// Each day's $10 bought at its price plus the 2¢ spread: 0.42 on the first day, 0.48 on
 	// the seventh.

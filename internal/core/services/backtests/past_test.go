@@ -361,6 +361,7 @@ func TestPlanRefusesWhatItCannotReplay(t *testing.T) {
 
 func TestBacktestOwnAccountAnswersForTheOwnersWallets(t *testing.T) {
 	w := newWorld(t)
+	w.market.archiveOff = true
 	s := w.simAt(t, june1)
 	ctx := ports.WithUser(ports.WithClock(context.Background(), s.clock), "u1")
 

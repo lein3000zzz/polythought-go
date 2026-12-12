@@ -2434,8 +2434,8 @@ class TestRun(TypedDict):
     # holdings they left.
     account: TestAccount
     # BacktestID is the backtest it is a run of; absent for a test run. A backtest's runs share
-    # one paper account: account is it as this run left it, its orders those this run placed or
-    # changed.
+    # one paper account: account is it as this run left it, its orders those placed or changed
+    # since the run before, the past's fills between runs included.
     backtestId: NotRequired[str]
     # Draft says it ran a graph not saved.
     draft: NotRequired[bool]
