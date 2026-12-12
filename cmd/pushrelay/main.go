@@ -216,14 +216,19 @@ func serve(ctx context.Context) error {
 	server := relay.NewServer(store, fcm, s.server, log)
 	go server.Run(ctx)
 
+	// Requests get a context of their own, not ctx: a stop lets the sends under way finish,
+	// rather than cancel them after FCM may have taken them, so instances send them again.
 	srv := &http.Server{
 		Addr: s.addr, Handler: server.Handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second,
 		MaxHeaderBytes: 16 << 10,
-		BaseContext:    func(net.Listener) context.Context { return ctx },
 	}
 
+	stopped := make(chan struct{})
+
 	go func() {
+		defer close(stopped)
+
 		<-ctx.Done()
 
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -237,6 +242,9 @@ func serve(ctx context.Context) error {
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+
+	// The store stays open until the sends under way are done with it.
+	<-stopped
 
 	return nil
 }
