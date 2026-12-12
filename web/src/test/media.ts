@@ -1,5 +1,5 @@
-// A stand-in for matchMedia, which jsdom lacks. Only the system colour scheme matters to
-// the app; tests flip it with setSystemDark.
+// A stand-in for jsdom's matchMedia, which tests cannot steer. Only the system colour
+// scheme matters to the app; tests flip it with setSystemDark.
 
 const darkQuery = '(prefers-color-scheme: dark)'
 const listeners = new Set<(e: MediaQueryListEvent) => void>()
