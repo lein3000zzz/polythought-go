@@ -117,8 +117,10 @@ tokens and its event streams at once. Changing or resetting the password signs e
 out, and ends a pairing code not used yet. A phone's token works on `/api/v1` only, never at
 `/mcp`.
 
-A phone reads as its user, and does what lowers risk: switching a workflow off, turning the
-kill switch on, refusing a held action, cancelling a resting order, a run or a backtest. Of
+A phone reads what its user reads, with two exceptions: it never sees the admin's pages, and
+it sees personal settings, such as webhook addresses, only where the user lets agents and
+tokens see them. It does what lowers risk: switching a workflow off, turning the kill switch
+on, refusing a held action, cancelling a resting order, a run or a backtest. Of
 what raises risk it does four things only: approving a held action, turning the kill switch
 off, and switching on or running a workflow. Each needs the request signed by a key the phone
 made in its hardware keystore, which unlocks only after a fingerprint or the screen lock. The
