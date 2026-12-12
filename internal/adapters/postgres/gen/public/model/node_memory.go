@@ -19,4 +19,7 @@ type NodeMemory struct {
 	At         time.Time
 	ExpiresAt  time.Time
 	Member     string `sql:"primary_key"`
+	Claim      *string
+	Pending    bool
+	Run        *uuid.UUID
 }

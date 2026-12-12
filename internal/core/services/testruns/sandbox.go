@@ -91,19 +91,20 @@ type Sandbox struct {
 // New is a sandbox for one test run of r.Workflow, its paper account opening with what a
 // paper account starts with now.
 func (m *Maker) New(r Run) *Sandbox {
-	l := newLedger()
+	l, mem := newLedger(), newMemory()
 	balance := m.reads.PaperBalance()
 
 	return &Sandbox{
-		run: r, now: m.reads.Now, balance: balance, ledger: l, memory: newMemory(), store: newStore(),
+		run: r, now: m.reads.Now, balance: balance, ledger: l, memory: mem, store: newStore(),
 		// The trading service as it trades on paper, with nothing live: no exchange, no
 		// keys, no notices, no listeners. Its books are this run's alone. With no users it
 		// knows no cap on one market: the owner's cap neither checks a test run's buys nor
-		// counts them, as its account is in no one's real books.
+		// counts them, as its account is in no one's real books. Its orders' claims count
+		// in the run's own memory, never the workflow's.
 		trading: trading.New(trading.Deps{
 			Ledger: l, Books: m.reads.Books, Rules: m.reads.Rules, Markets: m.reads.Markets, Logger: m.reads.Logger,
 			PaperBalance: func() decimal.Decimal { return balance }, Now: m.reads.Now,
-			LiveOn: func() bool { return false },
+			LiveOn: func() bool { return false }, Claims: mem,
 		}),
 	}
 }

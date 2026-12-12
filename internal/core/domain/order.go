@@ -118,6 +118,11 @@ type OrderRequest struct {
 	Dollars decimal.Decimal
 
 	Expires time.Time // GTD only: when what is left of it is cancelled
+
+	// Claims are those of the item it was placed for: the places the item took in a
+	// Throttle or Only new that counts it once an order of it fills. The order keeps
+	// them, each with its state.
+	Claims []Claim
 }
 
 // PlacedOrder is an order a workflow placed, as the ledger keeps it: what was asked, and

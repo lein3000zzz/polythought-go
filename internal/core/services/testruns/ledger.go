@@ -284,6 +284,7 @@ func (l *ledger) Record(_ context.Context, o domain.PlacedOrder, c *ports.Ledger
 		return err
 	}
 
+	o.Claims = slices.Clone(o.Claims)
 	l.orders = append(l.orders, o)
 
 	return nil
@@ -302,7 +303,29 @@ func (l *ledger) Update(_ context.Context, o domain.PlacedOrder, c *ports.Ledger
 		return err
 	}
 
+	o.Claims = l.orders[i].Claims // as the database leaves them
 	l.orders[i] = o
+
+	return nil
+}
+
+func (l *ledger) Claiming(_ context.Context, w domain.WorkflowID) ([]domain.PlacedOrder, error) {
+	return l.ordersWhere(func(o domain.PlacedOrder) bool {
+		return (w == "" || o.WorkflowID == w) &&
+			slices.ContainsFunc(o.Claims, func(c domain.Claim) bool { return c.State == domain.ClaimPending })
+	}), nil
+}
+
+func (l *ledger) SetClaims(_ context.Context, id domain.OrderID, claims []domain.Claim) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	i := slices.IndexFunc(l.orders, func(have domain.PlacedOrder) bool { return have.ID == id })
+	if i < 0 {
+		return domain.ErrNotFound
+	}
+
+	l.orders[i].Claims = slices.Clone(claims)
 
 	return nil
 }

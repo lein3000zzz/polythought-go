@@ -31,21 +31,23 @@ func d(s string) decimal.Decimal { return decimal.RequireFromString(s) }
 
 // real records everything that reaches the real ports: a test run must leave it empty.
 type real struct {
-	mu       sync.Mutex
-	orders   []domain.OrderRequest
-	cancels  []ports.CancelRequest
-	messages []ports.UserMessage
-	asked    []ports.Question
-	closed   int
-	posts    []string
-	requests []ports.HTTPRequest
-	rows     [][]json.RawMessage
-	remember [][]string
-	admitted int
-	gathered int
-	executed []domain.Execution // told of, as listeners hear it
-	saved    []domain.Execution
-	stored   int
+	mu        sync.Mutex
+	orders    []domain.OrderRequest
+	cancels   []ports.CancelRequest
+	messages  []ports.UserMessage
+	asked     []ports.Question
+	closed    int
+	posts     []string
+	requests  []ports.HTTPRequest
+	rows      [][]json.RawMessage
+	remember  [][]string
+	admitted  int
+	gathered  int
+	claimed   int                // claims let in
+	committed int                // claims counted as their orders filled
+	executed  []domain.Execution // told of, as listeners hear it
+	saved     []domain.Execution
+	stored    int
 }
 
 func (r *real) add(f func()) {
@@ -170,6 +172,19 @@ func (m realMemory) Remember(_ context.Context, _ domain.WorkflowID, _ domain.No
 func (m realMemory) Admit(context.Context, domain.WorkflowID, domain.NodeID, string, []string, int, time.Time, time.Time, time.Time) ([]string, error) {
 	m.r.add(func() { m.r.admitted++ })
 	return nil, nil
+}
+
+// AdmitClaims lets in as many as the limit, as if the node remembered nothing.
+func (m realMemory) AdmitClaims(_ context.Context, _ domain.ExecutionID, claims []domain.Claim, limit int, _, _ time.Time) ([]domain.ClaimID, error) {
+	let := domain.ClaimIDs(claims[:min(limit, len(claims))], "")
+	m.r.add(func() { m.r.claimed += len(let) })
+
+	return let, nil
+}
+
+func (m realMemory) Commit(context.Context, []domain.ClaimID, time.Time) error {
+	m.r.add(func() { m.r.committed++ })
+	return nil
 }
 
 func (m realMemory) Gather(context.Context, domain.WorkflowID, domain.NodeID, string, string, time.Time, time.Time, time.Time) (int, error) {

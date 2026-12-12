@@ -328,6 +328,11 @@ export interface LogicDedupeSettings {
      * @default "24h"
      */
     forget?: DurationText | Expression;
+    /**
+     * passed: an item counts as seen as it passes. filled: the node only checks, and an item counts as seen once an order placed for it fills, even a resting order that fills hours later. An item whose order is refused, or ends with nothing filled, does not count. While its order may still fill, the item counts as pending, so a burst of orders cannot get past the node. Place order and Place orders keep the count for the items they place; a node in between that makes its items anew, such as a code node's transform, loses it, and then nothing counts.
+     * @default "passed"
+     */
+    count?: "passed" | "filled" | Expression;
 }
 
 /** The settings of Filter (logic.filter). */
@@ -443,6 +448,11 @@ export interface LogicThrottleSettings {
     per?: DurationText | Expression;
     /** Counts each value of this field on its own, e.g. trader.address for each trader. Empty: all items together. A field of the items it receives. */
     field?: string;
+    /**
+     * passed: an item takes a place as it passes. filled: the node only checks, and an item takes a place once an order placed for it fills, even a resting order that fills hours later. An item whose order is refused, or ends with nothing filled, does not count. While its order may still fill, the item counts as pending, so a burst of orders cannot get past the node. Place order and Place orders keep the count for the items they place; a node in between that makes its items anew, such as a code node's transform, loses it, and then nothing counts.
+     * @default "passed"
+     */
+    count?: "passed" | "filled" | Expression;
 }
 
 /** The settings of Wait (logic.wait). */

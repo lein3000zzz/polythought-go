@@ -1212,6 +1212,8 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		Notices:     a.notify,
 		Caps:        a.liveCaps,
 		History:     a.history,
+		// Throttle and Only new may count an item once an order placed for it fills.
+		Claims: a.nodeMemory,
 	})
 
 	// How the workflows are doing together, for their cards, the dashboard and agents
@@ -1344,7 +1346,8 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 	executor, err := engine.NewExecutor(a.util, a.registry,
 		engine.WithRecorder(executions), engine.WithNotifier(a.events), engine.WithNotifier(a.notify),
 		engine.WithEvaluator(a.code), engine.WithCodeGate(codeGate), engine.WithPluginGate(a.plugins), engine.WithCatalog(a.customNodes),
-		engine.WithWaits(waitRecords, func() engine.WaitLimits { return waitLimits(a.settings.Current()) }))
+		engine.WithWaits(waitRecords, func() engine.WaitLimits { return waitLimits(a.settings.Current()) }),
+		engine.WithRunEnds(a.trading))
 	if err != nil {
 		return err
 	}

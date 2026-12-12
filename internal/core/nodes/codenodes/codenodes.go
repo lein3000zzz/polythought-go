@@ -98,8 +98,9 @@ func (n *Node) typ() engine.NodeType {
 	default:
 		return engine.NodeType{
 			Name: TransformType, Label: "Code: transform",
-			Description: "Turns the items into others with TypeScript: run(items, ctx) is called once with all of them and returns the items to send on.",
-			Inputs:      in, Outputs: in,
+			Description: "Turns the items into others with TypeScript: run(items, ctx) is called once with all of them and returns the items to send on. " +
+				"The items it returns are new: a Throttle or Only new that counts fills loses its count of them.",
+			Inputs: in, Outputs: in,
 			Params: []engine.ParamSpec{source(transformStarter)},
 		}
 	}

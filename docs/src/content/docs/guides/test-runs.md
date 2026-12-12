@@ -46,7 +46,7 @@ Test runs are listed apart from executions: open **History** and its **Test runs
 | Webhook | Kept, not sent, with its body and the names of its headers. |
 | HTTP request | GET, HEAD and OPTIONS are sent, as they only read. Other methods are kept, not sent, and the node goes on as if answered `204 No Content`. |
 | Record | The rows are kept, not written. Rows the dataset would refuse are refused as they would be. |
-| Only new, Throttle, Consensus, plugins' stores | Remember for this run only, starting empty. The workflow's own memory is not read or changed. |
+| Only new, Throttle, Consensus, plugins' stores | Remember for this run only, starting empty. The workflow's own memory is not read or changed. With **Count** set to `filled`, the run's own orders that fill count in the run's memory. |
 | Wait | Ends at once. The run notes when it would have gone on. |
 | Telegram question, plugins' questions | Take the answer you gave, and go on through that button. With no answer, the run stops there, cancelled, saying so. |
 | Local agent | Takes the answer you gave. The task it would have handed your agents is kept. With no answer, the run stops there. |

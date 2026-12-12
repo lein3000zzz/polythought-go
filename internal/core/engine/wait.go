@@ -123,6 +123,7 @@ type itemDoc struct {
 	JSON   map[string]any `json:"json"`
 	Source []ItemRef      `json:"source,omitempty"`
 	Error  string         `json:"error,omitempty"`
+	Claims []domain.Claim `json:"claims,omitempty"`
 }
 
 func toPortsDoc(p Ports) portsDoc {
@@ -131,7 +132,7 @@ func toPortsDoc(p Ports) portsDoc {
 	for port, items := range p {
 		docs := make([]itemDoc, len(items))
 		for i, it := range items {
-			docs[i] = itemDoc{JSON: it.JSON, Source: it.Source}
+			docs[i] = itemDoc{JSON: it.JSON, Source: it.Source, Claims: it.Claims}
 			if it.Err != nil {
 				docs[i].Error = it.Err.Error()
 			}
@@ -149,7 +150,7 @@ func (d portsDoc) ports() Ports {
 	for port, docs := range d {
 		items := make([]Item, len(docs))
 		for i, doc := range docs {
-			items[i] = Item{JSON: doc.JSON, Source: doc.Source}
+			items[i] = Item{JSON: doc.JSON, Source: doc.Source, Claims: doc.Claims}
 			if doc.Error != "" {
 				items[i].Err = errors.New(doc.Error)
 			}

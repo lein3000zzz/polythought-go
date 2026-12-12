@@ -376,6 +376,7 @@ func (l *ledger) Record(_ context.Context, o domain.PlacedOrder, c *ports.Ledger
 		l.holdings[h.Key()] = h
 	}
 
+	o.Claims = slices.Clone(o.Claims)
 	l.orders = append(l.orders, o)
 
 	return nil
@@ -443,6 +444,7 @@ func (l *ledger) Update(_ context.Context, o domain.PlacedOrder, c *ports.Ledger
 			l.holdings[held.Key()] = held
 		}
 
+		o.Claims = have.Claims // as the database leaves them
 		l.orders[i] = o
 
 		return nil
@@ -462,6 +464,35 @@ func (l *ledger) Order(_ context.Context, id domain.OrderID) (domain.PlacedOrder
 	}
 
 	return domain.PlacedOrder{}, domain.ErrNotFound
+}
+
+func (l *ledger) Claiming(_ context.Context, w domain.WorkflowID) ([]domain.PlacedOrder, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	var out []domain.PlacedOrder
+
+	for _, o := range l.orders {
+		if (w == "" || o.WorkflowID == w) && slices.ContainsFunc(o.Claims, func(c domain.Claim) bool { return c.State == domain.ClaimPending }) {
+			out = append(out, o)
+		}
+	}
+
+	return out, nil
+}
+
+func (l *ledger) SetClaims(_ context.Context, id domain.OrderID, claims []domain.Claim) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	for i, o := range l.orders {
+		if o.ID == id {
+			l.orders[i].Claims = slices.Clone(claims)
+			return nil
+		}
+	}
+
+	return domain.ErrNotFound
 }
 
 func (l *ledger) OpenOrders(_ context.Context, mode domain.TradingMode) ([]domain.PlacedOrder, error) {

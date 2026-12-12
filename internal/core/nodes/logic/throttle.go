@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/engine"
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/fields"
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/shape"
@@ -45,7 +46,9 @@ func (*Throttle) Type() engine.NodeType {
 		Name:  ThrottleType,
 		Label: "Throttle",
 		Description: "Lets at most so many items through in a period, like 3 copies of a trader a day, counted per " +
-			"value of a field or all together; the rest leave from limited. It remembers across runs and restarts.",
+			"value of a field or all together; the rest leave from limited. It remembers across runs and restarts. " +
+			"With Count set to filled, an item counts only once an order placed for it fills, so a copy that never " +
+			"happened leaves its place free.",
 		Inputs:    []string{engine.DefaultPort},
 		Outputs:   []string{engine.DefaultPort, PortLimited},
 		Items:     shape.Passed(),
@@ -64,8 +67,16 @@ func (*Throttle) Type() engine.NodeType {
 				Description: "Counts each value of this field on its own, e.g. trader.address for each trader. " +
 					"Empty: all items together.",
 			},
+			countParam("takes a place"),
 		},
 	}
+}
+
+// throttled is an item counted: a member of its key.
+type throttled struct {
+	item   engine.Item
+	src    engine.ItemRef
+	member string
 }
 
 func (t *Throttle) Run(ctx context.Context, rc engine.RunContext, in engine.Ports) (engine.Ports, error) {
@@ -91,17 +102,16 @@ func (t *Throttle) Run(ctx context.Context, rc engine.RunContext, in engine.Port
 
 	field, _ := p.String("field") // empty: all together
 
-	type entry struct {
-		item   engine.Item
-		src    engine.ItemRef
-		member string
+	fill, err := filled(p)
+	if err != nil {
+		return nil, err
 	}
 
 	var (
 		out   = engine.Ports{}
-		all   []entry
+		all   []throttled
 		keys  []string // in the order first seen
-		byKey = map[string][]entry{}
+		byKey = map[string][]throttled{}
 	)
 
 	for i, item := range in[engine.DefaultPort] {
@@ -122,16 +132,30 @@ func (t *Throttle) Run(ctx context.Context, rc engine.RunContext, in engine.Port
 			keys = append(keys, key)
 		}
 
-		e := entry{item: item, src: src, member: uuid.NewString()}
+		e := throttled{item: item, src: src, member: uuid.NewString()}
 		all = append(all, e)
 		byKey[key] = append(byKey[key], e)
 	}
 
 	now := t.now()
 	through := map[string]bool{}
+	claims := map[string]domain.Claim{} // filling: each item's, by its member
 
 	for _, key := range keys {
 		entries := byKey[key]
+
+		if fill {
+			admitted, err := t.claim(ctx, rc, key, entries, limit, per, now, claims)
+			if err != nil {
+				return nil, err
+			}
+
+			for _, m := range admitted {
+				through[m] = true
+			}
+
+			continue
+		}
 
 		members := make([]string, len(entries))
 		for i, e := range entries {
@@ -148,14 +172,58 @@ func (t *Throttle) Run(ctx context.Context, rc engine.RunContext, in engine.Port
 		}
 	}
 
+	pending := 0
+
 	for _, e := range all { // in the order they came
+		it := engine.Item{JSON: e.item.JSON, Source: []engine.ItemRef{e.src}}
 		port := PortLimited
+
 		if through[e.member] {
 			port = engine.DefaultPort
+
+			if c, ok := claims[e.member]; ok {
+				it.Claims = []domain.Claim{c}
+				pending++
+			}
 		}
 
-		out.Add(port, engine.Item{JSON: e.item.JSON, Source: []engine.ItemRef{e.src}})
+		out.Add(port, it)
 	}
 
+	logPending(rc, pending)
+
 	return out, nil
+}
+
+// claim lets in, counting them filling, as many of a key's items as there is room for
+// besides those counted and those pending: their members.
+func (t *Throttle) claim(ctx context.Context, rc engine.RunContext, key string, entries []throttled, limit int,
+	per time.Duration, now time.Time, claims map[string]domain.Claim,
+) ([]string, error) {
+	asked := make([]domain.Claim, len(entries))
+	for i, e := range entries {
+		asked[i] = domain.Claim{
+			ID: domain.ClaimID(e.member), WorkflowID: rc.WorkflowID, NodeID: rc.NodeID, Key: key, At: now, Until: now.Add(per),
+			State: domain.ClaimPending,
+		}
+	}
+
+	admitted, err := t.memory.AdmitClaims(ctx, rc.ExecutionID, asked, limit, now.Add(-per), now)
+	if err != nil {
+		return nil, fmt.Errorf("count the items: %w", err)
+	}
+
+	members := make([]string, 0, len(admitted))
+
+	for _, id := range admitted {
+		for _, c := range asked {
+			if c.ID == id {
+				claims[string(id)] = c
+			}
+		}
+
+		members = append(members, string(id))
+	}
+
+	return members, nil
 }

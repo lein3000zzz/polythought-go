@@ -27,6 +27,12 @@ type Item struct {
 	JSON   map[string]any
 	Source []ItemRef
 	Err    error // set only on items emitted on ErrorPort
+
+	// Claims are the places the item took in a Throttle or Only new that counts it once
+	// an order of it fills (see domain.Claim): the orders placed for it keep them. A node
+	// adds those it makes; the engine adds those of the items in Source, so they ride
+	// through every node that says where its items came from. Not part of the JSON.
+	Claims []domain.Claim
 }
 
 // Ports maps a port name to its items. Branching nodes (if, switch) emit on several

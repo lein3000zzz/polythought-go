@@ -79,6 +79,10 @@ type Deps struct {
 	// paper account or turned the kill switch on or off as it traded live, and why
 	// (D433); optional.
 	History History
+
+	// Claims is the node memory the claims of orders count in, as they fill (see
+	// domain.Claim); optional: without it, orders keep no claims.
+	Claims ports.ClaimMemory
 }
 
 // History keeps a workflow's switches: the history service.
@@ -138,6 +142,10 @@ func New(d Deps) *Service {
 
 	if d.FeedChunk <= 0 {
 		d.FeedChunk = feedChunk
+	}
+
+	if d.Claims != nil {
+		d.Ledger = &claimLedger{Ledger: d.Ledger, memory: d.Claims, now: d.Now, log: d.Logger}
 	}
 
 	return &Service{
@@ -282,6 +290,7 @@ func (s *Service) prepare(ctx context.Context, req domain.OrderRequest, t domain
 	req.Mode = t.Mode
 
 	req, reason := request(req)
+	req.Claims = s.claimed(req.Claims)
 	o = domain.PlacedOrder{OrderRequest: req, ID: domain.OrderID(uuid.Must(uuid.NewV7()).String()), CreatedAt: s.d.Now().UTC()}
 
 	if reason == "" {

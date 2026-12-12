@@ -158,6 +158,161 @@ func (_c *MockNodeMemory_Admit_Call) RunAndReturn(run func(ctx context.Context, 
 	return _c
 }
 
+// AdmitClaims provides a mock function for the type MockNodeMemory
+func (_mock *MockNodeMemory) AdmitClaims(ctx context.Context, run domain.ExecutionID, claims []domain.Claim, limit int, since time.Time, now time.Time) ([]domain.ClaimID, error) {
+	ret := _mock.Called(ctx, run, claims, limit, since, now)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AdmitClaims")
+	}
+
+	var r0 []domain.ClaimID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.ExecutionID, []domain.Claim, int, time.Time, time.Time) ([]domain.ClaimID, error)); ok {
+		return returnFunc(ctx, run, claims, limit, since, now)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.ExecutionID, []domain.Claim, int, time.Time, time.Time) []domain.ClaimID); ok {
+		r0 = returnFunc(ctx, run, claims, limit, since, now)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.ClaimID)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.ExecutionID, []domain.Claim, int, time.Time, time.Time) error); ok {
+		r1 = returnFunc(ctx, run, claims, limit, since, now)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockNodeMemory_AdmitClaims_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AdmitClaims'
+type MockNodeMemory_AdmitClaims_Call struct {
+	*mock.Call
+}
+
+// AdmitClaims is a helper method to define mock.On call
+//   - ctx context.Context
+//   - run domain.ExecutionID
+//   - claims []domain.Claim
+//   - limit int
+//   - since time.Time
+//   - now time.Time
+func (_e *MockNodeMemory_Expecter) AdmitClaims(ctx any, run any, claims any, limit any, since any, now any) *MockNodeMemory_AdmitClaims_Call {
+	return &MockNodeMemory_AdmitClaims_Call{Call: _e.mock.On("AdmitClaims", ctx, run, claims, limit, since, now)}
+}
+
+func (_c *MockNodeMemory_AdmitClaims_Call) Run(run func(ctx context.Context, run domain.ExecutionID, claims []domain.Claim, limit int, since time.Time, now time.Time)) *MockNodeMemory_AdmitClaims_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.ExecutionID
+		if args[1] != nil {
+			arg1 = args[1].(domain.ExecutionID)
+		}
+		var arg2 []domain.Claim
+		if args[2] != nil {
+			arg2 = args[2].([]domain.Claim)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		var arg4 time.Time
+		if args[4] != nil {
+			arg4 = args[4].(time.Time)
+		}
+		var arg5 time.Time
+		if args[5] != nil {
+			arg5 = args[5].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *MockNodeMemory_AdmitClaims_Call) Return(claimIDs []domain.ClaimID, err error) *MockNodeMemory_AdmitClaims_Call {
+	_c.Call.Return(claimIDs, err)
+	return _c
+}
+
+func (_c *MockNodeMemory_AdmitClaims_Call) RunAndReturn(run func(ctx context.Context, run domain.ExecutionID, claims []domain.Claim, limit int, since time.Time, now time.Time) ([]domain.ClaimID, error)) *MockNodeMemory_AdmitClaims_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Commit provides a mock function for the type MockNodeMemory
+func (_mock *MockNodeMemory) Commit(ctx context.Context, ids []domain.ClaimID, at time.Time) error {
+	ret := _mock.Called(ctx, ids, at)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Commit")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []domain.ClaimID, time.Time) error); ok {
+		r0 = returnFunc(ctx, ids, at)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockNodeMemory_Commit_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Commit'
+type MockNodeMemory_Commit_Call struct {
+	*mock.Call
+}
+
+// Commit is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []domain.ClaimID
+//   - at time.Time
+func (_e *MockNodeMemory_Expecter) Commit(ctx any, ids any, at any) *MockNodeMemory_Commit_Call {
+	return &MockNodeMemory_Commit_Call{Call: _e.mock.On("Commit", ctx, ids, at)}
+}
+
+func (_c *MockNodeMemory_Commit_Call) Run(run func(ctx context.Context, ids []domain.ClaimID, at time.Time)) *MockNodeMemory_Commit_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []domain.ClaimID
+		if args[1] != nil {
+			arg1 = args[1].([]domain.ClaimID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockNodeMemory_Commit_Call) Return(err error) *MockNodeMemory_Commit_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockNodeMemory_Commit_Call) RunAndReturn(run func(ctx context.Context, ids []domain.ClaimID, at time.Time) error) *MockNodeMemory_Commit_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Count provides a mock function for the type MockNodeMemory
 func (_mock *MockNodeMemory) Count(ctx context.Context, wf domain.WorkflowID, node domain.NodeID, now time.Time) (int, error) {
 	ret := _mock.Called(ctx, wf, node, now)
@@ -232,6 +387,74 @@ func (_c *MockNodeMemory_Count_Call) Return(n int, err error) *MockNodeMemory_Co
 }
 
 func (_c *MockNodeMemory_Count_Call) RunAndReturn(run func(ctx context.Context, wf domain.WorkflowID, node domain.NodeID, now time.Time) (int, error)) *MockNodeMemory_Count_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// EndRun provides a mock function for the type MockNodeMemory
+func (_mock *MockNodeMemory) EndRun(ctx context.Context, run domain.ExecutionID) ([]domain.ClaimID, error) {
+	ret := _mock.Called(ctx, run)
+
+	if len(ret) == 0 {
+		panic("no return value specified for EndRun")
+	}
+
+	var r0 []domain.ClaimID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.ExecutionID) ([]domain.ClaimID, error)); ok {
+		return returnFunc(ctx, run)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.ExecutionID) []domain.ClaimID); ok {
+		r0 = returnFunc(ctx, run)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.ClaimID)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.ExecutionID) error); ok {
+		r1 = returnFunc(ctx, run)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockNodeMemory_EndRun_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EndRun'
+type MockNodeMemory_EndRun_Call struct {
+	*mock.Call
+}
+
+// EndRun is a helper method to define mock.On call
+//   - ctx context.Context
+//   - run domain.ExecutionID
+func (_e *MockNodeMemory_Expecter) EndRun(ctx any, run any) *MockNodeMemory_EndRun_Call {
+	return &MockNodeMemory_EndRun_Call{Call: _e.mock.On("EndRun", ctx, run)}
+}
+
+func (_c *MockNodeMemory_EndRun_Call) Run(run func(ctx context.Context, run domain.ExecutionID)) *MockNodeMemory_EndRun_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.ExecutionID
+		if args[1] != nil {
+			arg1 = args[1].(domain.ExecutionID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockNodeMemory_EndRun_Call) Return(claimIDs []domain.ClaimID, err error) *MockNodeMemory_EndRun_Call {
+	_c.Call.Return(claimIDs, err)
+	return _c
+}
+
+func (_c *MockNodeMemory_EndRun_Call) RunAndReturn(run func(ctx context.Context, run domain.ExecutionID) ([]domain.ClaimID, error)) *MockNodeMemory_EndRun_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -464,6 +687,125 @@ func (_c *MockNodeMemory_Gather_Call) RunAndReturn(run func(ctx context.Context,
 	return _c
 }
 
+// Orphans provides a mock function for the type MockNodeMemory
+func (_mock *MockNodeMemory) Orphans(ctx context.Context) ([]domain.ClaimID, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Orphans")
+	}
+
+	var r0 []domain.ClaimID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]domain.ClaimID, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []domain.ClaimID); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.ClaimID)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockNodeMemory_Orphans_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Orphans'
+type MockNodeMemory_Orphans_Call struct {
+	*mock.Call
+}
+
+// Orphans is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockNodeMemory_Expecter) Orphans(ctx any) *MockNodeMemory_Orphans_Call {
+	return &MockNodeMemory_Orphans_Call{Call: _e.mock.On("Orphans", ctx)}
+}
+
+func (_c *MockNodeMemory_Orphans_Call) Run(run func(ctx context.Context)) *MockNodeMemory_Orphans_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockNodeMemory_Orphans_Call) Return(claimIDs []domain.ClaimID, err error) *MockNodeMemory_Orphans_Call {
+	_c.Call.Return(claimIDs, err)
+	return _c
+}
+
+func (_c *MockNodeMemory_Orphans_Call) RunAndReturn(run func(ctx context.Context) ([]domain.ClaimID, error)) *MockNodeMemory_Orphans_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Release provides a mock function for the type MockNodeMemory
+func (_mock *MockNodeMemory) Release(ctx context.Context, ids []domain.ClaimID) error {
+	ret := _mock.Called(ctx, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Release")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []domain.ClaimID) error); ok {
+		r0 = returnFunc(ctx, ids)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockNodeMemory_Release_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Release'
+type MockNodeMemory_Release_Call struct {
+	*mock.Call
+}
+
+// Release is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []domain.ClaimID
+func (_e *MockNodeMemory_Expecter) Release(ctx any, ids any) *MockNodeMemory_Release_Call {
+	return &MockNodeMemory_Release_Call{Call: _e.mock.On("Release", ctx, ids)}
+}
+
+func (_c *MockNodeMemory_Release_Call) Run(run func(ctx context.Context, ids []domain.ClaimID)) *MockNodeMemory_Release_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []domain.ClaimID
+		if args[1] != nil {
+			arg1 = args[1].([]domain.ClaimID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockNodeMemory_Release_Call) Return(err error) *MockNodeMemory_Release_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockNodeMemory_Release_Call) RunAndReturn(run func(ctx context.Context, ids []domain.ClaimID) error) *MockNodeMemory_Release_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Remember provides a mock function for the type MockNodeMemory
 func (_mock *MockNodeMemory) Remember(ctx context.Context, wf domain.WorkflowID, node domain.NodeID, keys []string, now time.Time, expires time.Time) ([]string, error) {
 	ret := _mock.Called(ctx, wf, node, keys, now, expires)
@@ -552,6 +894,80 @@ func (_c *MockNodeMemory_Remember_Call) Return(strings []string, err error) *Moc
 }
 
 func (_c *MockNodeMemory_Remember_Call) RunAndReturn(run func(ctx context.Context, wf domain.WorkflowID, node domain.NodeID, keys []string, now time.Time, expires time.Time) ([]string, error)) *MockNodeMemory_Remember_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RememberClaims provides a mock function for the type MockNodeMemory
+func (_mock *MockNodeMemory) RememberClaims(ctx context.Context, run domain.ExecutionID, claims []domain.Claim) ([]domain.ClaimID, error) {
+	ret := _mock.Called(ctx, run, claims)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RememberClaims")
+	}
+
+	var r0 []domain.ClaimID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.ExecutionID, []domain.Claim) ([]domain.ClaimID, error)); ok {
+		return returnFunc(ctx, run, claims)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.ExecutionID, []domain.Claim) []domain.ClaimID); ok {
+		r0 = returnFunc(ctx, run, claims)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.ClaimID)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.ExecutionID, []domain.Claim) error); ok {
+		r1 = returnFunc(ctx, run, claims)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockNodeMemory_RememberClaims_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RememberClaims'
+type MockNodeMemory_RememberClaims_Call struct {
+	*mock.Call
+}
+
+// RememberClaims is a helper method to define mock.On call
+//   - ctx context.Context
+//   - run domain.ExecutionID
+//   - claims []domain.Claim
+func (_e *MockNodeMemory_Expecter) RememberClaims(ctx any, run any, claims any) *MockNodeMemory_RememberClaims_Call {
+	return &MockNodeMemory_RememberClaims_Call{Call: _e.mock.On("RememberClaims", ctx, run, claims)}
+}
+
+func (_c *MockNodeMemory_RememberClaims_Call) Run(run func(ctx context.Context, run domain.ExecutionID, claims []domain.Claim)) *MockNodeMemory_RememberClaims_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 domain.ExecutionID
+		if args[1] != nil {
+			arg1 = args[1].(domain.ExecutionID)
+		}
+		var arg2 []domain.Claim
+		if args[2] != nil {
+			arg2 = args[2].([]domain.Claim)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockNodeMemory_RememberClaims_Call) Return(claimIDs []domain.ClaimID, err error) *MockNodeMemory_RememberClaims_Call {
+	_c.Call.Return(claimIDs, err)
+	return _c
+}
+
+func (_c *MockNodeMemory_RememberClaims_Call) RunAndReturn(run func(ctx context.Context, run domain.ExecutionID, claims []domain.Claim) ([]domain.ClaimID, error)) *MockNodeMemory_RememberClaims_Call {
 	_c.Call.Return(run)
 	return _c
 }

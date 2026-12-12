@@ -59,6 +59,7 @@ type Executor struct {
 	retryWait func(n int) time.Duration
 	recorder  ports.ExecutionRecorder
 	notifiers []ports.ExecutionNotifier
+	runEnds   ports.RunEnds
 
 	waits      ports.WaitRepository
 	waitLimits func() WaitLimits
@@ -299,6 +300,7 @@ func (e *Executor) Cancel(ctx context.Context, rec ports.WaitRecord, reason stri
 
 	e.logFinished(ctx, exec, cause)
 	e.record(ctx, exec)
+	e.runEnded(ctx, &execution{workflow: snap.Workflow, exec: &exec})
 	e.notify(snap.Workflow.OwnerID, exec)
 
 	return exec, nil
@@ -364,6 +366,7 @@ func (e *Executor) settle(ctx context.Context, x *execution, cause error) error 
 
 	e.logFinished(ctx, *x.exec, cause)
 	e.record(ctx, *x.exec)
+	e.runEnded(ctx, x)
 
 	return cause
 }
@@ -626,7 +629,7 @@ func (x *execution) step(
 		}
 
 		if err == nil {
-			out = screened.restore(out)
+			out = carryClaims(screened.restore(out), in)
 		}
 
 		if errors.As(err, &wait) {
