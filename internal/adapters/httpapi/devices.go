@@ -19,6 +19,10 @@ import (
 const (
 	headerNonce     = "Polythought-Nonce"
 	headerSignature = "Polythought-Signature"
+
+	// stepUpRefusedKey keeps why a phone's signature was refused on a route that may go
+	// ahead unsigned, for the handler to say so where the request needs it.
+	stepUpRefusedKey = "step_up_refused"
 )
 
 // deviceEndpoints sign phones in: nobody is signed in yet, and they take no cookie and
@@ -337,7 +341,7 @@ const (
 	phoneRefused phoneAccess = iota // at a browser, or with a token: never from a phone
 	phoneAllowed                    // reads, and what lowers risk
 	phoneSigned                     // raises risk: only with a step-up signature
-	phoneMaySign                    // the kill switch: on lowers risk; off needs the signature, which the service asks for
+	phoneMaySign                    // the kill switch: on lowers risk, signed or not; off needs the signature, which the service asks for
 )
 
 // phoneRoutes are the routes of /api/v1 that are not reads a phone may make, or reads it
@@ -387,6 +391,8 @@ func phoneAccessOf(method, route string) phoneAccess {
 // checkPhone holds a phone to phoneRoutes, and checks the step-up signature of a request
 // to a route that takes one: verified, the request goes ahead as the user at a browser
 // would (auth.Principal.SteppedUp). Only routes that take a signature look at one.
+// Refused on a route a phone may take unsigned, the request goes ahead unsigned
+// (stepUpRefused).
 func (s *Server) checkPhone(ctx context.Context, c *app.RequestContext) {
 	p, ok := principal(c)
 	route := c.FullPath()
@@ -411,15 +417,22 @@ func (s *Server) checkPhone(ctx context.Context, c *app.RequestContext) {
 		switch {
 		case nonce != "" || signature != "":
 			err := s.auth.VerifyStepUp(ctx, p, string(c.Method()), string(c.Request.Header.RequestURI()), c.Request.Body(), nonce, signature)
-			if err != nil {
+
+			switch {
+			case err == nil:
+				p.SteppedUp = true
+				c.Set(principalKey, p)
+			case access == phoneMaySign:
+				// What lowers risk goes ahead whatever came of a signature it needs none
+				// for, such as one whose nonce expired: unsigned, and the handler says
+				// why where it needs it.
+				c.Set(stepUpRefusedKey, err)
+			default:
 				s.fail(ctx, c, err)
 				c.Abort()
 
 				return
 			}
-
-			p.SteppedUp = true
-			c.Set(principalKey, p)
 		case access == phoneSigned:
 			s.fail(ctx, c, p.NeedStepUp())
 			c.Abort()
@@ -429,4 +442,16 @@ func (s *Server) checkPhone(ctx context.Context, c *app.RequestContext) {
 	}
 
 	c.Next(ctx)
+}
+
+// stepUpRefused is why a phone's signature was refused on a route that went ahead
+// unsigned, if it was.
+func stepUpRefused(c *app.RequestContext) error {
+	if v, ok := c.Get(stepUpRefusedKey); ok {
+		if err, ok := v.(error); ok {
+			return err
+		}
+	}
+
+	return nil
 }

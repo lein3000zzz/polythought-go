@@ -367,6 +367,21 @@ func TestPhonePrincipal(t *testing.T) {
 		}
 	})
 
+	t.Run("the kill switch goes on whatever came of a signature; off, a refused one is said", func(t *testing.T) {
+		srv, s := phoneServer(t)
+		asPhone(s.auth)
+		s.auth.EXPECT().VerifyStepUp(mock.Anything, phoneOf, http.MethodPut, "/api/v1/me/kill-switch", mock.Anything, "n-1", "sig").
+			Return(domain.ErrStepUpInvalid).Twice()
+		s.trading.EXPECT().SetKillSwitch(mock.Anything, phoneOf, true).Return(trading.KillSwitch{On: true}, nil).Once()
+
+		w := request{method: http.MethodPut, path: "/api/v1/me/kill-switch", body: `{"on": true}`, headers: signedHeaders}.do(t, srv)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+		w = request{method: http.MethodPut, path: "/api/v1/me/kill-switch", body: `{"on": false}`, headers: signedHeaders}.do(t, srv)
+		require.Equal(t, http.StatusForbidden, w.Code)
+		assert.Contains(t, w.Body.String(), `"code":"step_up_invalid"`)
+	})
+
 	t.Run("a signature that does not verify is refused, before any service", func(t *testing.T) {
 		srv, s := phoneServer(t)
 		asPhone(s.auth)

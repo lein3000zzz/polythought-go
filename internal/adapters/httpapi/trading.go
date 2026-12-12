@@ -637,6 +637,12 @@ func (s *Server) setKillSwitch(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
+	// A phone's signature matters only to turn it off: refused, it is said so.
+	if err := stepUpRefused(c); err != nil && !req.On {
+		s.fail(ctx, c, err)
+		return
+	}
+
 	p := reasoned(c)
 
 	ks, err := s.trading.SetKillSwitch(ctx, p, req.On)
