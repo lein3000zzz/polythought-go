@@ -102,9 +102,11 @@ type phone struct {
 
 // phoneJob is an alert for a user: for each of their phones, or for one, tried again.
 type phoneJob struct {
-	user    domain.UserID
-	alert   Alert
-	plain   []byte
+	user  domain.UserID
+	alert Alert
+	plain []byte
+	// targets are the user's phones when looked up already; nil to look them up.
+	targets []domain.PushTarget
 	target  *domain.PushTarget
 	attempt int
 }
@@ -116,12 +118,42 @@ func (s *Service) phoneUser(user domain.UserID, k Kind, title, body, link string
 		return
 	}
 
-	alert := Alert{V: 1, Server: s.publicURL, Kind: k.Key, Title: title, Body: body, Link: link, At: s.now().UTC()}
+	s.queuePhone(phoneJob{user: user, alert: s.alert(k, title, body, link)})
+}
 
+// phoneTold queues an alert of k for user's phones, and says whether it is on its way to
+// one: false for a user without a phone, so a failure on another channel is not taken
+// for telling them.
+func (s *Service) phoneTold(ctx context.Context, user domain.UserID, k Kind, title, body, link string) bool {
+	if s.phone == nil {
+		return false
+	}
+
+	targets, err := s.phone.deps.Targets.PushTargets(ctx, user)
+	if err != nil {
+		s.log.Warn(ctx, "Phone alert skipped", "user_id", user, logging.Err(err))
+		return false
+	}
+
+	if len(targets) == 0 {
+		return false
+	}
+
+	return s.queuePhone(phoneJob{user: user, alert: s.alert(k, title, body, link), targets: targets})
+}
+
+func (s *Service) alert(k Kind, title, body, link string) Alert {
+	return Alert{V: 1, Server: s.publicURL, Kind: k.Key, Title: title, Body: body, Link: link, At: s.now().UTC()}
+}
+
+// queuePhone queues j without blocking, and says whether it did.
+func (s *Service) queuePhone(j phoneJob) bool {
 	select {
-	case s.phone.queue <- phoneJob{user: user, alert: alert}:
+	case s.phone.queue <- j:
+		return true
 	default:
-		s.log.Warn(context.Background(), "Phone alert dropped: too many at once", "user_id", user, "kind", k.Key)
+		s.log.Warn(context.Background(), "Phone alert dropped: too many at once", "user_id", j.user, "kind", j.alert.Kind)
+		return false
 	}
 }
 
@@ -151,10 +183,13 @@ func (p *phone) work(ctx context.Context, j phoneJob) {
 		return
 	}
 
-	targets, err := p.deps.Targets.PushTargets(ctx, j.user)
-	if err != nil {
-		p.log.Warn(ctx, "Phone alert skipped", "user_id", j.user, logging.Err(err))
-		return
+	targets := j.targets
+	if targets == nil {
+		var err error
+		if targets, err = p.deps.Targets.PushTargets(ctx, j.user); err != nil {
+			p.log.Warn(ctx, "Phone alert skipped", "user_id", j.user, logging.Err(err))
+			return
+		}
 	}
 
 	if len(targets) == 0 {

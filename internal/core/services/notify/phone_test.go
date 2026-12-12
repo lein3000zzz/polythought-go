@@ -371,3 +371,32 @@ func TestPhoneAlerts(t *testing.T) {
 		assert.True(t, strings.HasPrefix(a.Body, "Claude <Code> asks you to confirm: 🙂"))
 	})
 }
+
+// A reminder counts as told on phones only where the user has one: a user without one
+// whose Telegram fails for now is reminded again.
+func TestPhoneToldOnlyWithAPhone(t *testing.T) {
+	ctx := context.Background()
+	w := domain.Wallet{ID: "w-1", UserID: "alice", Label: "Main"}
+	order := domain.PlacedOrder{WorkflowID: "wf-1", Side: domain.SideBuy, Status: domain.OrderFailed}
+
+	t.Run("no phone: a Telegram failure comes back, to try again", func(t *testing.T) {
+		s, d := newPhoneService(t)
+		d.targets.mu.Lock()
+		d.targets.all = nil
+		d.targets.mu.Unlock()
+		d.messenger.fail(errors.New("telegram: 502"))
+
+		require.Error(t, s.RemindSessionKey(ctx, "alice", w, now.Add(time.Hour)))
+		require.Error(t, s.LiveTradeFailed(ctx, "alice", order))
+		assert.Zero(t, d.pusher.tries.Load())
+	})
+
+	t.Run("on its way to a phone, it is told", func(t *testing.T) {
+		s, d := newPhoneService(t)
+		d.messenger.fail(errors.New("telegram: 502"))
+
+		require.NoError(t, s.RemindSessionKey(ctx, "alice", w, now.Add(time.Hour)))
+		require.NoError(t, s.LiveTradeFailed(ctx, "alice", order))
+		phoned(t, d, "phone", 2)
+	})
+}

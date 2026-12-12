@@ -534,11 +534,9 @@ func (s *Service) RemindSessionKey(ctx context.Context, user domain.UserID, w do
 			until.UTC().Format("2 January 2006") + " (UTC). Authorise a new one on the Wallets page before then, so the wallet keeps trading."
 	}
 
-	// Queued for the phones, it counts as told: they are tried again on their own.
-	told := to.phone
-	if to.phone {
-		s.phoneUser(user, SessionKeyExpiring, subject, said, s.publicURL+"/wallets")
-	}
+	// On its way to a phone, it counts as told: phones are tried again on their own. A user
+	// without one is reminded again when Telegram fails for now.
+	told := to.phone && s.phoneTold(ctx, user, SessionKeyExpiring, subject, said, s.publicURL+"/wallets")
 
 	if to.mail {
 		mailed := s.mailUser(ctx, user, SessionKeyExpiring, ports.UserMail{
@@ -597,11 +595,8 @@ func (s *Service) LiveTradeFailed(ctx context.Context, user domain.UserID, o dom
 	said := what(name) + " matched on Polymarket, but " + strings.ToLower(undone[:1]) + undone[1:]
 	link := s.publicURL + "/workflows/" + string(o.WorkflowID)
 
-	// Queued for the phones, it counts as told: they are tried again on their own.
-	told := to.phone
-	if to.phone {
-		s.phoneUser(user, LiveTradeFailed, subject, said, link)
-	}
+	// On its way to a phone, it counts as told: phones are tried again on their own.
+	told := to.phone && s.phoneTold(ctx, user, LiveTradeFailed, subject, said, link)
 
 	if to.mail {
 		mailed := s.mailUser(ctx, user, LiveTradeFailed, ports.UserMail{
