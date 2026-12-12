@@ -170,3 +170,23 @@ func TestBacktestsPrunedPastTheirKeeping(t *testing.T) {
 	assert.Equal(t, int64(1), n)
 	assert.Len(t, w.repo.list, 2)
 }
+
+// An agent names a backtest by its ID alone: the user's, of whichever workflow.
+func TestFindByIDAlone(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	w.svc.deps.Workflows = anyones{w: chain(daily(), buy("10"))}
+
+	b, err := w.svc.Start(ctx, user(), "wa", Ask{From: june1, To: june1.Add(day)})
+	require.NoError(t, err)
+
+	got, err := w.svc.Find(ctx, user(), b.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.WorkflowID("wa"), got.WorkflowID)
+
+	_, err = w.svc.Find(ctx, auth.Principal{User: domain.User{ID: "u2"}}, b.ID)
+	require.ErrorIs(t, err, domain.ErrNotFound, "another user's is not there for them")
+
+	_, err = w.svc.Find(ctx, user(), "none")
+	require.ErrorIs(t, err, domain.ErrNotFound)
+}

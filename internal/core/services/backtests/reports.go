@@ -253,13 +253,9 @@ func (s *Service) Compare(ctx context.Context, p auth.Principal, a, b domain.Bac
 	var both [2]Report
 
 	for i, id := range []domain.BacktestID{a, b} {
-		bt, err := s.deps.Repo.Backtest(ctx, id)
+		bt, err := s.Find(ctx, p, id)
 		if err != nil {
 			return Comparison{}, err
-		}
-
-		if bt.OwnerID != p.User.ID {
-			return Comparison{}, domain.ErrNotFound
 		}
 
 		if both[i], err = s.reportOf(ctx, bt); err != nil {
