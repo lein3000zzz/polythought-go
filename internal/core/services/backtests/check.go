@@ -22,10 +22,7 @@ type plan struct {
 }
 
 // What a backtest says of the triggers it cannot fire.
-const (
-	laterTrigger = "a backtest cannot fire %s triggers yet: they come in a later release"
-	neverTrigger = "%s triggers cannot be backtested: what starts them cannot be replayed from the past"
-)
+const neverTrigger = "%s triggers cannot be backtested: what starts them cannot be replayed from the past"
 
 // planFor is how a backtest from from runs w, with the node types of its owner: refused,
 // saying why, when its triggers cannot be fired in the past, or a node that cannot look
@@ -54,9 +51,14 @@ func planFor(reg *engine.Registry, w domain.Workflow, from time.Time, minInterva
 				return plan{}, err
 			}
 
-			if tr == nil {
+			switch {
+			case tr == nil:
 				manual = append(manual, n.ID)
-			} else {
+			case tr.wallet != nil && len(tr.wallet.wallets) == 0:
+				p.triggers = append(p.triggers, tr)
+				p.flags = append(p.flags, domain.BacktestFlag{Kind: domain.FlagNote, NodeID: n.ID, Count: 1,
+					Text: "Every trader's row is off: it never fires."})
+			default:
 				p.triggers = append(p.triggers, tr)
 			}
 
@@ -107,10 +109,10 @@ func planFor(reg *engine.Registry, w domain.Workflow, from time.Time, minInterva
 			Text: "A Manual trigger never fires in a backtest."})
 	}
 
-	if !slices.ContainsFunc(p.triggers, func(t *trigger) bool { return t.next != nil }) {
+	if !slices.ContainsFunc(p.triggers, func(t *trigger) bool { return !t.orders }) {
 		p.flags = append(p.flags, domain.BacktestFlag{Kind: domain.FlagNote, Count: 1,
-			Text: "Order activity alone fires only on orders placed by the workflow's other runs: with no schedule, " +
-				"nothing places any."})
+			Text: "Order activity alone fires only on orders placed by the workflow's other runs: with no other " +
+				"trigger, nothing places any."})
 	}
 
 	return p, nil
@@ -126,13 +128,25 @@ func triggerFor(n domain.NodeSpec, typ engine.NodeType, params engine.Params, fr
 			return nil, fmt.Errorf("%w: %q: %w", domain.ErrInvalidInput, name(n), err)
 		}
 
-		return &trigger{node: n.ID, params: params, next: next, due: next(from.Add(-time.Nanosecond))}, nil
+		return &trigger{node: n.ID, name: name(n), params: params, next: next, due: next(from.Add(-time.Nanosecond))}, nil
 	case triggers.OrderActivityType:
-		return &trigger{node: n.ID, params: params, orders: true}, nil
+		return &trigger{node: n.ID, name: name(n), params: params, orders: true}, nil
+	case triggers.MarketType:
+		tokens, on, batch, err := triggers.MarketSettings(params, minInterval)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %q: %w", domain.ErrInvalidInput, name(n), err)
+		}
+
+		return &trigger{node: n.ID, name: name(n), params: params, market: &marketSpec{tokens: tokens, on: on, batch: batch}}, nil
+	case triggers.WalletActivityType:
+		wallets, err := triggers.Followed(params)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %q: %w", domain.ErrInvalidInput, name(n), err)
+		}
+
+		return &trigger{node: n.ID, name: name(n), params: params, wallet: &walletSpec{wallets: wallets}}, nil
 	case triggers.ManualType:
 		return nil, nil
-	case triggers.MarketType, triggers.WalletActivityType:
-		return nil, fmt.Errorf("%w: "+laterTrigger, domain.ErrNotBacktestable, typ.Label)
 	case triggers.WebhookType, telegram.TriggerType:
 		return nil, fmt.Errorf("%w: "+neverTrigger, domain.ErrNotBacktestable, typ.Label)
 	}

@@ -34,7 +34,7 @@ Each item has these fields. Decimals are text, so they stay exact; times are RFC
 | `tokenId` | text; not always there | The outcome's token ID; not for resolutions. |
 | `at` | time | When it happened. |
 | `side` | text, one of `buy`, `sell`; not always there | Trades: whether the taker bought or sold. Book changes: the side that changed. |
-| `price` | decimal; not always there | Trades: per share. Book changes: the level's price. |
+| `price` | decimal; not always there | Trades: per share. Book changes: the level's price. In a backtest, quotes and ticks made from price history: the price they came from. |
 | `size` | decimal; not always there | Trades: shares. Book changes: the level's new size. |
 | `txHash` | text; not always there | Trades: the transaction that settled it. |
 | `bestBid` | decimal; or null; not always there | Books and quotes: the highest bid; null on an empty side. |
@@ -44,3 +44,4 @@ Each item has these fields. Decimals are text, so they stay exact; times are RFC
 | `tickSize` | decimal; not always there | Tick size changes: the new smallest price step. |
 | `winningTokenId` | text; not always there | Resolutions: the token that won. |
 | `winningOutcome` | text; not always there | Resolutions: the outcome that won, like Yes. |
+| `grain` | text; not always there | In a backtest, updates made from price history: the step of the prices they came from, like 5m. Each was known only once its step ended, so up to one step late. |

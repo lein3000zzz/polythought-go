@@ -3496,10 +3496,11 @@ export interface components {
              *     spread; recordedFill, a fill against a recorded best bid or ask; noTrades, no past
              *     trades to fill against; queue, a resting order with no recorded depth; copySizing, a
              *     trader's portfolio value as it is now; dropped, a schedule's time passed over;
-             *     assumedBook, a book made of the historical price; note, anything else.
+             *     assumedBook, a book made of the historical price; reconstructed, a trader's positions
+             *     rebuilt from their trades; note, anything else.
              * @enum {string}
              */
-            kind: "lookahead" | "live" | "skipped" | "assumedFill" | "recordedFill" | "noTrades" | "queue" | "copySizing" | "dropped" | "assumedBook" | "note";
+            kind: "lookahead" | "live" | "skipped" | "assumedFill" | "recordedFill" | "noTrades" | "queue" | "copySizing" | "dropped" | "assumedBook" | "reconstructed" | "note";
             /** @description NodeID is the node it is about; absent for the whole backtest. */
             nodeId?: string;
             text: string;

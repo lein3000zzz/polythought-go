@@ -24,10 +24,13 @@ type Past struct {
 	History    ports.PriceHistoryReader
 	Trades     ports.TradeReader
 	Portfolios ports.PortfolioReader
+	// Positions are anyone else's positions as they were at the clock, rebuilt from their
+	// trades up to then. Nil refuses to read them.
+	Positions ports.PositionReader
 	// Datasets reads datasets' rows as they were: those recorded before the clock.
 	Datasets DatasetReads
 	// Owned says whether an address is one of the owner's linked wallets: a backtest
-	// answers for those with its own account, and refuses to look into anyone else's.
+	// answers for those with its own account, and for anyone else's with Positions.
 	Owned func(ctx context.Context, owner domain.UserID, wallet domain.WalletAddress) (bool, error)
 }
 

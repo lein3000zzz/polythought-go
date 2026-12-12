@@ -80,17 +80,18 @@ type BacktestSummary struct {
 
 // What a backtest flags: where it could not be wholly true to the past.
 const (
-	FlagLookahead    = "lookahead"    // something read as it is now, not as it was then
-	FlagLive         = "live"         // a node ran live, as set to: it sees today
-	FlagSkipped      = "skipped"      // a node was skipped, as set to
-	FlagAssumedFill  = "assumedFill"  // filled at the historical price plus the assumed spread
-	FlagRecordedFill = "recordedFill" // filled against a recorded best bid or ask
-	FlagNoTrades     = "noTrades"     // no past trades to fill against
-	FlagQueue        = "queue"        // a resting order with no recorded depth: filled only by trades through its price
-	FlagCopySizing   = "copySizing"   // a trader's portfolio value, as it is now, held for the whole backtest
-	FlagDropped      = "dropped"      // a schedule's time passed over, as a run was still going
-	FlagAssumedBook  = "assumedBook"  // a book made of the historical price and the assumed spread
-	FlagNote         = "note"         // something else to know
+	FlagLookahead     = "lookahead"     // something read as it is now, not as it was then
+	FlagLive          = "live"          // a node ran live, as set to: it sees today
+	FlagSkipped       = "skipped"       // a node was skipped, as set to
+	FlagAssumedFill   = "assumedFill"   // filled at the historical price plus the assumed spread
+	FlagRecordedFill  = "recordedFill"  // filled against a recorded best bid or ask
+	FlagNoTrades      = "noTrades"      // no past trades to fill against
+	FlagQueue         = "queue"         // a resting order with no recorded depth: filled only by trades through its price
+	FlagCopySizing    = "copySizing"    // a trader's portfolio value, as it is now, held for the whole backtest
+	FlagDropped       = "dropped"       // a schedule's time passed over, as a run was still going
+	FlagAssumedBook   = "assumedBook"   // a book made of the historical price and the assumed spread
+	FlagReconstructed = "reconstructed" // a trader's positions rebuilt from their trades up to then
+	FlagNote          = "note"          // something else to know
 )
 
 // BacktestFlag is something a backtest did otherwise than the past would have: at a node,

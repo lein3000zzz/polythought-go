@@ -933,7 +933,7 @@
                         "type": "integer"
                     },
                     "kind": {
-                        "description": "Kind: lookahead, something read as it is now; live, a node run live, seeing today;\nskipped, a node skipped; assumedFill, a fill at the historical price plus the assumed\nspread; recordedFill, a fill against a recorded best bid or ask; noTrades, no past\ntrades to fill against; queue, a resting order with no recorded depth; copySizing, a\ntrader's portfolio value as it is now; dropped, a schedule's time passed over;\nassumedBook, a book made of the historical price; note, anything else.",
+                        "description": "Kind: lookahead, something read as it is now; live, a node run live, seeing today;\nskipped, a node skipped; assumedFill, a fill at the historical price plus the assumed\nspread; recordedFill, a fill against a recorded best bid or ask; noTrades, no past\ntrades to fill against; queue, a resting order with no recorded depth; copySizing, a\ntrader's portfolio value as it is now; dropped, a schedule's time passed over;\nassumedBook, a book made of the historical price; reconstructed, a trader's positions\nrebuilt from their trades; note, anything else.",
                         "enum": [
                             "lookahead",
                             "live",
@@ -945,6 +945,7 @@
                             "copySizing",
                             "dropped",
                             "assumedBook",
+                            "reconstructed",
                             "note"
                         ],
                         "type": "string"
