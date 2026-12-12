@@ -111,7 +111,7 @@ func (c *curve) bucketPoints() []domain.EquityPoint {
 
 // finished are the points of the buckets that ended, which no later valuation changes.
 func (c *curve) finished() []domain.EquityPoint {
-	return c.done
+	return slices.Clone(c.done)
 }
 
 // points are every point so far, the bucket now's included.

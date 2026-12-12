@@ -440,7 +440,8 @@ func (s *Server) exportBacktest(ctx context.Context, c *app.RequestContext) {
 	c.Data(http.StatusOK, "text/csv; charset=utf-8", buf.Bytes())
 }
 
-// shortID is the start of an ID, for a file's name.
+// shortID is the end of an ID, for a file's name: a backtest's ID starts with its time,
+// and ends at random.
 func shortID(id string) string {
 	id = strings.Map(func(r rune) rune {
 		if r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r == '-' {
@@ -450,7 +451,7 @@ func shortID(id string) string {
 		return -1
 	}, strings.ToLower(id))
 
-	return id[:min(len(id), 8)]
+	return id[max(len(id)-8, 0):]
 }
 
 // backtestDatasetRequest asks for a backtest's trades or equity curve as a new dataset.

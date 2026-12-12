@@ -314,7 +314,7 @@ export function RunsSection({
     to: fromInput(to),
   }
 
-  const runs = useBacktestRunPages(workflowId, backtest.id, filter)
+  const runs = useBacktestRunPages(workflowId, backtest, filter)
   const items = runs.data?.pages.flatMap((p) => p.executions) ?? []
   const r = report?.runs
 

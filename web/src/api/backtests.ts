@@ -25,7 +25,7 @@ export type RunFilter = { outcome?: RunOutcome; from?: string; to?: string }
 export type SentFilter = { node?: string; kind?: Schemas['SentItem']['kind'] }
 
 /** A backtest still waiting its turn or running. */
-export function going(b: Backtest | undefined): boolean {
+export function going(b: Pick<Backtest, 'status'> | undefined): boolean {
   return b?.status === 'queued' || b?.status === 'running'
 }
 
@@ -168,10 +168,19 @@ export function useBacktestReport(workflowId: string, id: string) {
   })
 }
 
-/** A backtest's runs that the filter keeps, newest first, a page at a time. */
-export function useBacktestRunPages(workflowId: string, id: string, filter: RunFilter) {
+/**
+ * A backtest's runs that the filter keeps, newest first, a page at a time: read again
+ * while it waits or runs, and once more as its status changes.
+ */
+export function useBacktestRunPages(
+  workflowId: string,
+  b: Pick<Backtest, 'id' | 'status'>,
+  filter: RunFilter,
+) {
+  const id = b.id
+
   return useInfiniteQuery({
-    queryKey: keys.backtestRunPage(workflowId, id, filter),
+    queryKey: [...keys.backtestRunPage(workflowId, id, filter), b.status],
     queryFn: ({ pageParam }) =>
       call(
         api.GET('/workflows/{id}/backtests/{bid}/runs', {
@@ -183,6 +192,7 @@ export function useBacktestRunPages(workflowId: string, id: string, filter: RunF
       ),
     initialPageParam: '',
     getNextPageParam: (page) => page.nextCursor || undefined,
+    refetchInterval: going(b) ? pollEvery : false,
   })
 }
 
