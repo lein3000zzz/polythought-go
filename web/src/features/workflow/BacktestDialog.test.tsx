@@ -113,7 +113,7 @@ describe('BacktestDialog', () => {
     expect(within(shown).getByText('Done')).toBeInTheDocument()
     expect(within(shown).getByText('$1,012.35')).toBeInTheDocument()
     expect(within(shown).getByText('+$12.35')).toBeInTheDocument()
-    expect(within(shown).getByText('5 minutes')).toBeInTheDocument()
+    expect(within(shown).getByText('5 minutes, up to 5 minutes late')).toBeInTheDocument()
   })
 
   it('shows the latest backtest, its flags, and opens its runs', async () => {

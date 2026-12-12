@@ -25,8 +25,8 @@ const (
 
 var kinds = []string{KindTrade, KindBook, KindQuote, KindTick, KindResolution}
 
-// maxBatchItems bounds one execution's input; the newest updates are kept.
-const maxBatchItems = 500
+// MaxBatchItems bounds one execution's input; the newest updates are kept.
+const MaxBatchItems = 500
 
 var _ engine.Trigger = (*Market)(nil)
 
@@ -58,7 +58,7 @@ func (*Market) Type() engine.NodeType {
 }
 
 func (m *Market) Start(ctx context.Context, tc engine.TriggerContext, emit engine.Emit) error {
-	tokens, on, batch, err := m.config(tc.Params)
+	tokens, on, batch, err := MarketSettings(tc.Params, m.minBatch)
 	if err != nil {
 		return err
 	}
@@ -84,13 +84,13 @@ func (m *Market) Start(ctx context.Context, tc engine.TriggerContext, emit engin
 				return nil // the feed is shutting down
 			}
 
-			kind, items := toItems(u)
+			kind, items := MarketItems(u)
 			if !on[kind] {
 				continue
 			}
 
 			pending = append(pending, items...)
-			if over := len(pending) - maxBatchItems; over > 0 {
+			if over := len(pending) - MaxBatchItems; over > 0 {
 				pending = pending[over:]
 			}
 
@@ -105,7 +105,9 @@ func (m *Market) Start(ctx context.Context, tc engine.TriggerContext, emit engin
 	}
 }
 
-func (m *Market) config(p engine.Params) ([]domain.TokenID, map[string]bool, time.Duration, error) {
+// MarketSettings are a Market activity trigger's tokens, the kinds of update it listens for,
+// and its batch window, no shorter than minBatch.
+func MarketSettings(p engine.Params, minBatch time.Duration) ([]domain.TokenID, map[string]bool, time.Duration, error) {
 	raw, err := p.Strings("tokens")
 	if err != nil {
 		return nil, nil, 0, err
@@ -147,11 +149,12 @@ func (m *Market) config(p engine.Params) ([]domain.TokenID, map[string]bool, tim
 
 	// One saved under a lower minimum, as an admin raised it since, batches by the minimum
 	// rather than not at all (D435).
-	return tokens, on, max(batch, m.minBatch), nil
+	return tokens, on, max(batch, minBatch), nil
 }
 
-// toItems turns an update into items, one per changed level for book changes.
-func toItems(u domain.MarketUpdate) (string, []engine.Item) {
+// MarketItems are the items an update makes, one per changed level for book changes, and
+// its kind. A backtest makes its past updates' items with it too.
+func MarketItems(u domain.MarketUpdate) (string, []engine.Item) {
 	item := func(j map[string]any) engine.Item { return engine.Item{JSON: j} }
 
 	switch e := u.(type) {
@@ -230,7 +233,8 @@ func updateFields() []engine.Field {
 		shape.Time("at", "When it happened."),
 		opt(shape.OneOf("side", "Trades: whether the taker bought or sold. Book changes: the side that changed.",
 			string(domain.SideBuy), string(domain.SideSell))),
-		opt(shape.Decimal("price", "Trades: per share. Book changes: the level's price.")),
+		opt(shape.Decimal("price", "Trades: per share. Book changes: the level's price. In a backtest, quotes and ticks "+
+			"made from price history: the price they came from.")),
 		opt(shape.Decimal("size", "Trades: shares. Book changes: the level's new size.")),
 		opt(shape.Text("txHash", "Trades: the transaction that settled it.")),
 		opt(shape.Nullable(shape.Decimal("bestBid", "Books and quotes: the highest bid; null on an empty side."))),
@@ -240,5 +244,7 @@ func updateFields() []engine.Field {
 		opt(shape.Decimal("tickSize", "Tick size changes: the new smallest price step.")),
 		opt(shape.Text("winningTokenId", "Resolutions: the token that won.")),
 		opt(shape.Text("winningOutcome", "Resolutions: the outcome that won, like Yes.")),
+		opt(shape.Text("grain", "In a backtest, updates made from price history: the step of the prices they came "+
+			"from, like 5m. Each was known only once its step ended, so up to one step late.")),
 	}
 }

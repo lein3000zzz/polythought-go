@@ -40,15 +40,27 @@ the clock on instead of waiting. A backtest of a month takes minutes, not a mont
 | Trigger | In a backtest |
 | --- | --- |
 | Schedule | Fires at every time in the period, by its own settings. A time that comes while a run is still going, in a Wait say, is passed over, as a real schedule drops it. |
+| Market activity | Fires on its tokens' past events, each once it was known. See **Market activity** below. |
+| Wallet activity | Fires on the trades its traders made in the period. See **Wallet activity** below. |
 | Order activity | Fires on what happens to the backtest's own orders: a resting order filling, cancelled or expired, at the simulated time it happens. |
-| Market activity, Wallet activity | Not yet: a backtest with them does not start. They come in a later release. |
 | Manual | Never fires. A workflow with only a Manual trigger cannot be backtested. |
 | Inbound webhook, Telegram, plugins' triggers | Cannot be backtested: what starts them cannot be replayed. |
+
+A workflow may have several of these. Their events go in time order, on the one clock, one
+run after another. At the same moment, Order activity goes first, then the other triggers in
+the workflow's order. An event that comes while a run is still going, in a Wait say, starts
+its run once that run ends, and this is flagged: live, it would start a run at once, beside
+the other. A schedule's time that comes then is passed over, as above.
 
 **Money.** The backtest has a paper account of its own, its starting cash in it. Your
 workflow's sizing and caps (Copy sizing, Risk guard) work against that account. Holdings in
 a market that resolves during the period pay out $1 or $0 a share at the moment it closed.
 At the end, what is still held counts at its last price known then.
+
+Copy sizing's proportional buys need a trader's portfolio value. What it was then is not
+known, so a backtest takes it as it is now, once, for the whole backtest, and flags it.
+Copy sizing's sells read the trader's positions, which a backtest rebuilds as they were
+then: see **Rebuilt positions** below.
 
 **Never sent.** Telegram messages and questions, webhooks, HTTP requests that change
 something, and Record are kept as "would have sent" on each run. Nobody answers a question
@@ -73,8 +85,10 @@ Polymarket's data is as it is now. A backtest hides what was not known yet:
   them (see **Config → Recorded quotes**). Elsewhere a book is made of the historical price
   and the assumed spread, its sizes unknown, and flagged.
 - **Your account** (Balance, Positions, Orders, and code's `positions.list`) is the
-  backtest's account, for your own wallets. Anyone else's positions are known only as they
-  are now, so a backtest refuses to read them.
+  backtest's account, for your own wallets.
+- **Anyone else's positions** are rebuilt from their trades up to then, and flagged. See
+  **Rebuilt positions** below. A market's holders, asked for without a wallet, are known
+  only as they are now, so a backtest refuses to read them.
 - **Read dataset** sees only the rows recorded before the simulated time.
 - **The weather nodes** read the weather as it was: see **Weather** below.
 - **Code and custom nodes** read through the same rules, and their `Date` is the simulated
@@ -88,7 +102,76 @@ Each price is stamped at the start of its bucket, and Polymarket does not say wh
 the price at that moment or one from the bucket. So a backtest takes a price as known only
 once its bucket has ended. It lags by up to one bucket, and never sees a price early. This
 holds wherever a backtest reads a price: markets' outcome prices, books made of the price,
-fills, resting orders reached by the price, and the value of what is held.
+fills, resting orders reached by the price, the value of what is held, and Market
+activity's events made of the price. The dialog says the grain and the lag, as **Prices
+every**.
+
+## Market activity
+
+A Market activity trigger fires on its tokens' past events, each at the moment it was
+known. Its batch window goes by the simulated clock: the windows are counted from the
+period's start, and the events of one window start one run at its end, as live. A run takes
+the window's newest 500 events, as live.
+
+Each kind of event comes from its own past:
+
+| Event | Where it comes from |
+| --- | --- |
+| trade | The market's past trades, from the trade archive, each at its time. Only trades on its tokens count. |
+| quote | The price history at the backtest's grain. It fires when the price changes, once the price's bucket has ended. Its best bid and ask are the ones Polythought recorded then, where it did; else the price and the assumed spread, flagged. It also has the `price`, and the `grain`, like `5m`. |
+| tick | Live, a tick says a market's tick size changed. Polymarket makes it 0.001 once a book's price goes over 0.96 or under 0.04. A backtest fires a tick the first time the price history goes past those limits, with `tickSize` 0.001, the `price` and the `grain`. It is flagged as worked out. |
+| book | The best bid and ask Polythought recorded, each time they changed. Where nothing was recorded, a book made of the price and the assumed spread, as a book read in a backtest is, flagged. Its `grain` says so. |
+| resolution | The market's actual close, the moment its payouts go by, with the outcome that won. |
+
+Trade events need the **trade archive**. Without it, a backtest with them does not start.
+While an admin has it off, or it does not hold the market's trades for the period, the
+backtest stops and says so. The archive reads a market the first time a backtest asks for
+it: if it is still reading, start the backtest again later.
+
+Books are made of the price, not refused, where nothing was recorded. They are then the
+same books the workflow's own reads and fills see, so its events and reads agree. Most
+tokens were never recorded, and refusing would leave book events unusable.
+
+## Wallet activity
+
+A Wallet activity trigger fires on the trades its traders made in the period. They come
+from Polymarket's Data API, which keeps a wallet's past trades:
+
+- A trader's fills are grouped into trades as live: a transaction's fills of one outcome
+  and side make one trade, their shares and dollars summed, at their average price. Their
+  `role` is null: the Data API does not say whether they took or made.
+- The trigger's own settings filter them as live: only traders whose row is on, the sides
+  it follows, and trades of at least its least dollars.
+- Each trade starts its run two seconds after it happened, as live Wallet activity starts
+  about two seconds after. So a copy never fills against the very trade it copies. Trades
+  of the same moment start one run together.
+- Catch up within does not apply: nothing is missed in the past.
+
+A backtest reads a trader's trades a day at a time, a page of 1,000 at a time, in turn
+with your other reads of Polymarket and within its rate limit. Each day it read is shared
+with every backtest on the server once that day is over.
+
+## Rebuilt positions
+
+Polymarket says what a wallet holds now, not what it held then. So wherever a backtest's
+nodes read someone else's positions (Copy sizing's sells, an AI agent's tools, code and
+plugins), it rebuilds them from that wallet's trades up to the simulated time:
+
+- the shares of each outcome: what they bought, less what they sold;
+- the average price of what they hold, a sell taking shares off at that average;
+- what they realized, and the value at the last price known then.
+
+It reads their trades from their first, up to 100,000 fills before the period, and the
+period's as the clock comes to them. A position they sold out of is not there, as live.
+
+Each read is flagged **reconstructed**, saying what trades do not show:
+
+- shares sent to or from the wallet;
+- shares made from cash by a split, or turned back into cash by a merge;
+- redemptions, which pay out a resolved market's shares, so rebuilt positions keep them;
+- trades further back than a backtest reads, when the trader has more.
+
+Where they sold more than their trades show them buying, the flag says so too.
 
 ## Weather
 
@@ -205,11 +288,12 @@ often:
 | recordedFill | An order filled against a recorded best bid or ask, not a past trade. |
 | noTrades | There were no past trades to fill against: the archive is off, or did not hold the market. |
 | queue | A resting order had no recorded depth at its price, and filled only on trades through it. |
-| assumedBook | A book was made of the historical price and the assumed spread. |
-| weather | The weather was read with a limit: a forecast from an earlier run, days past what is kept, a station's gap, reports from the archive. |
+| assumedBook | A book, or a quote's best bid and ask, was made of the historical price and the assumed spread. |
 | copySizing | Copy sizing took a trader's portfolio value as it is now, for the whole backtest. |
+| reconstructed | A trader's positions were rebuilt from their trades up to then. |
+| weather | The weather was read with a limit: a forecast from an earlier run, days past what is kept, a station's gap, reports from the archive. |
 | dropped | A schedule's time passed over, as a run was still going. |
-| note | Anything else to know. |
+| note | Anything else to know: tick events worked out from the price, events that started their run late, a trigger that never fires. |
 
 ## What it comes to
 
@@ -232,6 +316,8 @@ and the Python SDK come in a later release.
 
 ## Not supported yet
 
-- Market activity and Wallet activity triggers.
 - A market's tick size, least order and fees are as they are now.
+- A trader's portfolio value as it was then: Copy sizing takes it as it is now.
 - The full report, comparison, exports, and backtests over MCP and the SDKs.
+- Inbound webhook, Telegram, plugins' and Manual triggers: what starts them cannot be
+  replayed.

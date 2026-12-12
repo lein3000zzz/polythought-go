@@ -211,8 +211,7 @@ func (p Portfolios) PortfolioValue(ctx context.Context, wallet domain.WalletAddr
 }
 
 // Positions reads a wallet's positions, or in a backtest the backtest's own holdings for
-// the owner's wallets. Anyone else's are known only as they are now, which a backtest does
-// not read.
+// the owner's wallets, and anyone else's as they were then, rebuilt from their trades.
 type Positions struct{ Real ports.PositionReader }
 
 func (p Positions) Positions(ctx context.Context, f ports.PositionFilter) (ports.Page[domain.Position], error) {
@@ -232,7 +231,14 @@ func (p Positions) Positions(ctx context.Context, f ports.PositionFilter) (ports
 		}
 	}
 
-	if !owned {
+	switch {
+	case owned:
+	case f.Wallet == "":
+		return ports.Page[domain.Position]{}, fmt.Errorf("%w: a market's holders are known only as they are now: "+
+			"name a wallet", ErrNotInBacktest)
+	case sb.past.past.Positions != nil:
+		return sb.past.past.Positions.Positions(ctx, f)
+	default:
 		return ports.Page[domain.Position]{}, fmt.Errorf("%w: a wallet's positions are known only as they are now, "+
 			"and only your own wallets read as the backtest's account", ErrNotInBacktest)
 	}

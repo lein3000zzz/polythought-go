@@ -78,8 +78,18 @@ const flagLabels: Record<BacktestFlag['kind'], string> = {
   copySizing: 'Copy sizing',
   dropped: 'Schedule time passed over',
   assumedBook: 'Assumed book',
+  reconstructed: 'Rebuilt positions',
   weather: 'Weather',
   note: 'Note',
+}
+
+/**
+ * The step of the prices a backtest went by, and how late they may be: a price is known
+ * only once its bucket ended, so up to one bucket late.
+ */
+function pricesEvery(seconds: number): string {
+  const step = grain(seconds)
+  return `${step}, up to ${step} late`
 }
 
 /** The step of the prices a backtest went by: 1 minute, 5 minutes, 3 hours. */
@@ -329,7 +339,7 @@ function Shown({ workflowId, backtest: b, nameOf, onOpenRun }: ShownProps) {
           <Fact name="Orders" value={String(s.orders)} />
           <Fact name="Fills" value={String(s.fills)} />
           <Fact name="Payouts" value={String(s.payouts)} />
-          <Fact name="Prices every" value={grain(s.grainSeconds)} />
+          <Fact name="Prices every" value={pricesEvery(s.grainSeconds)} />
         </dl>
       )}
 

@@ -20,6 +20,7 @@ import (
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/engine"
+	"github.com/lein3000zzz/polythought-go/internal/core/nodes/triggers"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/testruns"
@@ -90,6 +91,10 @@ type Deps struct {
 	Rules      ports.TradingRulesReader
 	// Prices are past prices, shared by every backtest.
 	Prices *Prices
+	// Traders are traders' past trades, shared by every backtest: what Wallet activity
+	// fires on, and what their positions are rebuilt from. Optional: without them, a
+	// backtest refuses Wallet activity and anyone else's positions.
+	Traders *TraderTrades
 	// Quotes are the best bids and asks Polythought recorded; optional.
 	Quotes ports.QuoteRepository
 	// Archive is markets' past trades, which orders fill against; optional: without it,
@@ -192,7 +197,12 @@ func (s *Service) Start(ctx context.Context, p auth.Principal, id domain.Workflo
 		return domain.Backtest{}, err
 	}
 
-	if _, err := planFor(reg, w, a.From.UTC(), set.MinInterval); err != nil {
+	pl, err := planFor(reg, w, a.From.UTC(), set.MinInterval)
+	if err != nil {
+		return domain.Backtest{}, err
+	}
+
+	if err := s.canRead(pl); err != nil {
 		return domain.Backtest{}, err
 	}
 
@@ -547,17 +557,27 @@ func (s *Service) newSim(ctx context.Context, b domain.Backtest, set Settings) (
 		return nil, err
 	}
 
+	if err := s.canRead(p); err != nil {
+		return nil, err
+	}
+
 	sm := &sim{
 		d: s, b: b, set: set, grain: grainFor(s.deps.Now(), b.From), clock: newClock(b.From, b.To), plan: p,
 		markets: map[domain.MarketID]domain.Market{}, byToken: map[domain.TokenID]domain.MarketID{},
 		worths: map[domain.WalletAddress]decimal.Decimal{}, archive: map[domain.MarketID]*archived{},
-		used: map[string]decimal.Decimal{}, progress: func() {},
+		used: map[string]decimal.Decimal{}, rebuilt: map[string]*rebuilt{}, traderDays: map[traderDay][]domain.Trade{},
+		progress: func() {},
 	}
 	sm.flags.list = append(sm.flags.list, p.flags...)
+	sm.sources()
 
 	reads := &past{s: sm}
 	pastReads := testruns.Past{
 		Markets: reads, Events: reads, Books: reads, History: reads, Trades: reads, Portfolios: reads, Owned: s.deps.Owned,
+	}
+
+	if s.deps.Traders != nil {
+		pastReads.Positions = reads
 	}
 
 	if s.deps.Datasets != nil {
@@ -577,6 +597,22 @@ func (s *Service) newSim(ctx context.Context, b domain.Backtest, set Settings) (
 	sm.clock.pass = sm.pass
 
 	return sm, nil
+}
+
+// canRead says what of a plan's triggers the server cannot read the past for: Market
+// activity's trades without a trade archive, Wallet activity without traders' trades.
+func (s *Service) canRead(p plan) error {
+	for _, tr := range p.triggers {
+		switch {
+		case tr.market != nil && tr.market.on[triggers.KindTrade] && s.deps.Archive == nil:
+			return fmt.Errorf("%w: Market activity %q fires on trades, which a backtest reads from the trade archive, "+
+				"and there is none here: take trade out of its events", domain.ErrNotBacktestable, tr.name)
+		case tr.wallet != nil && s.deps.Traders == nil:
+			return fmt.Errorf("%w: Wallet activity %q: traders' past trades cannot be read here", domain.ErrNotBacktestable, tr.name)
+		}
+	}
+
+	return nil
 }
 
 // minPersonal is the shortest personal value hidden wherever it turns up, as test runs

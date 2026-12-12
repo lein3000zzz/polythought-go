@@ -1,9 +1,11 @@
 package backtests
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -379,6 +381,96 @@ func (m *pastMarket) TradingRules(context.Context, domain.MarketID) (domain.Trad
 	return domain.TradingRules{MarketID: "m1", TickSize: d("0.01"), MinOrderSize: d("1"), Fees: domain.FeeSchedule{Rate: m.fee}}, nil
 }
 
+// traderAPI is Polymarket's Data API for traders' fills: a wallet's, the newest first, from
+// start to end both counting to the second, a page at a time. It notes what it was asked,
+// and for whom, as the client's fair queue takes turns by it.
+type traderAPI struct {
+	mu    sync.Mutex
+	fills []domain.Trade
+	page  int // the most it serves a page; 0 for 1000
+	asked []ports.TradeFilter
+	whose []domain.UserID
+}
+
+func (a *traderAPI) Trades(ctx context.Context, f ports.TradeFilter) (ports.Page[domain.Trade], error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	a.asked = append(a.asked, f)
+	a.whose = append(a.whose, ports.UserOf(ctx))
+
+	var all []domain.Trade
+
+	for _, t := range slices.Backward(a.fills) {
+		if !strings.EqualFold(string(t.Wallet), string(f.Wallet)) {
+			continue
+		}
+
+		if !f.Since.IsZero() && t.At.Unix() < f.Since.Unix() || !f.Until.IsZero() && t.At.Unix() > f.Until.Unix() {
+			continue
+		}
+
+		all = append(all, t)
+	}
+
+	slices.SortStableFunc(all, func(x, y domain.Trade) int { return y.At.Compare(x.At) })
+
+	size := cmp.Or(a.page, 1000)
+	if f.Limit > 0 {
+		size = min(size, f.Limit)
+	}
+
+	start := 0
+	if f.Cursor != "" {
+		start, _ = strconv.Atoi(f.Cursor)
+	}
+
+	end := min(start+size, len(all))
+	page := ports.Page[domain.Trade]{Items: slices.Clone(all[start:end])}
+
+	if end < len(all) {
+		page.NextCursor = strconv.Itoa(end)
+	}
+
+	return page, nil
+}
+
+func (a *traderAPI) calls() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	return len(a.asked)
+}
+
+// fill is a trader's fill, as the Data API lists it.
+func fill(wallet domain.WalletAddress, tx string, token domain.TokenID, side domain.Side, price, size string, at time.Time) domain.Trade {
+	market := domain.MarketID("m1")
+	if token == "up" || token == "down" {
+		market = "m2"
+	}
+
+	return domain.Trade{
+		Wallet: wallet, TxHash: tx, TokenID: token, MarketID: market, Side: side, Price: d(price), Size: d(size), At: at,
+		Title: "Will it rain?", Outcome: "Yes", Name: "whale",
+	}
+}
+
+// todaysPositions are wallets' positions as they are today, which a backtest must never
+// read.
+type todaysPositions struct {
+	mu   sync.Mutex
+	read int
+}
+
+func (p *todaysPositions) Positions(context.Context, ports.PositionFilter) (ports.Page[domain.Position], error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.read++
+
+	return ports.Page[domain.Position]{Items: []domain.Position{{MarketID: "m1", TokenID: "yes", Size: d("999999")}}}, nil
+}
+
 // quotes are recorded quotes, by token, the oldest first.
 type quotes struct {
 	mu   sync.Mutex
@@ -400,8 +492,19 @@ func (q *quotes) SaveQuotes(_ context.Context, list []domain.Quote) error {
 	return nil
 }
 
-func (q *quotes) Quotes(context.Context, domain.TokenID, time.Time, time.Time) ([]domain.Quote, error) {
-	return nil, nil
+func (q *quotes) Quotes(_ context.Context, token domain.TokenID, from, to time.Time) ([]domain.Quote, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	var out []domain.Quote
+
+	for _, x := range q.list[token] {
+		if !x.At.Before(from) && !x.At.After(to) {
+			out = append(out, x)
+		}
+	}
+
+	return out, nil
 }
 
 func (q *quotes) QuoteAt(_ context.Context, token domain.TokenID, at time.Time) (domain.Quote, error) {
@@ -640,6 +743,8 @@ type world struct {
 	svc      *Service
 	workflow *domain.Workflow
 	rows     *rows
+	traders  *traderAPI
+	today    *todaysPositions
 	sky      *liveSky // the weather as it is now
 }
 
@@ -655,14 +760,17 @@ func newWorld(t *testing.T) *world {
 	util := observability.NoopUtility()
 	trades := testruns.Trading{Real: realTrading{o}, Books: realBooks{}}
 
-	w := &world{out: o, market: m, quotes: &quotes{}, repo: &repo{}, runs: &runs{}, rows: &rows{}, sky: &liveSky{}}
+	w := &world{
+		out: o, market: m, quotes: &quotes{}, repo: &repo{}, runs: &runs{}, rows: &rows{}, traders: &traderAPI{},
+		today: &todaysPositions{}, sky: &liveSky{},
+	}
 
 	registry := engine.NewRegistry()
 	require.NoError(t, nodes.Register(registry, nodes.Deps{
 		Markets: testruns.Markets{Real: m}, Events: testruns.Events{Real: m}, OrderBooks: testruns.BookReads{Real: m},
 		PriceHistory: testruns.History{Real: m}, Trades: testruns.Trades{Real: m}, Portfolios: testruns.Portfolios{Real: m},
-		TradingRules: m,
-		Orders:       trades, Books: trades, Accounts: trades, Canceller: trades, Batches: trades, OrderEvents: trades,
+		Positions: testruns.Positions{Real: w.today}, TradingRules: m,
+		Orders: trades, Books: trades, Accounts: trades, Canceller: trades, Batches: trades, OrderEvents: trades,
 		Messenger: testruns.Messenger{Real: realTelegram{o}}, Asker: testruns.Asker{Real: realTelegram{o}},
 		Reminder: testruns.Reminder{Real: realTelegram{o}}, TelegramInbox: realTelegram{o},
 		Webhooks:   testruns.Webhooks{Real: realWebhooks{o}},
@@ -688,7 +796,8 @@ func newWorld(t *testing.T) *world {
 		Repo: w.repo, Runs: w.runs, Workflows: workflows{of: func() *domain.Workflow { return w.workflow }}, Types: registry, Executor: executor,
 		Sandboxes: testruns.NewMaker(testruns.Reads{Logger: util.Logger}),
 		Markets:   m, Events: m, History: m, Trades: m, Portfolios: m, Rules: m, Prices: NewPrices(m, func() time.Time { return now }),
-		Quotes: w.quotes, Datasets: w.rows, Archive: m,
+		Traders: NewTraderTrades(w.traders, func() time.Time { return now }),
+		Quotes:  w.quotes, Datasets: w.rows, Archive: m,
 		Owned: func(_ context.Context, _ domain.UserID, wallet domain.WalletAddress) (bool, error) {
 			return strings.EqualFold(string(wallet), "0xmine"), nil
 		},

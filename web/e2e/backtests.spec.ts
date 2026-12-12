@@ -42,6 +42,9 @@ test('a backtest from the editor replays a past day and opens its runs', async (
   // Once an hour for a day, from its start.
   await expect(shown.getByText('24', { exact: true }).first()).toBeVisible()
 
+  // Two days back, prices are a minute apart, each known once its minute ended.
+  await expect(shown.getByText('1 minute, up to 1 minute late')).toBeVisible()
+
   const runs = shown.getByRole('region', { name: 'Runs' })
   await expect(runs.getByRole('button')).toHaveCount(24)
   await runs.getByRole('button').first().click()

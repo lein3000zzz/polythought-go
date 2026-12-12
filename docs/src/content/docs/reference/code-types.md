@@ -1129,7 +1129,7 @@ export interface TriggerMarketItem {
     at: TimeText;
     /** Trades: whether the taker bought or sold. Book changes: the side that changed. */
     side?: "buy" | "sell";
-    /** Trades: per share. Book changes: the level's price. */
+    /** Trades: per share. Book changes: the level's price. In a backtest, quotes and ticks made from price history: the price they came from. */
     price?: DecimalText;
     /** Trades: shares. Book changes: the level's new size. */
     size?: DecimalText;
@@ -1149,6 +1149,8 @@ export interface TriggerMarketItem {
     winningTokenId?: string;
     /** Resolutions: the outcome that won, like Yes. */
     winningOutcome?: string;
+    /** In a backtest, updates made from price history: the step of the prices they came from, like 5m. Each was known only once its step ended, so up to one step late. */
+    grain?: string;
 }
 
 /** The settings of Order activity (trigger.orderActivity). */
