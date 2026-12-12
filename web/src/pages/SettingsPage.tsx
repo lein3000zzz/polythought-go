@@ -3,6 +3,7 @@ import { Navigate, useParams } from 'react-router'
 import { useTokens } from '@/api/account'
 import { useMe } from '@/api/auth'
 import { ApiError } from '@/api/client'
+import { useDevices } from '@/api/devices'
 import { useNotifications } from '@/api/notifications'
 import { useGrants } from '@/api/oauth'
 import { useAgentSpend } from '@/api/spend'
@@ -11,6 +12,7 @@ import { SideMenu } from '@/components/SideMenu'
 import { AgentsSection } from '@/features/settings/AgentsSection'
 import { ConnectedSection } from '@/features/settings/ConnectedSection'
 import { Credentials } from '@/features/settings/Credentials'
+import { DevicesSection } from '@/features/settings/DevicesSection'
 import { NotificationsSection } from '@/features/settings/NotificationsSection'
 import { Overview } from '@/features/settings/Overview'
 import {
@@ -39,6 +41,7 @@ export function SettingsPage() {
   const credentials = useCredentialList()
   const types = useCredentialTypes()
   const grants = useGrants()
+  const devices = useDevices()
 
   // Without agents on the instance, there is no AI agents page.
   const noAgents = spend.error instanceof ApiError && spend.error.status === 404
@@ -47,6 +50,24 @@ export function SettingsPage() {
   const typeLabel = new Map(types.data?.map((t) => [t.name, t.label]))
   const entries: Entry[] = [
     { slug: 'account', key: 'password', label: 'Password', words: 'change password account' },
+    {
+      slug: 'devices',
+      key: 'devices',
+      label: 'Phones signed in',
+      words: 'devices phone mobile app android ios signed in revoke sign out',
+    },
+    {
+      slug: 'devices',
+      key: 'connect-phone',
+      label: 'Connect a phone',
+      words: 'phone mobile app android ios qr code pair pairing connect add',
+    },
+    ...(devices.data ?? []).map((d) => ({
+      slug: 'devices',
+      key: `device-${d.id}`,
+      label: d.name,
+      words: 'phone device',
+    })),
     {
       slug: 'telegram',
       key: 'telegram',
@@ -207,6 +228,8 @@ export function SettingsPage() {
         <div className="flex min-w-0 flex-1 flex-col gap-8">
           {slug === 'account' ? (
             <Account />
+          ) : slug === 'devices' ? (
+            <DevicesSection />
           ) : slug === 'telegram' ? (
             <TelegramSection />
           ) : slug === 'notifications' ? (

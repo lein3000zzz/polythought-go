@@ -5,14 +5,18 @@ import type { Schemas } from './client'
 import { keys } from './keys'
 
 export type ExecutionEvent = Schemas['ExecutionEvent']
+export type WorkflowEvent = Schemas['WorkflowEvent']
+export type OrderEvent = Schemas['OrderEvent']
 
 // How long to wait before opening a stream the server refused, for instance after the
 // session ended or with too many tabs open. Dropped streams the browser retries itself.
 const reopenAfter = 15_000
 
 /**
- * Listens to the server's event stream while mounted and folds every execution that
- * finished or waits into the cache, so open execution lists update as runs happen.
+ * Listens to the server's event stream while mounted and folds what it says into the
+ * cache: every execution that finished or waits, so open execution lists update as runs
+ * happen; and held actions, the kill switch, workflows switched and orders, so what shows
+ * them is looked at again.
  */
 export function useLiveEvents() {
   const queryClient = useQueryClient()
@@ -22,11 +26,25 @@ export function useLiveEvents() {
     let reopen: ReturnType<typeof setTimeout> | undefined
     let stopped = false
 
+    const data = <T>(e: Event) => JSON.parse((e as MessageEvent<string>).data) as T
+
     const open = () => {
       source = new EventSource('/api/v1/events')
 
       source.addEventListener('execution', (e) => {
-        applyExecution(queryClient, JSON.parse((e as MessageEvent<string>).data) as ExecutionEvent)
+        applyExecution(queryClient, data<ExecutionEvent>(e))
+      })
+      source.addEventListener('confirmation', () => {
+        void queryClient.invalidateQueries({ queryKey: keys.confirmations })
+      })
+      source.addEventListener('kill_switch', () => {
+        void queryClient.invalidateQueries({ queryKey: keys.me })
+      })
+      source.addEventListener('workflow', (e) => {
+        applyWorkflow(queryClient, data<WorkflowEvent>(e))
+      })
+      source.addEventListener('order', (e) => {
+        applyOrder(queryClient, data<OrderEvent>(e))
       })
 
       source.addEventListener('error', () => {
@@ -46,6 +64,32 @@ export function useLiveEvents() {
       source?.close()
     }
   }, [queryClient])
+}
+
+/** A workflow switched on or off, held off or released: its list, its page and its history. */
+export function applyWorkflow(queryClient: QueryClient, { workflowId }: WorkflowEvent) {
+  void queryClient.invalidateQueries({ queryKey: keys.workflowList })
+  void queryClient.invalidateQueries({ queryKey: keys.workflow(workflowId) })
+  void queryClient.invalidateQueries({ queryKey: keys.trading(workflowId) })
+}
+
+// A busy workflow places many orders at once: what shows them is looked at once a second
+// at most.
+const orderSettle = 1_000
+const ordersDue = new Map<string, ReturnType<typeof setTimeout>>()
+
+/** An order placed or changed: its workflow's trading, and the live orders' log. */
+export function applyOrder(queryClient: QueryClient, { workflowId }: OrderEvent) {
+  if (ordersDue.has(workflowId)) return
+
+  ordersDue.set(
+    workflowId,
+    setTimeout(() => {
+      ordersDue.delete(workflowId)
+      void queryClient.invalidateQueries({ queryKey: keys.trading(workflowId) })
+      void queryClient.invalidateQueries({ queryKey: ['workflows', 'live-orders'] })
+    }, orderSettle),
+  )
 }
 
 /** The number of executions an execution list keeps, matching what it fetches. */
