@@ -1602,3 +1602,41 @@ Users may get their notifications by email too: each chooses per kind in Setting
 | Kind | `true` or `false` |
 | Default | `false` |
 | Applies | at once |
+
+## Phone alerts
+
+### Phone alerts
+
+Send users' notifications to the Polythought app on their phones, each kind as they choose in Settings. Every alert is encrypted for the phone it goes to: phones with Google's push service get it through the push relay, which sees only ciphertext; phones with UnifiedPush, from this server straight. Off, nothing goes to phones.
+
+| | |
+|---|---|
+| Key | `push.enabled` |
+| Environment variable | `POLYTHOUGHT_PUSH_ENABLED` |
+| Kind | `true` or `false` |
+| Default | `true` |
+| Applies | at once |
+
+### Push relay
+
+The push relay alerts for phones with Google's push service go through: the official one, unless you run your own for an app built with your own Firebase project. The server registers with it as it first sends, and again when this changes. Reached through the outbound proxy; it may be inside the server's network.
+
+| | |
+|---|---|
+| Key | `push.relay_url` |
+| Environment variable | `POLYTHOUGHT_PUSH_RELAY_URL` |
+| Kind | text |
+| Default | `https://push.lein3000.dev` |
+| Applies | at once |
+
+### Relay registration
+
+The server's registration with the push relay: its installation ID and key, made as it first sends, and again when the relay changes. Clear it to register again.
+
+| | |
+|---|---|
+| Key | `push.relay_registration` |
+| Environment variable | `POLYTHOUGHT_PUSH_RELAY_REGISTRATION` |
+| Kind | text, secret: stored encrypted and never shown |
+| Default | empty |
+| Applies | at once |

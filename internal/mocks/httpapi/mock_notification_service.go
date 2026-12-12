@@ -160,6 +160,50 @@ func (_c *MockNotificationService_Prefs_Call) RunAndReturn(run func(ctx context.
 	return _c
 }
 
+// PushOn provides a mock function for the type MockNotificationService
+func (_mock *MockNotificationService) PushOn() bool {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for PushOn")
+	}
+
+	var r0 bool
+	if returnFunc, ok := ret.Get(0).(func() bool); ok {
+		r0 = returnFunc()
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	return r0
+}
+
+// MockNotificationService_PushOn_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PushOn'
+type MockNotificationService_PushOn_Call struct {
+	*mock.Call
+}
+
+// PushOn is a helper method to define mock.On call
+func (_e *MockNotificationService_Expecter) PushOn() *MockNotificationService_PushOn_Call {
+	return &MockNotificationService_PushOn_Call{Call: _e.mock.On("PushOn")}
+}
+
+func (_c *MockNotificationService_PushOn_Call) Run(run func()) *MockNotificationService_PushOn_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *MockNotificationService_PushOn_Call) Return(b bool) *MockNotificationService_PushOn_Call {
+	_c.Call.Return(b)
+	return _c
+}
+
+func (_c *MockNotificationService_PushOn_Call) RunAndReturn(run func() bool) *MockNotificationService_PushOn_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SetEmailPref provides a mock function for the type MockNotificationService
 func (_mock *MockNotificationService) SetEmailPref(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error) {
 	ret := _mock.Called(ctx, p, key, enabled)
@@ -234,6 +278,84 @@ func (_c *MockNotificationService_SetEmailPref_Call) Return(pref notify.Pref, er
 }
 
 func (_c *MockNotificationService_SetEmailPref_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error)) *MockNotificationService_SetEmailPref_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SetPhonePref provides a mock function for the type MockNotificationService
+func (_mock *MockNotificationService) SetPhonePref(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error) {
+	ret := _mock.Called(ctx, p, key, enabled)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetPhonePref")
+	}
+
+	var r0 notify.Pref
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, string, bool) (notify.Pref, error)); ok {
+		return returnFunc(ctx, p, key, enabled)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, string, bool) notify.Pref); ok {
+		r0 = returnFunc(ctx, p, key, enabled)
+	} else {
+		r0 = ret.Get(0).(notify.Pref)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, string, bool) error); ok {
+		r1 = returnFunc(ctx, p, key, enabled)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockNotificationService_SetPhonePref_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetPhonePref'
+type MockNotificationService_SetPhonePref_Call struct {
+	*mock.Call
+}
+
+// SetPhonePref is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - key string
+//   - enabled bool
+func (_e *MockNotificationService_Expecter) SetPhonePref(ctx any, p any, key any, enabled any) *MockNotificationService_SetPhonePref_Call {
+	return &MockNotificationService_SetPhonePref_Call{Call: _e.mock.On("SetPhonePref", ctx, p, key, enabled)}
+}
+
+func (_c *MockNotificationService_SetPhonePref_Call) Run(run func(ctx context.Context, p auth.Principal, key string, enabled bool)) *MockNotificationService_SetPhonePref_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockNotificationService_SetPhonePref_Call) Return(pref notify.Pref, err error) *MockNotificationService_SetPhonePref_Call {
+	_c.Call.Return(pref, err)
+	return _c
+}
+
+func (_c *MockNotificationService_SetPhonePref_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error)) *MockNotificationService_SetPhonePref_Call {
 	_c.Call.Return(run)
 	return _c
 }

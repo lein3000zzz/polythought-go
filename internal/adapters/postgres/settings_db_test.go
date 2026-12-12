@@ -125,4 +125,19 @@ func TestSettings(t *testing.T) {
 		assert.Empty(t, page.Items[0].ActorID)
 		assert.Empty(t, page.Items[0].ActorEmail)
 	})
+
+	t.Run("a value the server keeps for itself is saved with no audit", func(t *testing.T) {
+		db := fresh(t)
+		repo := postgres.NewSettings(db)
+
+		require.NoError(t, repo.Apply(ctx, []ports.SettingChange{{Key: "push.relay_registration", Sealed: []byte{9}, Secret: true}}, "", at))
+
+		all, err := repo.All(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, []ports.StoredSetting{{Key: "push.relay_registration", Sealed: []byte{9}}}, all)
+
+		page, err := repo.History(ctx, ports.PageFilter{})
+		require.NoError(t, err)
+		assert.Empty(t, page.Items)
+	})
 }

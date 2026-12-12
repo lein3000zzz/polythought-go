@@ -20,7 +20,7 @@ var WorkflowPaused = Kind{
 	Description: "One of your active workflows was switched off without you: a plugin it uses was disabled or removed, " +
 		"or is no longer yours to use; its triggers started it more often than the instance allows; or an admin " +
 		"switched it off, or holds it off until they release it. Also when an admin releases it.",
-	Default: true, EmailDefault: true,
+	Default: true, EmailDefault: true, PhoneDefault: true,
 }
 
 var PluginCrashed = Kind{
@@ -162,21 +162,25 @@ func (s *Service) pluginCrashed(ctx context.Context, c crashedPlugin) {
 	}
 }
 
-// tell sends user a notification of k, by mail and on Telegram as they choose, linking
-// to linkURL.
+// tell sends user a notification of k, by mail, to their phones and on Telegram as they
+// choose, linking to linkURL.
 func (s *Service) tell(ctx context.Context, user domain.UserID, k Kind, title, said, linkText, linkURL, icon string) {
-	telegram, mail, err := s.channels(ctx, user, k)
+	to, err := s.channels(ctx, user, k)
 	if err != nil {
 		s.log.Warn(ctx, "Notification skipped", "user_id", user, "kind", k.Key, logging.Err(err))
 		return
 	}
 
+	if to.phone {
+		s.phoneUser(user, k, title, said, linkURL)
+	}
+
 	mailed := false
-	if mail {
+	if to.mail {
 		mailed = s.mailUser(ctx, user, k, ports.UserMail{Subject: title, Paragraphs: []string{said}, LinkText: linkText, LinkURL: linkURL}) == nil
 	}
 
-	if !telegram {
+	if !to.telegram {
 		return
 	}
 

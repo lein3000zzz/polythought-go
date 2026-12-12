@@ -29,13 +29,25 @@ func TestNotificationRoutes(t *testing.T) {
 			name: "list",
 			req:  request{method: "GET", path: "/api/v1/notifications", headers: cookie},
 			setup: func(s *httpapimocks.MockNotificationService) {
-				s.EXPECT().Prefs(mock.Anything, mock.Anything).Return([]notify.Pref{failed}, nil)
+				onPhones := failed
+				onPhones.Phone = true
+				s.EXPECT().Prefs(mock.Anything, mock.Anything).Return([]notify.Pref{onPhones}, nil)
 				s.EXPECT().MailOn().Return(true)
+				s.EXPECT().PushOn().Return(true)
 			},
 			wantStatus: http.StatusOK,
 			wantBody: []string{
-				`{"notifications":[{"key":"workflow_failed","group":"Workflows","label":"A workflow fails","description":"When it fails.","enabled":true,"email":false}],"mailOn":true}`,
+				`{"notifications":[{"key":"workflow_failed","group":"Workflows","label":"A workflow fails","description":"When it fails.","enabled":true,"email":false,"phone":true}],"mailOn":true,"pushOn":true}`,
 			},
+		},
+		{
+			name: "switch one off on phones",
+			req:  request{method: "PUT", path: "/api/v1/notifications/workflow_failed", headers: cookie, body: `{"phone":false}`},
+			setup: func(s *httpapimocks.MockNotificationService) {
+				s.EXPECT().SetPhonePref(mock.Anything, mock.Anything, "workflow_failed", false).Return(failed, nil)
+			},
+			wantStatus: http.StatusOK,
+			wantBody:   []string{`"enabled":true`, `"phone":false`},
 		},
 		{
 			name: "switch one on by email",

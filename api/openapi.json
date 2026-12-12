@@ -4761,6 +4761,10 @@
                     },
                     "label": {
                         "type": "string"
+                    },
+                    "phone": {
+                        "description": "Phone is to the Polythought app on your phones, while PushOn.",
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -4769,7 +4773,8 @@
                     "enabled",
                     "group",
                     "key",
-                    "label"
+                    "label",
+                    "phone"
                 ],
                 "type": "object"
             },
@@ -4785,11 +4790,16 @@
                         },
                         "type": "array",
                         "uniqueItems": false
+                    },
+                    "pushOn": {
+                        "description": "PushOn says notifications can go to phones now: an admin allows it.",
+                        "type": "boolean"
                     }
                 },
                 "required": [
                     "mailOn",
-                    "notifications"
+                    "notifications",
+                    "pushOn"
                 ],
                 "type": "object"
             },
@@ -6409,7 +6419,10 @@
                         "type": "boolean"
                     },
                     "enabled": {
-                        "description": "Enabled switches it on Telegram, Email by mail; at least one is given.",
+                        "description": "Enabled switches it on Telegram, Email by mail, Phone on your phones; at least one is\ngiven.",
+                        "type": "boolean"
+                    },
+                    "phone": {
                         "type": "boolean"
                     }
                 },
@@ -17174,11 +17187,11 @@
                             "schema": {
                                 "$ref": "#/components/schemas/SetNotificationRequest",
                                 "summary": "body",
-                                "description": "On or off, on Telegram or by mail"
+                                "description": "On or off, on Telegram, by mail or on your phones"
                             }
                         }
                     },
-                    "description": "On or off, on Telegram or by mail",
+                    "description": "On or off, on Telegram, by mail or on your phones",
                     "required": true
                 },
                 "responses": {

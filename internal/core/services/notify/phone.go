@@ -1,0 +1,246 @@
+package notify
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"math/rand/v2"
+	"time"
+	"unicode/utf8"
+
+	"github.com/lein3000zzz/the-watchers/pkg/observability/logging"
+
+	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/ports"
+	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
+)
+
+// The phone channel: alerts for the Polythought app, sealed for each of a user's phones
+// and sent through FCM by the push relay, or to a UnifiedPush endpoint. Sends run on
+// workers of their own, tried again with backoff, so a slow relay holds up no message on
+// Telegram or by mail; a phone whose address is gone is dropped.
+
+const (
+	phoneQueueSize = 512
+	phoneWorkers   = 4
+	phoneAttempts  = 6
+	// maxAlert is the most an alert's JSON may take, well inside what one push carries.
+	maxAlert      = 2048
+	maxAlertTitle = 120
+	maxAlertBody  = 600
+	firstRetry    = 5 * time.Second
+	longestRetry  = 15 * time.Minute
+)
+
+// Alert is what a phone shows of a notification: which account on which server it is
+// for, its kind, a title, a sentence and where it leads. It is sealed for the phone; the
+// relay and the push services carry only ciphertext.
+type Alert struct {
+	V       int       `json:"v"`
+	Account string    `json:"account"`
+	Server  string    `json:"server"`
+	Kind    string    `json:"kind"`
+	Title   string    `json:"title"`
+	Body    string    `json:"body"`
+	Link    string    `json:"link,omitempty"`
+	At      time.Time `json:"at"`
+}
+
+// UserLookup finds a user, whose address labels the account their alerts are for.
+type UserLookup interface {
+	ByID(ctx context.Context, id domain.UserID) (domain.User, error)
+}
+
+// PhoneDeps is what the phone channel needs.
+type PhoneDeps struct {
+	Targets ports.PushTargetRepository
+	Sender  ports.PushSender
+	Users   UserLookup
+	// On says whether an admin lets alerts go to phones; nil for always.
+	On func() bool
+	// Backoff is how long a failed send waits before its next try, the far end's
+	// Retry-After at least; nil for 5 seconds, doubling, to 15 minutes.
+	Backoff func(attempt int, after time.Duration) time.Duration
+}
+
+// WithPhone sends notifications to the phones of users who choose it per kind.
+func WithPhone(d PhoneDeps) Option {
+	return func(s *Service) {
+		if d.On == nil {
+			d.On = func() bool { return true }
+		}
+
+		if d.Backoff == nil {
+			d.Backoff = backoff
+		}
+
+		s.phone = &phone{deps: d, queue: make(chan phoneJob, phoneQueueSize), log: s.log}
+	}
+}
+
+// phonePref is the key a kind's phone choice is kept under.
+func phonePref(k Kind) string {
+	return k.Key + ".phone"
+}
+
+// SetPhonePref switches a kind on the user's phones on or off.
+func (s *Service) SetPhonePref(ctx context.Context, p auth.Principal, key string, enabled bool) (Pref, error) {
+	return s.set(ctx, p, key, phonePref, enabled)
+}
+
+// PushOn says whether notifications can go to phones now: an admin allows it.
+func (s *Service) PushOn() bool {
+	return s.phone != nil && s.phone.deps.On()
+}
+
+type phone struct {
+	deps  PhoneDeps
+	queue chan phoneJob
+	log   logging.Logger
+}
+
+// phoneJob is an alert for a user: for each of their phones, or for one, tried again.
+type phoneJob struct {
+	user    domain.UserID
+	alert   Alert
+	plain   []byte
+	target  *domain.PushTarget
+	attempt int
+}
+
+// phoneUser queues an alert of k for user's phones. It never blocks: when the queue is
+// full, the alert goes untold on phones.
+func (s *Service) phoneUser(user domain.UserID, k Kind, title, body, link string) {
+	if s.phone == nil {
+		return
+	}
+
+	alert := Alert{V: 1, Server: s.publicURL, Kind: k.Key, Title: title, Body: body, Link: link, At: s.now().UTC()}
+
+	select {
+	case s.phone.queue <- phoneJob{user: user, alert: alert}:
+	default:
+		s.log.Warn(context.Background(), "Phone alert dropped: too many at once", "user_id", user, "kind", k.Key)
+	}
+}
+
+// run sends the queued alerts until ctx is done.
+func (p *phone) run(ctx context.Context) {
+	for range phoneWorkers {
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case j := <-p.queue:
+					p.work(ctx, j)
+				}
+			}
+		}()
+	}
+}
+
+func (p *phone) work(ctx context.Context, j phoneJob) {
+	if !p.deps.On() {
+		return
+	}
+
+	if j.target != nil {
+		p.send(ctx, j)
+		return
+	}
+
+	targets, err := p.deps.Targets.PushTargets(ctx, j.user)
+	if err != nil {
+		p.log.Warn(ctx, "Phone alert skipped", "user_id", j.user, logging.Err(err))
+		return
+	}
+
+	if len(targets) == 0 {
+		return
+	}
+
+	if p.deps.Users != nil {
+		if u, err := p.deps.Users.ByID(ctx, j.user); err == nil {
+			j.alert.Account = u.Email
+		}
+	}
+
+	j.plain = encodeAlert(j.alert)
+
+	for _, t := range targets {
+		one := j
+		one.target = &t
+		p.send(ctx, one)
+	}
+}
+
+func (p *phone) send(ctx context.Context, j phoneJob) {
+	t := *j.target
+	err := p.deps.Sender.Push(ctx, t, j.plain)
+
+	var later *domain.PushLater
+
+	switch {
+	case err == nil:
+	case errors.Is(err, domain.ErrPushGone):
+		// The app is gone from the phone, or its address renewed: one renewed since stays.
+		if err := p.deps.Targets.DeletePushTarget(ctx, t.DeviceID, t.Address); err != nil {
+			p.log.Warn(ctx, "Gone phone not dropped", "device_id", t.DeviceID, logging.Err(err))
+			return
+		}
+
+		p.log.Info(ctx, "Phone dropped: its push address is gone", "user_id", t.UserID, "device_id", t.DeviceID)
+	case errors.As(err, &later) && j.attempt+1 < phoneAttempts:
+		j.attempt++
+		wait := p.deps.Backoff(j.attempt, later.After)
+
+		p.log.Debug(ctx, "Phone alert to be tried again", "device_id", t.DeviceID, "in", wait, logging.Err(err))
+
+		time.AfterFunc(wait, func() {
+			select {
+			case p.queue <- j:
+			case <-ctx.Done():
+			default:
+				p.log.Warn(ctx, "Phone alert dropped: too many at once", "device_id", t.DeviceID)
+			}
+		})
+	default:
+		p.log.Warn(ctx, "Phone alert not sent", "device_id", t.DeviceID, "kind", j.alert.Kind, "attempts", j.attempt+1, logging.Err(err))
+	}
+}
+
+// backoff is 5 seconds, doubling each try to 15 minutes, give or take a fifth, and never
+// sooner than the far end asked.
+func backoff(attempt int, after time.Duration) time.Duration {
+	wait := min(firstRetry<<(attempt-1), longestRetry)
+	wait += time.Duration((rand.Float64()*0.4 - 0.2) * float64(wait)) //nolint:gosec // jitter, not a secret
+
+	return min(max(wait, after), 2*longestRetry)
+}
+
+// encodeAlert is the alert as the phone reads it: JSON of at most maxAlert octets, its
+// title and body cut to fit.
+func encodeAlert(a Alert) []byte {
+	a.Title, a.Body = truncate(a.Title, maxAlertTitle), truncate(a.Body, maxAlertBody)
+
+	for {
+		var b bytes.Buffer
+
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(a) // an Alert always encodes
+
+		out := bytes.TrimSuffix(b.Bytes(), []byte("\n"))
+		if len(out) <= maxAlert || a.Body == "" {
+			return out
+		}
+
+		if half := utf8.RuneCountInString(a.Body) / 2; half >= 2 {
+			a.Body = truncate(a.Body, half)
+		} else {
+			a.Body = ""
+		}
+	}
+}

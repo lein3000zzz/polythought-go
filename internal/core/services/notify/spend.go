@@ -35,7 +35,7 @@ func (s *Service) agentSpend(ctx context.Context, e spendAlert) {
 		k = AgentSpendCapped
 	}
 
-	telegram, mail, err := s.channels(ctx, e.owner, k)
+	to, err := s.channels(ctx, e.owner, k)
 	if err != nil {
 		s.log.Warn(ctx, "Agent spend notification skipped", "user_id", e.owner, logging.Err(err))
 		return
@@ -55,14 +55,18 @@ func (s *Service) agentSpend(ctx context.Context, e spendAlert) {
 				"and their items fail until it resets on "+resets+", unless an admin raises it."
 	}
 
+	if to.phone {
+		s.phoneUser(e.owner, k, title, said, s.publicURL+"/settings")
+	}
+
 	mailed := false
-	if mail {
+	if to.mail {
 		mailed = s.mailUser(ctx, e.owner, k, ports.UserMail{
 			Subject: title, Paragraphs: []string{said}, LinkText: "See your spend", LinkURL: s.publicURL + "/settings",
 		}) == nil
 	}
 
-	if !telegram {
+	if !to.telegram {
 		return
 	}
 

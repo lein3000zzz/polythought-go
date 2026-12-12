@@ -1,6 +1,6 @@
 // Package notify tells users about what happened while they were away, wherever they get
-// messages: for now, their linked Telegram chat. Each kind of notification can be
-// switched off.
+// messages: their linked Telegram chat, their mail, and their phones' Polythought app.
+// Each kind of notification can be switched on or off for each.
 package notify
 
 import (
@@ -32,6 +32,10 @@ type Kind struct {
 	// EmailDefault is whether it goes by mail too until the user says, off for most.
 	EmailDefault bool
 
+	// PhoneDefault is whether it goes to the user's phones until they say: on for what
+	// wants them soon, off for paper orders and what admins get.
+	PhoneDefault bool
+
 	// Admins says only admins get it, and see it in Settings.
 	Admins bool
 }
@@ -52,7 +56,7 @@ var WorkflowFailed = Kind{
 	Label: "A workflow fails",
 	Description: "A run of one of your workflows failed. At most once an hour for each workflow, " +
 		"and never for runs you start by hand.",
-	Default: true,
+	Default: true, PhoneDefault: true,
 }
 
 var ApprovalWaiting = Kind{
@@ -60,7 +64,7 @@ var ApprovalWaiting = Kind{
 	Label: "A question waits for your answer",
 	Description: "A Telegram question from one of your workflows is still unanswered with a quarter of its time left. " +
 		"Once per question, for questions open 10 minutes or more.",
-	Default: true,
+	Default: true, PhoneDefault: true,
 }
 
 var SessionKeyExpiring = Kind{
@@ -68,7 +72,7 @@ var SessionKeyExpiring = Kind{
 	Label: "A session key is about to expire",
 	Description: "A wallet's session key expires in 14 days or less: authorise a new one before then, so the wallet keeps " +
 		"trading. Once per key.",
-	Default: true,
+	Default: true, PhoneDefault: true,
 }
 
 var LiveTradeFailed = Kind{
@@ -76,7 +80,7 @@ var LiveTradeFailed = Kind{
 	Label: "A live trade fails",
 	Description: "A live order matched on Polymarket, but its trade failed on chain: the workflow's books undo it. " +
 		"Once per order.",
-	Default: true,
+	Default: true, PhoneDefault: true,
 }
 
 var AgentSpendWarned = Kind{
@@ -84,7 +88,7 @@ var AgentSpendWarned = Kind{
 	Label: "Agent spend reaches 80% of a monthly cap",
 	Description: "Your AI agent nodes have used 80% of one of their caps this month, in dollars or tokens. " +
 		"Once a month, and again only if the cap is raised.",
-	Default: true,
+	Default: true, PhoneDefault: true,
 }
 
 var AgentSpendCapped = Kind{
@@ -92,7 +96,7 @@ var AgentSpendCapped = Kind{
 	Label: "Agent spend reaches a monthly cap",
 	Description: "A call of your AI agent nodes was refused: one of their caps this month is reached, so their " +
 		"items fail until the month ends or an admin raises it. Once a month, and again only if the cap is raised.",
-	Default: true,
+	Default: true, PhoneDefault: true,
 }
 
 // Kinds lists every kind, in the order Settings shows them.
@@ -142,6 +146,7 @@ type Service struct {
 	released  chan newRelease
 	admins    AdminLister   // optional: without it, admins hear of no crashed plugin
 	tick      time.Duration // how often held order notifications are looked at
+	phone     *phone        // optional: without it, nothing goes to phones
 
 	mu        sync.Mutex
 	cooldowns map[domain.WorkflowID]cooldown
@@ -218,12 +223,13 @@ func New(messenger ports.UserMessenger, prefs ports.NotificationPrefRepository, 
 }
 
 // Pref is a kind of notification and how the user gets it: Enabled on Telegram, Email by
-// mail.
+// mail, Phone on their phones.
 type Pref struct {
 	Kind
 
 	Enabled bool
 	Email   bool
+	Phone   bool
 }
 
 func (s *Service) Prefs(ctx context.Context, p auth.Principal) ([]Pref, error) {
@@ -253,7 +259,12 @@ func prefOf(k Kind, changed map[string]bool) Pref {
 		email = k.EmailDefault
 	}
 
-	return Pref{Kind: k, Enabled: enabled, Email: email}
+	phone, ok := changed[phonePref(k)]
+	if !ok {
+		phone = k.PhoneDefault
+	}
+
+	return Pref{Kind: k, Enabled: enabled, Email: email, Phone: phone}
 }
 
 // SetPref switches a kind on Telegram on or off.
@@ -293,16 +304,25 @@ func (s *Service) MailOn() bool {
 	return s.mail != nil && s.mail.On()
 }
 
-// channels says how user gets k: on Telegram, by mail.
-func (s *Service) channels(ctx context.Context, user domain.UserID, k Kind) (telegram, mail bool, err error) {
+// routes is how a user gets a kind now: on Telegram, by mail, on their phones.
+type routes struct {
+	telegram, mail, phone bool
+}
+
+func (r routes) none() bool {
+	return !r.telegram && !r.mail && !r.phone
+}
+
+// channels says how user gets k.
+func (s *Service) channels(ctx context.Context, user domain.UserID, k Kind) (routes, error) {
 	changed, err := s.prefs.Prefs(ctx, user)
 	if err != nil {
-		return false, false, err
+		return routes{}, err
 	}
 
 	p := prefOf(k, changed)
 
-	return p.Enabled, p.Email && s.MailOn(), nil
+	return routes{telegram: p.Enabled, mail: p.Email && s.MailOn(), phone: p.Phone && s.PushOn()}, nil
 }
 
 // mailUser mails user a notification of k, saying where to turn it off, and logs what
@@ -338,6 +358,10 @@ func (s *Service) ExecutionFinished(owner domain.UserID, e domain.Execution) {
 func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(s.tick)
 	defer t.Stop()
+
+	if s.phone != nil {
+		s.phone.run(ctx)
+	}
 
 	for {
 		select {
@@ -379,12 +403,12 @@ func (s *Service) workflowFailed(ctx context.Context, f failure) {
 		return
 	}
 
-	telegram, mail, err := s.channels(ctx, f.owner, WorkflowFailed)
-	if err != nil || (!telegram && !mail) {
+	to, err := s.channels(ctx, f.owner, WorkflowFailed)
+	if err != nil || to.none() {
 		return
 	}
 
-	// One cooldown for both channels.
+	// One cooldown for every channel.
 	missed, tell := s.due(w.ID)
 	if !tell {
 		return
@@ -395,11 +419,13 @@ func (s *Service) workflowFailed(ctx context.Context, f failure) {
 		again = fmt.Sprintf(" It failed %d more %s since the last message.", missed, plural(missed, "time", "times"))
 	}
 
-	if mail {
+	link := s.publicURL + "/workflows/" + string(w.ID)
+
+	if to.mail {
 		m := ports.UserMail{
 			Subject:    w.Name + " failed",
 			Paragraphs: []string{w.Name + " failed." + again},
-			LinkText:   "Open workflow", LinkURL: s.publicURL + "/workflows/" + string(w.ID),
+			LinkText:   "Open workflow", LinkURL: link,
 		}
 		if f.exec.Error != "" {
 			m.Paragraphs = append(m.Paragraphs, "The error: "+truncate(f.exec.Error, maxErrorText))
@@ -408,7 +434,16 @@ func (s *Service) workflowFailed(ctx context.Context, f failure) {
 		_ = s.mailUser(ctx, f.owner, WorkflowFailed, m)
 	}
 
-	if !telegram {
+	if to.phone {
+		said := w.Name + " failed." + again
+		if f.exec.Error != "" {
+			said += " The error: " + truncate(f.exec.Error, maxErrorText)
+		}
+
+		s.phoneUser(f.owner, WorkflowFailed, w.Name+" failed", said, link)
+	}
+
+	if !to.telegram {
 		return
 	}
 
@@ -437,25 +472,33 @@ func (s *Service) workflowFailed(ctx context.Context, f failure) {
 // RemindQuestion replies to a question of workflow still open, and mails it, pointing to
 // Telegram, where it is answered (D185); each as the user chose.
 func (s *Service) RemindQuestion(ctx context.Context, user domain.UserID, workflow domain.WorkflowID, messageID int, left time.Duration) error {
-	telegram, mail, err := s.channels(ctx, user, ApprovalWaiting)
+	to, err := s.channels(ctx, user, ApprovalWaiting)
 	if err != nil {
 		return err
 	}
 
-	if mail {
+	if to.mail || to.phone {
 		name := "one of your workflows"
 		if w, err := s.workflows.Get(ctx, user, workflow); err == nil {
 			name = w.Name
 		}
 
-		_ = s.mailUser(ctx, user, ApprovalWaiting, ports.UserMail{
-			Subject:    "A question of " + name + " waits for your answer",
-			Paragraphs: []string{"A question of " + name + " is still waiting for your answer in Telegram, for " + about(left) + " more."},
-			LinkText:   "Open workflow", LinkURL: s.publicURL + "/workflows/" + string(workflow),
-		})
+		subject := "A question of " + name + " waits for your answer"
+		said := "A question of " + name + " is still waiting for your answer in Telegram, for " + about(left) + " more."
+		link := s.publicURL + "/workflows/" + string(workflow)
+
+		if to.mail {
+			_ = s.mailUser(ctx, user, ApprovalWaiting, ports.UserMail{
+				Subject: subject, Paragraphs: []string{said}, LinkText: "Open workflow", LinkURL: link,
+			})
+		}
+
+		if to.phone {
+			s.phoneUser(user, ApprovalWaiting, subject, said, link)
+		}
 	}
 
-	if !telegram {
+	if !to.telegram {
 		return nil
 	}
 
@@ -470,8 +513,8 @@ func (s *Service) RemindQuestion(ctx context.Context, user domain.UserID, workfl
 // key is not asked about again. It fails only when nothing went and a send can be tried
 // again.
 func (s *Service) RemindSessionKey(ctx context.Context, user domain.UserID, w domain.Wallet, until time.Time) error {
-	telegram, mail, err := s.channels(ctx, user, SessionKeyExpiring)
-	if err != nil || (!telegram && !mail) {
+	to, err := s.channels(ctx, user, SessionKeyExpiring)
+	if err != nil || to.none() {
 		return err
 	}
 
@@ -482,23 +525,29 @@ func (s *Service) RemindSessionKey(ctx context.Context, user domain.UserID, w do
 
 	left := until.Sub(s.now())
 
-	mailed := false
-	if mail {
-		m := ports.UserMail{
-			Subject:    "The session key of " + name + " has expired",
-			Paragraphs: []string{"The session key of " + name + " has expired. Authorise a new one on the Wallets page, so the wallet can trade again."},
-			LinkText:   "Open wallets", LinkURL: s.publicURL + "/wallets",
-		}
-		if left > 0 {
-			m.Subject = "The session key of " + name + " expires in " + about(left)
-			m.Paragraphs = []string{"The session key of " + name + " expires in " + about(left) + ", on " +
-				until.UTC().Format("2 January 2006") + " (UTC). Authorise a new one on the Wallets page before then, so the wallet keeps trading."}
-		}
+	subject := "The session key of " + name + " has expired"
+	said := "The session key of " + name + " has expired. Authorise a new one on the Wallets page, so the wallet can trade again."
 
-		mailed = s.mailUser(ctx, user, SessionKeyExpiring, m) == nil
+	if left > 0 {
+		subject = "The session key of " + name + " expires in " + about(left)
+		said = "The session key of " + name + " expires in " + about(left) + ", on " +
+			until.UTC().Format("2 January 2006") + " (UTC). Authorise a new one on the Wallets page before then, so the wallet keeps trading."
 	}
 
-	if !telegram {
+	// Queued for the phones, it counts as told: they are tried again on their own.
+	told := to.phone
+	if to.phone {
+		s.phoneUser(user, SessionKeyExpiring, subject, said, s.publicURL+"/wallets")
+	}
+
+	if to.mail {
+		mailed := s.mailUser(ctx, user, SessionKeyExpiring, ports.UserMail{
+			Subject: subject, Paragraphs: []string{said}, LinkText: "Open wallets", LinkURL: s.publicURL + "/wallets",
+		}) == nil
+		told = told || mailed
+	}
+
+	if !to.telegram {
 		return nil // a failed mail is not tried again: the owner sees the date on the card
 	}
 
@@ -516,7 +565,7 @@ func (s *Service) RemindSessionKey(ctx context.Context, user domain.UserID, w do
 	}
 
 	err = s.messenger.MessageUser(ctx, user, ports.UserMessage{HTML: text, Buttons: buttons})
-	if err == nil || mailed || errors.Is(err, domain.ErrTelegramNotLinked) || errors.Is(err, domain.ErrTelegramUnavailable) {
+	if err == nil || told || errors.Is(err, domain.ErrTelegramNotLinked) || errors.Is(err, domain.ErrTelegramUnavailable) {
 		return nil
 	}
 
@@ -526,8 +575,8 @@ func (s *Service) RemindSessionKey(ctx context.Context, user domain.UserID, w do
 // LiveTradeFailed tells the owner a live order's trade failed on chain, undone in the
 // workflow's books (D193), each way they chose. With nowhere to send it, nobody is told.
 func (s *Service) LiveTradeFailed(ctx context.Context, user domain.UserID, o domain.PlacedOrder) error {
-	telegram, mail, err := s.channels(ctx, user, LiveTradeFailed)
-	if err != nil || (!telegram && !mail) {
+	to, err := s.channels(ctx, user, LiveTradeFailed)
+	if err != nil || to.none() {
 		return err
 	}
 
@@ -544,16 +593,24 @@ func (s *Service) LiveTradeFailed(ctx context.Context, user domain.UserID, o dom
 			shares.String(), dollars.StringFixed(2))
 	}
 
-	mailed := false
-	if mail {
-		mailed = s.mailUser(ctx, user, LiveTradeFailed, ports.UserMail{
-			Subject:    "A live trade of " + name + " failed",
-			Paragraphs: []string{what(name) + " matched on Polymarket, but " + strings.ToLower(undone[:1]) + undone[1:]},
-			LinkText:   "Open the workflow", LinkURL: s.publicURL + "/workflows/" + string(o.WorkflowID),
-		}) == nil
+	subject := "A live trade of " + name + " failed"
+	said := what(name) + " matched on Polymarket, but " + strings.ToLower(undone[:1]) + undone[1:]
+	link := s.publicURL + "/workflows/" + string(o.WorkflowID)
+
+	// Queued for the phones, it counts as told: they are tried again on their own.
+	told := to.phone
+	if to.phone {
+		s.phoneUser(user, LiveTradeFailed, subject, said, link)
 	}
 
-	if !telegram {
+	if to.mail {
+		mailed := s.mailUser(ctx, user, LiveTradeFailed, ports.UserMail{
+			Subject: subject, Paragraphs: []string{said}, LinkText: "Open the workflow", LinkURL: link,
+		}) == nil
+		told = told || mailed
+	}
+
+	if !to.telegram {
 		return nil
 	}
 
@@ -561,11 +618,11 @@ func (s *Service) LiveTradeFailed(ctx context.Context, user domain.UserID, o dom
 
 	var buttons [][]ports.TelegramButton
 	if strings.HasPrefix(s.publicURL, "https://") {
-		buttons = [][]ports.TelegramButton{{{Text: "Open the workflow", URL: s.publicURL + "/workflows/" + string(o.WorkflowID)}}}
+		buttons = [][]ports.TelegramButton{{{Text: "Open the workflow", URL: link}}}
 	}
 
 	err = s.messenger.MessageUser(ctx, user, ports.UserMessage{HTML: text, Buttons: buttons})
-	if err == nil || mailed || errors.Is(err, domain.ErrTelegramNotLinked) || errors.Is(err, domain.ErrTelegramUnavailable) {
+	if err == nil || told || errors.Is(err, domain.ErrTelegramNotLinked) || errors.Is(err, domain.ErrTelegramUnavailable) {
 		return nil
 	}
 

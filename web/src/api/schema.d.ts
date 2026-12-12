@@ -5065,6 +5065,8 @@ export interface components {
             group: string;
             key: string;
             label: string;
+            /** @description Phone is to the Polythought app on your phones, while PushOn. */
+            phone: boolean;
         };
         NotificationList: {
             /**
@@ -5073,6 +5075,8 @@ export interface components {
              */
             mailOn: boolean;
             notifications: components["schemas"]["Notification"][];
+            /** @description PushOn says notifications can go to phones now: an admin allows it. */
+            pushOn: boolean;
         };
         OAuthApproveRequest: {
             request: components["schemas"]["OAuthAuthRequest"];
@@ -5676,8 +5680,12 @@ export interface components {
         };
         SetNotificationRequest: {
             email?: boolean;
-            /** @description Enabled switches it on Telegram, Email by mail; at least one is given. */
+            /**
+             * @description Enabled switches it on Telegram, Email by mail, Phone on your phones; at least one is
+             *     given.
+             */
             enabled?: boolean;
+            phone?: boolean;
         };
         Setting: {
             /**
@@ -12646,7 +12654,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description On or off, on Telegram or by mail */
+        /** @description On or off, on Telegram, by mail or on your phones */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SetNotificationRequest"];
