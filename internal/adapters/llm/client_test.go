@@ -246,6 +246,7 @@ func TestGemini(t *testing.T) {
 	t.Setenv("GOOGLE_API_KEY", "server-key")
 	t.Setenv("GOOGLE_GENAI_USE_VERTEXAI", "true")
 	t.Setenv("GOOGLE_GEMINI_BASE_URL", "http://127.0.0.1:1")
+	t.Setenv("GOOGLE_GENAI_API_VERSION", "v1")
 
 	srv, got := fake(t, map[string]http.HandlerFunc{
 		"/v1beta/models/m-1:generateContent": func(w http.ResponseWriter, _ *http.Request) {

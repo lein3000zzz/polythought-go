@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -93,7 +94,7 @@ func TestAgentTakesATask(t *testing.T) {
 
 			res, err := agent.CallTool(ctx, &mcp.CallToolParams{Name: "wait_for_task"})
 			if err == nil && !res.IsError {
-				if task, ok := res.StructuredContent.(map[string]any)["task"].(map[string]any); ok {
+				if task := taskIn(res); task != nil {
 					got <- task
 				}
 			}
@@ -244,7 +245,7 @@ func TestAgentWorksATaskInParts(t *testing.T) {
 
 		res, err := agent.CallTool(ctx, &mcp.CallToolParams{Name: "wait_for_task"})
 		if err == nil && !res.IsError {
-			if task, ok := res.StructuredContent.(map[string]any)["task"].(map[string]any); ok {
+			if task := taskIn(res); task != nil {
 				first <- task
 			}
 		}
@@ -292,4 +293,24 @@ func TestAgentWorksATaskInParts(t *testing.T) {
 		return done.Status != "waiting"
 	}, 10*time.Second, 100*time.Millisecond)
 	assert.Equal(t, "succeeded", done.Status, done.Error)
+}
+
+// taskIn is the task wait_for_task handed over, as JSON decodes it, or nil for none. The
+// SDK's client gives numbers in structured content as json.Number; read back from JSON
+// they are float64, as the tests take them.
+func taskIn(res *mcp.CallToolResult) map[string]any {
+	data, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		return nil
+	}
+
+	var out struct {
+		Task map[string]any `json:"task"`
+	}
+
+	if json.Unmarshal(data, &out) != nil {
+		return nil
+	}
+
+	return out.Task
 }
