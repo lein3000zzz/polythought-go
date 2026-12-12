@@ -42,7 +42,10 @@ const rows: Row[] = [
           ? formatProfit(r.backtest.summary.pnl)
           : 'Not yet',
   },
-  { name: 'Return', value: (r) => (r.report ? formatPercent(r.report.pnl.returnPercent) : 'Not yet') },
+  {
+    name: 'Return',
+    value: (r) => (r.report ? formatPercent(r.report.pnl.returnPercent) : 'Not yet'),
+  },
   {
     name: 'Max drawdown',
     value: (r) =>
@@ -57,13 +60,20 @@ const rows: Row[] = [
         ? `${formatPercent(r.report.tradeStats.winRatePercent)} of ${r.report.tradeStats.closed} closed`
         : 'Not yet',
   },
-  { name: 'Open at the end', value: (r) => (r.report ? String(r.report.tradeStats.open) : 'Not yet') },
+  {
+    name: 'Open at the end',
+    value: (r) => (r.report ? String(r.report.tradeStats.open) : 'Not yet'),
+  },
   { name: 'Fees', value: (r) => (r.report ? formatDollars(r.report.pnl.fees) : 'Not yet') },
   {
     name: 'Most held at once',
-    value: (r) => (r.report ? `${formatPercent(r.report.exposure.percent)} of the cash` : 'Not yet'),
+    value: (r) =>
+      r.report ? `${formatPercent(r.report.exposure.percent)} of the cash` : 'Not yet',
   },
-  { name: 'Runs', value: (r) => (r.backtest.summary ? String(r.backtest.summary.runs) : 'Not yet') },
+  {
+    name: 'Runs',
+    value: (r) => (r.backtest.summary ? String(r.backtest.summary.runs) : 'Not yet'),
+  },
   {
     name: 'Prices every',
     value: (r) => (r.backtest.summary ? pricesEvery(r.backtest.summary.grainSeconds) : 'Not yet'),
