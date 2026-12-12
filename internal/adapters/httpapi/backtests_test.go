@@ -63,7 +63,7 @@ func TestBacktestRoutes(t *testing.T) {
 		}.do(t, server(t, svc, domain.ScopeBuild))
 		require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
 		assert.JSONEq(t, `{
-			"id": "b1", "workflowId": "wf1", "workflowVersion": 3, "from": "2026-06-01T00:00:00Z", "to": "2026-06-08T00:00:00Z",
+			"id": "b1", "workflowId": "wf1", "workflowName": "", "workflowVersion": 3, "from": "2026-06-01T00:00:00Z", "to": "2026-06-08T00:00:00Z",
 			"cash": "250.5", "status": "queued", "createdAt": "2026-06-08T00:00:00Z", "progress": {"percent": 0, "runs": 0}
 		}`, w.Body.String())
 	})
@@ -96,7 +96,7 @@ func TestBacktestRoutes(t *testing.T) {
 		w := request{method: "GET", path: "/api/v1/workflows/wf1/backtests/b1", headers: bearer}.do(t, server(t, svc, domain.ScopeRead))
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		assert.JSONEq(t, `{
-			"id": "b1", "workflowId": "wf1", "workflowVersion": 3, "from": "2026-06-01T00:00:00Z", "to": "2026-06-08T00:00:00Z",
+			"id": "b1", "workflowId": "wf1", "workflowName": "", "workflowVersion": 3, "from": "2026-06-01T00:00:00Z", "to": "2026-06-08T00:00:00Z",
 			"cash": "1000", "status": "running", "createdAt": "2026-06-01T00:00:00Z", "startedAt": "2026-06-08T01:00:00Z",
 			"progress": {"at": "2026-06-02T18:00:00Z", "percent": 25, "runs": 12},
 			"summary": {
@@ -115,7 +115,7 @@ func TestBacktestRoutes(t *testing.T) {
 
 		run := domain.NewExecution("e1", "wf1", "every", from)
 		run.Test = &domain.TestRun{Backtest: "b1"}
-		svc.EXPECT().Runs(mock.Anything, mock.Anything, domain.WorkflowID("wf1"), domain.BacktestID("b1"), ports.PageFilter{}).
+		svc.EXPECT().Runs(mock.Anything, mock.Anything, domain.WorkflowID("wf1"), domain.BacktestID("b1"), backtests.RunQuery{}).
 			Return(ports.Page[domain.Execution]{Items: []domain.Execution{run}}, nil).Once()
 
 		srv := server(t, svc, domain.ScopeBuild)

@@ -1505,7 +1505,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		Rules: pmc.reader, Prices: backtests.NewPrices(pmc.reader, nil), Traders: backtests.NewTraderTrades(pmc.reader, nil),
 		Quotes:   postgres.NewQuotes(a.db),
 		Archive:  a.tradeArchive,
-		Datasets: postgres.NewDatasets(a.db), Owned: ownWallets(postgres.NewWallets(a.db)),
+		Datasets: postgres.NewDatasets(a.db), MakeDatasets: a.datasets, Owned: ownWallets(postgres.NewWallets(a.db)),
 		Settings:     func() backtests.Settings { return backtestSettings(a.settings.Current()) },
 		PaperBalance: paperBalance,
 		Personal:     paramsWhere(a.registry, func(p engine.ParamSpec) bool { return p.Sensitive }),

@@ -128,6 +128,168 @@ func (_c *MockBacktestService_Cancel_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
+// Compare provides a mock function for the type MockBacktestService
+func (_mock *MockBacktestService) Compare(ctx context.Context, p auth.Principal, a domain.BacktestID, b domain.BacktestID) (backtests.Comparison, error) {
+	ret := _mock.Called(ctx, p, a, b)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Compare")
+	}
+
+	var r0 backtests.Comparison
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.BacktestID, domain.BacktestID) (backtests.Comparison, error)); ok {
+		return returnFunc(ctx, p, a, b)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.BacktestID, domain.BacktestID) backtests.Comparison); ok {
+		r0 = returnFunc(ctx, p, a, b)
+	} else {
+		r0 = ret.Get(0).(backtests.Comparison)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.BacktestID, domain.BacktestID) error); ok {
+		r1 = returnFunc(ctx, p, a, b)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBacktestService_Compare_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Compare'
+type MockBacktestService_Compare_Call struct {
+	*mock.Call
+}
+
+// Compare is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - a domain.BacktestID
+//   - b domain.BacktestID
+func (_e *MockBacktestService_Expecter) Compare(ctx any, p any, a any, b any) *MockBacktestService_Compare_Call {
+	return &MockBacktestService_Compare_Call{Call: _e.mock.On("Compare", ctx, p, a, b)}
+}
+
+func (_c *MockBacktestService_Compare_Call) Run(run func(ctx context.Context, p auth.Principal, a domain.BacktestID, b domain.BacktestID)) *MockBacktestService_Compare_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 domain.BacktestID
+		if args[2] != nil {
+			arg2 = args[2].(domain.BacktestID)
+		}
+		var arg3 domain.BacktestID
+		if args[3] != nil {
+			arg3 = args[3].(domain.BacktestID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBacktestService_Compare_Call) Return(comparison backtests.Comparison, err error) *MockBacktestService_Compare_Call {
+	_c.Call.Return(comparison, err)
+	return _c
+}
+
+func (_c *MockBacktestService_Compare_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, a domain.BacktestID, b domain.BacktestID) (backtests.Comparison, error)) *MockBacktestService_Compare_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Export provides a mock function for the type MockBacktestService
+func (_mock *MockBacktestService) Export(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, table string) (backtests.Table, error) {
+	ret := _mock.Called(ctx, p, wf, id, table)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Export")
+	}
+
+	var r0 backtests.Table
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, string) (backtests.Table, error)); ok {
+		return returnFunc(ctx, p, wf, id, table)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, string) backtests.Table); ok {
+		r0 = returnFunc(ctx, p, wf, id, table)
+	} else {
+		r0 = ret.Get(0).(backtests.Table)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, string) error); ok {
+		r1 = returnFunc(ctx, p, wf, id, table)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBacktestService_Export_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Export'
+type MockBacktestService_Export_Call struct {
+	*mock.Call
+}
+
+// Export is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - wf domain.WorkflowID
+//   - id domain.BacktestID
+//   - table string
+func (_e *MockBacktestService_Expecter) Export(ctx any, p any, wf any, id any, table any) *MockBacktestService_Export_Call {
+	return &MockBacktestService_Export_Call{Call: _e.mock.On("Export", ctx, p, wf, id, table)}
+}
+
+func (_c *MockBacktestService_Export_Call) Run(run func(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, table string)) *MockBacktestService_Export_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 domain.WorkflowID
+		if args[2] != nil {
+			arg2 = args[2].(domain.WorkflowID)
+		}
+		var arg3 domain.BacktestID
+		if args[3] != nil {
+			arg3 = args[3].(domain.BacktestID)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBacktestService_Export_Call) Return(table1 backtests.Table, err error) *MockBacktestService_Export_Call {
+	_c.Call.Return(table1, err)
+	return _c
+}
+
+func (_c *MockBacktestService_Export_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, table string) (backtests.Table, error)) *MockBacktestService_Export_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Get provides a mock function for the type MockBacktestService
 func (_mock *MockBacktestService) Get(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID) (domain.Backtest, error) {
 	ret := _mock.Called(ctx, p, wf, id)
@@ -284,48 +446,119 @@ func (_c *MockBacktestService_List_Call) RunAndReturn(run func(ctx context.Conte
 	return _c
 }
 
-// Runs provides a mock function for the type MockBacktestService
-func (_mock *MockBacktestService) Runs(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, f ports.PageFilter) (ports.Page[domain.Execution], error) {
-	ret := _mock.Called(ctx, p, wf, id, f)
+// Mine provides a mock function for the type MockBacktestService
+func (_mock *MockBacktestService) Mine(ctx context.Context, p auth.Principal, f ports.PageFilter) (ports.Page[domain.Backtest], error) {
+	ret := _mock.Called(ctx, p, f)
 
 	if len(ret) == 0 {
-		panic("no return value specified for Runs")
+		panic("no return value specified for Mine")
 	}
 
-	var r0 ports.Page[domain.Execution]
+	var r0 ports.Page[domain.Backtest]
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, ports.PageFilter) (ports.Page[domain.Execution], error)); ok {
-		return returnFunc(ctx, p, wf, id, f)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, ports.PageFilter) (ports.Page[domain.Backtest], error)); ok {
+		return returnFunc(ctx, p, f)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, ports.PageFilter) ports.Page[domain.Execution]); ok {
-		r0 = returnFunc(ctx, p, wf, id, f)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, ports.PageFilter) ports.Page[domain.Backtest]); ok {
+		r0 = returnFunc(ctx, p, f)
 	} else {
-		r0 = ret.Get(0).(ports.Page[domain.Execution])
+		r0 = ret.Get(0).(ports.Page[domain.Backtest])
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, ports.PageFilter) error); ok {
-		r1 = returnFunc(ctx, p, wf, id, f)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, ports.PageFilter) error); ok {
+		r1 = returnFunc(ctx, p, f)
 	} else {
 		r1 = ret.Error(1)
 	}
 	return r0, r1
 }
 
-// MockBacktestService_Runs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Runs'
-type MockBacktestService_Runs_Call struct {
+// MockBacktestService_Mine_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Mine'
+type MockBacktestService_Mine_Call struct {
 	*mock.Call
 }
 
-// Runs is a helper method to define mock.On call
+// Mine is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - f ports.PageFilter
+func (_e *MockBacktestService_Expecter) Mine(ctx any, p any, f any) *MockBacktestService_Mine_Call {
+	return &MockBacktestService_Mine_Call{Call: _e.mock.On("Mine", ctx, p, f)}
+}
+
+func (_c *MockBacktestService_Mine_Call) Run(run func(ctx context.Context, p auth.Principal, f ports.PageFilter)) *MockBacktestService_Mine_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 ports.PageFilter
+		if args[2] != nil {
+			arg2 = args[2].(ports.PageFilter)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBacktestService_Mine_Call) Return(page ports.Page[domain.Backtest], err error) *MockBacktestService_Mine_Call {
+	_c.Call.Return(page, err)
+	return _c
+}
+
+func (_c *MockBacktestService_Mine_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, f ports.PageFilter) (ports.Page[domain.Backtest], error)) *MockBacktestService_Mine_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Report provides a mock function for the type MockBacktestService
+func (_mock *MockBacktestService) Report(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID) (backtests.Report, error) {
+	ret := _mock.Called(ctx, p, wf, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Report")
+	}
+
+	var r0 backtests.Report
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID) (backtests.Report, error)); ok {
+		return returnFunc(ctx, p, wf, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID) backtests.Report); ok {
+		r0 = returnFunc(ctx, p, wf, id)
+	} else {
+		r0 = ret.Get(0).(backtests.Report)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID) error); ok {
+		r1 = returnFunc(ctx, p, wf, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBacktestService_Report_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Report'
+type MockBacktestService_Report_Call struct {
+	*mock.Call
+}
+
+// Report is a helper method to define mock.On call
 //   - ctx context.Context
 //   - p auth.Principal
 //   - wf domain.WorkflowID
 //   - id domain.BacktestID
-//   - f ports.PageFilter
-func (_e *MockBacktestService_Expecter) Runs(ctx any, p any, wf any, id any, f any) *MockBacktestService_Runs_Call {
-	return &MockBacktestService_Runs_Call{Call: _e.mock.On("Runs", ctx, p, wf, id, f)}
+func (_e *MockBacktestService_Expecter) Report(ctx any, p any, wf any, id any) *MockBacktestService_Report_Call {
+	return &MockBacktestService_Report_Call{Call: _e.mock.On("Report", ctx, p, wf, id)}
 }
 
-func (_c *MockBacktestService_Runs_Call) Run(run func(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, f ports.PageFilter)) *MockBacktestService_Runs_Call {
+func (_c *MockBacktestService_Report_Call) Run(run func(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID)) *MockBacktestService_Report_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -343,9 +576,88 @@ func (_c *MockBacktestService_Runs_Call) Run(run func(ctx context.Context, p aut
 		if args[3] != nil {
 			arg3 = args[3].(domain.BacktestID)
 		}
-		var arg4 ports.PageFilter
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBacktestService_Report_Call) Return(report backtests.Report, err error) *MockBacktestService_Report_Call {
+	_c.Call.Return(report, err)
+	return _c
+}
+
+func (_c *MockBacktestService_Report_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID) (backtests.Report, error)) *MockBacktestService_Report_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Runs provides a mock function for the type MockBacktestService
+func (_mock *MockBacktestService) Runs(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, q backtests.RunQuery) (ports.Page[domain.Execution], error) {
+	ret := _mock.Called(ctx, p, wf, id, q)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Runs")
+	}
+
+	var r0 ports.Page[domain.Execution]
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, backtests.RunQuery) (ports.Page[domain.Execution], error)); ok {
+		return returnFunc(ctx, p, wf, id, q)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, backtests.RunQuery) ports.Page[domain.Execution]); ok {
+		r0 = returnFunc(ctx, p, wf, id, q)
+	} else {
+		r0 = ret.Get(0).(ports.Page[domain.Execution])
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, backtests.RunQuery) error); ok {
+		r1 = returnFunc(ctx, p, wf, id, q)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBacktestService_Runs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Runs'
+type MockBacktestService_Runs_Call struct {
+	*mock.Call
+}
+
+// Runs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - wf domain.WorkflowID
+//   - id domain.BacktestID
+//   - q backtests.RunQuery
+func (_e *MockBacktestService_Expecter) Runs(ctx any, p any, wf any, id any, q any) *MockBacktestService_Runs_Call {
+	return &MockBacktestService_Runs_Call{Call: _e.mock.On("Runs", ctx, p, wf, id, q)}
+}
+
+func (_c *MockBacktestService_Runs_Call) Run(run func(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, q backtests.RunQuery)) *MockBacktestService_Runs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 domain.WorkflowID
+		if args[2] != nil {
+			arg2 = args[2].(domain.WorkflowID)
+		}
+		var arg3 domain.BacktestID
+		if args[3] != nil {
+			arg3 = args[3].(domain.BacktestID)
+		}
+		var arg4 backtests.RunQuery
 		if args[4] != nil {
-			arg4 = args[4].(ports.PageFilter)
+			arg4 = args[4].(backtests.RunQuery)
 		}
 		run(
 			arg0,
@@ -363,7 +675,181 @@ func (_c *MockBacktestService_Runs_Call) Return(page ports.Page[domain.Execution
 	return _c
 }
 
-func (_c *MockBacktestService_Runs_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, f ports.PageFilter) (ports.Page[domain.Execution], error)) *MockBacktestService_Runs_Call {
+func (_c *MockBacktestService_Runs_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, q backtests.RunQuery) (ports.Page[domain.Execution], error)) *MockBacktestService_Runs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SaveAsDataset provides a mock function for the type MockBacktestService
+func (_mock *MockBacktestService) SaveAsDataset(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, table string, name string) (domain.Dataset, error) {
+	ret := _mock.Called(ctx, p, wf, id, table, name)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SaveAsDataset")
+	}
+
+	var r0 domain.Dataset
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, string, string) (domain.Dataset, error)); ok {
+		return returnFunc(ctx, p, wf, id, table, name)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, string, string) domain.Dataset); ok {
+		r0 = returnFunc(ctx, p, wf, id, table, name)
+	} else {
+		r0 = ret.Get(0).(domain.Dataset)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, string, string) error); ok {
+		r1 = returnFunc(ctx, p, wf, id, table, name)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBacktestService_SaveAsDataset_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SaveAsDataset'
+type MockBacktestService_SaveAsDataset_Call struct {
+	*mock.Call
+}
+
+// SaveAsDataset is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - wf domain.WorkflowID
+//   - id domain.BacktestID
+//   - table string
+//   - name string
+func (_e *MockBacktestService_Expecter) SaveAsDataset(ctx any, p any, wf any, id any, table any, name any) *MockBacktestService_SaveAsDataset_Call {
+	return &MockBacktestService_SaveAsDataset_Call{Call: _e.mock.On("SaveAsDataset", ctx, p, wf, id, table, name)}
+}
+
+func (_c *MockBacktestService_SaveAsDataset_Call) Run(run func(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, table string, name string)) *MockBacktestService_SaveAsDataset_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 domain.WorkflowID
+		if args[2] != nil {
+			arg2 = args[2].(domain.WorkflowID)
+		}
+		var arg3 domain.BacktestID
+		if args[3] != nil {
+			arg3 = args[3].(domain.BacktestID)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		var arg5 string
+		if args[5] != nil {
+			arg5 = args[5].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBacktestService_SaveAsDataset_Call) Return(dataset domain.Dataset, err error) *MockBacktestService_SaveAsDataset_Call {
+	_c.Call.Return(dataset, err)
+	return _c
+}
+
+func (_c *MockBacktestService_SaveAsDataset_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, table string, name string) (domain.Dataset, error)) *MockBacktestService_SaveAsDataset_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Sent provides a mock function for the type MockBacktestService
+func (_mock *MockBacktestService) Sent(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, f ports.SentFilter) (ports.Page[domain.BacktestSent], error) {
+	ret := _mock.Called(ctx, p, wf, id, f)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Sent")
+	}
+
+	var r0 ports.Page[domain.BacktestSent]
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, ports.SentFilter) (ports.Page[domain.BacktestSent], error)); ok {
+		return returnFunc(ctx, p, wf, id, f)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, ports.SentFilter) ports.Page[domain.BacktestSent]); ok {
+		r0 = returnFunc(ctx, p, wf, id, f)
+	} else {
+		r0 = ret.Get(0).(ports.Page[domain.BacktestSent])
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.WorkflowID, domain.BacktestID, ports.SentFilter) error); ok {
+		r1 = returnFunc(ctx, p, wf, id, f)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBacktestService_Sent_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Sent'
+type MockBacktestService_Sent_Call struct {
+	*mock.Call
+}
+
+// Sent is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - wf domain.WorkflowID
+//   - id domain.BacktestID
+//   - f ports.SentFilter
+func (_e *MockBacktestService_Expecter) Sent(ctx any, p any, wf any, id any, f any) *MockBacktestService_Sent_Call {
+	return &MockBacktestService_Sent_Call{Call: _e.mock.On("Sent", ctx, p, wf, id, f)}
+}
+
+func (_c *MockBacktestService_Sent_Call) Run(run func(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, f ports.SentFilter)) *MockBacktestService_Sent_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 domain.WorkflowID
+		if args[2] != nil {
+			arg2 = args[2].(domain.WorkflowID)
+		}
+		var arg3 domain.BacktestID
+		if args[3] != nil {
+			arg3 = args[3].(domain.BacktestID)
+		}
+		var arg4 ports.SentFilter
+		if args[4] != nil {
+			arg4 = args[4].(ports.SentFilter)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBacktestService_Sent_Call) Return(page ports.Page[domain.BacktestSent], err error) *MockBacktestService_Sent_Call {
+	_c.Call.Return(page, err)
+	return _c
+}
+
+func (_c *MockBacktestService_Sent_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, f ports.SentFilter) (ports.Page[domain.BacktestSent], error)) *MockBacktestService_Sent_Call {
 	_c.Call.Return(run)
 	return _c
 }

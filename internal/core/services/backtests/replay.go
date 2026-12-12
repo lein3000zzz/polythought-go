@@ -226,6 +226,7 @@ type step struct {
 	token  domain.TokenID     // the price's
 	settle bool               // a market closing: what it pays out, and its orders cancelled
 	expire bool               // a GTD's time
+	mark   bool               // an edge of the equity curve's buckets: the account valued
 }
 
 // pass does what falls due as the clock moves from from to to, each at its time. It stops
@@ -249,8 +250,14 @@ func (s *sim) pass(ctx context.Context, from, to time.Time) (time.Time, error) {
 
 		s.clock.set(st.at)
 
-		if err := s.apply(ctx, st); err != nil {
+		changed, err := s.apply(ctx, st)
+		if err != nil {
 			return st.at, err
+		}
+
+		// The equity curve has each fill and payout, and the account at each bucket's edge.
+		if changed || st.mark {
+			s.point(ctx, st.at)
 		}
 
 		// Everything of the same moment first: the next pass starts after it.
@@ -263,12 +270,23 @@ func (s *sim) pass(ctx context.Context, from, to time.Time) (time.Time, error) {
 }
 
 // steps are what falls due from from to to, in time order: the trades and prices that reach
-// the resting orders, GTDs' times, and the closes of the markets held or rested in.
+// the resting orders, GTDs' times, the closes of the markets held or rested in, and, while
+// anything is held or rests, the edges of the equity curve's buckets.
 func (s *sim) steps(ctx context.Context, open []domain.PlacedOrder, from, to time.Time) ([]step, error) {
 	var steps []step
 
 	_, holdings := s.sb.Account(ctx)
 	markets := map[domain.MarketID]bool{}
+
+	if len(holdings) > 0 || len(open) > 0 {
+		s.curveMu.Lock()
+		edge, bucket := s.curve.next(from), s.curve.bucket
+		s.curveMu.Unlock()
+
+		for ; !edge.After(to); edge = edge.Add(bucket) {
+			steps = append(steps, step{at: edge, mark: true})
+		}
+	}
 
 	for _, h := range holdings {
 		markets[h.MarketID] = true
@@ -350,29 +368,30 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// apply does what one step brings.
-func (s *sim) apply(ctx context.Context, st step) error {
+// apply does what one step brings, and says whether it may have changed the account: an
+// order filled, or a holding paid out.
+func (s *sim) apply(ctx context.Context, st step) (bool, error) {
 	switch {
 	case st.settle:
 		// Holdings in a market resolved by now pay out 1 or 0 a share; its resting orders are
 		// cancelled.
 		if err := s.sb.Trading().Settle(ctx); err != nil {
-			return err
+			return true, err
 		}
 
 		_, err := s.replay.Open(ctx)
 
-		return err
+		return true, err
 	case st.expire:
 		_, err := s.replay.Open(ctx) // expires the GTDs whose time came
 
-		return err
+		return false, err
 	case st.trade != nil:
 		t := *st.trade
 		t.Size = s.left(t)
 
 		if !t.Size.IsPositive() {
-			return nil
+			return false, nil
 		}
 
 		took, err := s.replay.Traded(ctx, t)
@@ -380,23 +399,25 @@ func (s *sim) apply(ctx context.Context, st step) error {
 			s.take(*st.trade, took)
 		}
 
-		return err
+		return took.IsPositive(), err
 	case st.price != nil:
 		return s.fillAtPrice(ctx, st.token, st.price.Price)
 	}
 
-	return nil
+	return false, nil
 }
 
 // fillAtPrice fills the resting orders on a token with no past trades to fill them, when the
 // historical price says a marketable order at their price would have filled: a buy once the
 // price plus the assumed spread comes down to it, a sell once the price less it comes up.
 // Flagged.
-func (s *sim) fillAtPrice(ctx context.Context, token domain.TokenID, price decimal.Decimal) error {
+func (s *sim) fillAtPrice(ctx context.Context, token domain.TokenID, price decimal.Decimal) (bool, error) {
 	open, err := s.replay.Open(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
+
+	filled := false
 
 	for _, o := range open {
 		if o.TokenID != token {
@@ -412,20 +433,21 @@ func (s *sim) fillAtPrice(ctx context.Context, token domain.TokenID, price decim
 			continue
 		}
 
-		filled, _, _ := o.Totals()
+		had, _, _ := o.Totals()
 
-		took, err := s.replay.Fill(ctx, o.ID, o.Shares.Sub(filled))
+		took, err := s.replay.Fill(ctx, o.ID, o.Shares.Sub(had))
 		if err != nil {
-			return err
+			return filled, err
 		}
 
 		if took.IsPositive() {
+			filled = true
 			s.flags.add(domain.FlagAssumedFill, o.NodeID, fmt.Sprintf("A resting order filled as the historical price "+
 				"and the assumed spread of %s¢ reached its price: there were no past trades to fill it.", cents(s.set.Spread)))
 		}
 	}
 
-	return nil
+	return filled, nil
 }
 
 // stopFor says the clock should stop where it is: something happened to the workflow's

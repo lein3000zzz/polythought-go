@@ -908,6 +908,10 @@
                     "workflowId": {
                         "type": "string"
                     },
+                    "workflowName": {
+                        "description": "WorkflowName is the workflow's name as saved when the backtest was asked for.",
+                        "type": "string"
+                    },
                     "workflowVersion": {
                         "description": "WorkflowVersion is the version of the workflow it replays, as saved when it was asked\nfor.",
                         "type": "integer"
@@ -922,7 +926,186 @@
                     "status",
                     "to",
                     "workflowId",
+                    "workflowName",
                     "workflowVersion"
+                ],
+                "type": "object"
+            },
+            "BacktestApproximations": {
+                "properties": {
+                    "flags": {
+                        "items": {
+                            "$ref": "#/components/schemas/BacktestFlag"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "grainSeconds": {
+                        "description": "GrainSeconds is the step of the prices it went by; LagSeconds how late a price may\nbe, as one counts only once its bucket ended.",
+                        "type": "integer"
+                    },
+                    "lagSeconds": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "flags",
+                    "grainSeconds",
+                    "lagSeconds"
+                ],
+                "type": "object"
+            },
+            "BacktestComparison": {
+                "properties": {
+                    "a": {
+                        "$ref": "#/components/schemas/BacktestReport",
+                        "description": "A and B are each backtest's report, without its trades, and its equity curve, each\npoint's normalized value its equity over its own starting cash."
+                    },
+                    "b": {
+                        "$ref": "#/components/schemas/BacktestReport"
+                    },
+                    "differences": {
+                        "description": "Differences say what they differ in beside what they came to: their workflows or\nversions, periods, starting cash and prices' grain.",
+                        "items": {
+                            "$ref": "#/components/schemas/BacktestDifference"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "a",
+                    "b",
+                    "differences"
+                ],
+                "type": "object"
+            },
+            "BacktestDatasetRequest": {
+                "properties": {
+                    "name": {
+                        "description": "Name is the new dataset's: lower-case letters, digits, - and _, up to 64.",
+                        "type": "string"
+                    },
+                    "table": {
+                        "description": "Table is what to save: trades, a row a trade; or equity, a row a point of its curve.",
+                        "enum": [
+                            "trades",
+                            "equity"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name",
+                    "table"
+                ],
+                "type": "object"
+            },
+            "BacktestDifference": {
+                "properties": {
+                    "kind": {
+                        "description": "Kind is what they differ in: workflow, two workflows; version, two versions of one;\nperiod; length, of the period; cash, the starting cash; grain, of the prices.",
+                        "enum": [
+                            "workflow",
+                            "version",
+                            "period",
+                            "length",
+                            "cash",
+                            "grain"
+                        ],
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "kind",
+                    "text"
+                ],
+                "type": "object"
+            },
+            "BacktestDrawdown": {
+                "properties": {
+                    "bottom": {
+                        "description": "Bottom is when it was lowest.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "dollars": {
+                        "type": "string"
+                    },
+                    "end": {
+                        "description": "End is when it got back to the high; absent if it never did.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "high": {
+                        "type": "string"
+                    },
+                    "low": {
+                        "type": "string"
+                    },
+                    "percent": {
+                        "description": "Percent is the fall over the high, in percent.",
+                        "type": "string"
+                    },
+                    "start": {
+                        "description": "Start is when it was at the high, before the fall; absent with no fall.",
+                        "format": "date-time",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "dollars",
+                    "high",
+                    "low",
+                    "percent"
+                ],
+                "type": "object"
+            },
+            "BacktestEquityPoint": {
+                "properties": {
+                    "at": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "cash": {
+                        "type": "string"
+                    },
+                    "equity": {
+                        "type": "string"
+                    },
+                    "normalized": {
+                        "description": "Normalized is equity over the starting cash: 1 where it started.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "at",
+                    "cash",
+                    "equity",
+                    "normalized"
+                ],
+                "type": "object"
+            },
+            "BacktestExposure": {
+                "properties": {
+                    "at": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "dollars": {
+                        "type": "string"
+                    },
+                    "percent": {
+                        "description": "Percent is of the starting cash.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "dollars",
+                    "percent"
                 ],
                 "type": "object"
             },
@@ -983,6 +1166,82 @@
                 ],
                 "type": "object"
             },
+            "BacktestMarket": {
+                "properties": {
+                    "bought": {
+                        "description": "dollars spent on its shares, fees included",
+                        "type": "string"
+                    },
+                    "fees": {
+                        "type": "string"
+                    },
+                    "marketId": {
+                        "type": "string"
+                    },
+                    "open": {
+                        "type": "integer"
+                    },
+                    "pnl": {
+                        "type": "string"
+                    },
+                    "question": {
+                        "type": "string"
+                    },
+                    "realized": {
+                        "type": "string"
+                    },
+                    "trades": {
+                        "type": "integer"
+                    },
+                    "unrealized": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "bought",
+                    "fees",
+                    "marketId",
+                    "open",
+                    "pnl",
+                    "question",
+                    "realized",
+                    "trades",
+                    "unrealized"
+                ],
+                "type": "object"
+            },
+            "BacktestPnL": {
+                "properties": {
+                    "fees": {
+                        "description": "Fees are every fee it paid, counted in the costs and proceeds above.",
+                        "type": "string"
+                    },
+                    "realized": {
+                        "description": "Realized is what its sales and payouts made over what the shares cost.",
+                        "type": "string"
+                    },
+                    "returnPercent": {
+                        "description": "ReturnPercent is Total over the starting cash, in percent.",
+                        "type": "string"
+                    },
+                    "total": {
+                        "description": "Total is its end equity less its starting cash.",
+                        "type": "string"
+                    },
+                    "unrealized": {
+                        "description": "Unrealized is what the shares still held at the end were worth then, at their last\nprice known, over what they cost.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "fees",
+                    "realized",
+                    "returnPercent",
+                    "total",
+                    "unrealized"
+                ],
+                "type": "object"
+            },
             "BacktestProgress": {
                 "properties": {
                     "at": {
@@ -1001,6 +1260,30 @@
                 "required": [
                     "percent",
                     "runs"
+                ],
+                "type": "object"
+            },
+            "BacktestReport": {
+                "properties": {
+                    "backtest": {
+                        "$ref": "#/components/schemas/Backtest"
+                    },
+                    "equity": {
+                        "description": "Equity is its equity curve so far, the oldest first: in each hour of its simulated\ntime (wider for a period over 100 days), the last valuation, and the highest and\nlowest where they are others. It is valued after each run, fill and payout, and each\nhour while it holds something or has orders resting.",
+                        "items": {
+                            "$ref": "#/components/schemas/BacktestEquityPoint"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "report": {
+                        "$ref": "#/components/schemas/BacktestResults",
+                        "description": "Report is what it came to, worked out as it ended; absent before then, and for one\nthat never started."
+                    }
+                },
+                "required": [
+                    "backtest",
+                    "equity"
                 ],
                 "type": "object"
             },
@@ -1027,6 +1310,164 @@
                 "required": [
                     "from",
                     "to"
+                ],
+                "type": "object"
+            },
+            "BacktestResults": {
+                "properties": {
+                    "approximations": {
+                        "$ref": "#/components/schemas/BacktestApproximations",
+                        "description": "Approximations are where it could not be wholly true to the past: the prices' grain\nand lag, and every flag with how many times it happened."
+                    },
+                    "drawdown": {
+                        "$ref": "#/components/schemas/BacktestDrawdown"
+                    },
+                    "exposure": {
+                        "$ref": "#/components/schemas/BacktestExposure"
+                    },
+                    "markets": {
+                        "description": "Markets are its profit and loss by market, the largest gain or loss first.",
+                        "items": {
+                            "$ref": "#/components/schemas/BacktestMarket"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "ordersKept": {
+                        "description": "OrdersKept is how many of its orders its orders download has, at most 20,000.",
+                        "type": "integer"
+                    },
+                    "pnl": {
+                        "$ref": "#/components/schemas/BacktestPnL"
+                    },
+                    "runs": {
+                        "$ref": "#/components/schemas/BacktestRunCounts"
+                    },
+                    "sent": {
+                        "description": "Sent is what its runs would have sent, counted by node and kind, the most first.",
+                        "items": {
+                            "$ref": "#/components/schemas/BacktestSentCount"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "tradeStats": {
+                        "$ref": "#/components/schemas/BacktestTradeStats"
+                    },
+                    "trades": {
+                        "description": "Trades are its trades, the first opened first, at most 10,000. A trade is a position\nin one outcome of a market, from the buy that opened it to the sale or payout that\nclosed it. The comparison leaves them out.",
+                        "items": {
+                            "$ref": "#/components/schemas/BacktestTrade"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "approximations",
+                    "drawdown",
+                    "exposure",
+                    "markets",
+                    "ordersKept",
+                    "pnl",
+                    "runs",
+                    "sent",
+                    "tradeStats",
+                    "trades"
+                ],
+                "type": "object"
+            },
+            "BacktestRunCounts": {
+                "properties": {
+                    "cancelled": {
+                        "description": "Cancelled are runs stopped: a Wait past the period's end, say.",
+                        "type": "integer"
+                    },
+                    "failed": {
+                        "type": "integer"
+                    },
+                    "skipped": {
+                        "description": "Skipped are the runs in which a node set to skip in backtests was skipped;\nSkippedNodes how many times such a node was.",
+                        "type": "integer"
+                    },
+                    "skippedNodes": {
+                        "type": "integer"
+                    },
+                    "succeeded": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cancelled",
+                    "failed",
+                    "skipped",
+                    "skippedNodes",
+                    "succeeded",
+                    "total"
+                ],
+                "type": "object"
+            },
+            "BacktestSentCount": {
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "enum": [
+                            "telegram",
+                            "question",
+                            "webhook",
+                            "http",
+                            "dataset",
+                            "agentTask"
+                        ],
+                        "type": "string"
+                    },
+                    "nodeId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "count",
+                    "kind",
+                    "nodeId"
+                ],
+                "type": "object"
+            },
+            "BacktestSentItem": {
+                "properties": {
+                    "runId": {
+                        "description": "RunID is the run it is on, an execution of the workflow's.",
+                        "type": "string"
+                    },
+                    "sent": {
+                        "$ref": "#/components/schemas/SentItem"
+                    }
+                },
+                "required": [
+                    "runId",
+                    "sent"
+                ],
+                "type": "object"
+            },
+            "BacktestSentPage": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/BacktestSentItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "nextCursor": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "items"
                 ],
                 "type": "object"
             },
@@ -1088,6 +1529,132 @@
                     "pnl",
                     "runs",
                     "startCash"
+                ],
+                "type": "object"
+            },
+            "BacktestTrade": {
+                "properties": {
+                    "bought": {
+                        "description": "shares",
+                        "type": "string"
+                    },
+                    "closed": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "closedBy": {
+                        "description": "ClosedBy is sale or payout; absent while it is open.",
+                        "enum": [
+                            "sale",
+                            "payout"
+                        ],
+                        "type": "string"
+                    },
+                    "cost": {
+                        "description": "Cost is what the shares bought cost, fees included.",
+                        "type": "string"
+                    },
+                    "fees": {
+                        "type": "string"
+                    },
+                    "held": {
+                        "description": "Held and Value are the shares still held at the end and their worth then.",
+                        "type": "string"
+                    },
+                    "marketId": {
+                        "type": "string"
+                    },
+                    "open": {
+                        "type": "boolean"
+                    },
+                    "opened": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "outcome": {
+                        "type": "string"
+                    },
+                    "pnl": {
+                        "description": "PnL is Proceeds less Cost; for one still open, Proceeds and Value less Cost.",
+                        "type": "string"
+                    },
+                    "proceeds": {
+                        "description": "Proceeds are what sales and payouts brought, fees taken off.",
+                        "type": "string"
+                    },
+                    "question": {
+                        "description": "Question and Outcome are as Polymarket has them now; empty where not known.",
+                        "type": "string"
+                    },
+                    "sold": {
+                        "description": "shares, those paid out included",
+                        "type": "string"
+                    },
+                    "tokenId": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "bought",
+                    "cost",
+                    "fees",
+                    "held",
+                    "marketId",
+                    "open",
+                    "opened",
+                    "outcome",
+                    "pnl",
+                    "proceeds",
+                    "question",
+                    "sold",
+                    "tokenId",
+                    "value"
+                ],
+                "type": "object"
+            },
+            "BacktestTradeStats": {
+                "properties": {
+                    "avgLoss": {
+                        "description": "AvgLoss is a loss's average, below zero.",
+                        "type": "string"
+                    },
+                    "avgWin": {
+                        "type": "string"
+                    },
+                    "closed": {
+                        "type": "integer"
+                    },
+                    "losses": {
+                        "type": "integer"
+                    },
+                    "open": {
+                        "description": "Open are the trades still open at the end, counted apart from the rest.",
+                        "type": "integer"
+                    },
+                    "openPnl": {
+                        "description": "OpenPnL is the open trades' profit and loss at the end.",
+                        "type": "string"
+                    },
+                    "winRatePercent": {
+                        "description": "WinRatePercent is wins over closed trades, in percent; one even is neither.",
+                        "type": "string"
+                    },
+                    "wins": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "avgLoss",
+                    "avgWin",
+                    "closed",
+                    "losses",
+                    "open",
+                    "openPnl",
+                    "winRatePercent",
+                    "wins"
                 ],
                 "type": "object"
             },
@@ -12303,6 +12870,164 @@
                 ]
             }
         },
+        "/backtests": {
+            "get": {
+                "operationId": "listAllBacktests",
+                "parameters": [
+                    {
+                        "description": "Page size",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "nextCursor of the previous page",
+                        "in": "query",
+                        "name": "cursor",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BacktestList"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found: there are no backtests here"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
+                    }
+                ],
+                "summary": "List your backtests",
+                "tags": [
+                    "backtests"
+                ]
+            }
+        },
+        "/backtests/compare": {
+            "get": {
+                "description": "Two of your backtests side by side, of one workflow or two: each one's key numbers, flags and\nequity curve, normalized to its own starting cash, and what they differ in.",
+                "operationId": "compareBacktests",
+                "parameters": [
+                    {
+                        "description": "A backtest's ID",
+                        "in": "query",
+                        "name": "a",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "The other's ID",
+                        "in": "query",
+                        "name": "b",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BacktestComparison"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
+                    }
+                ],
+                "summary": "Compare two backtests",
+                "tags": [
+                    "backtests"
+                ]
+            }
+        },
         "/code/types": {
             "get": {
                 "operationId": "getCodeTypes",
@@ -20094,8 +20819,296 @@
                 ]
             }
         },
+        "/workflows/{id}/backtests/{bid}/csv/{table}": {
+            "get": {
+                "description": "A CSV, a header row first. trades: a row a trade, the first opened first. equity: a row a\npoint of its equity curve, with its equity over the starting cash. orders: a row an order,\npayouts as orders of type SETTLE, at most 20,000. Trades and orders are known once it ended;\nits equity curve so far, at any time.",
+                "operationId": "exportBacktest",
+                "parameters": [
+                    {
+                        "description": "Workflow ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Backtest ID",
+                        "in": "path",
+                        "name": "bid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Which table",
+                        "in": "path",
+                        "name": "table",
+                        "required": true,
+                        "schema": {
+                            "enum": [
+                                "trades",
+                                "equity",
+                                "orders"
+                            ],
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "CSV, a header row first"
+                    },
+                    "400": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input"
+                    },
+                    "401": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "404": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    },
+                    "409": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "conflict: it has not ended"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
+                    }
+                ],
+                "summary": "Download a backtest's trades, equity curve or orders",
+                "tags": [
+                    "backtests"
+                ]
+            }
+        },
+        "/workflows/{id}/backtests/{bid}/dataset": {
+            "post": {
+                "description": "A new dataset of yours, a row a trade or a point, its columns those of the CSV, numbers as\nnumbers: for notebooks to read. Within the limits datasets have, and only where an admin lets\nyou use datasets. The backtest must have ended.",
+                "operationId": "saveBacktestDataset",
+                "parameters": [
+                    {
+                        "description": "Workflow ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Backtest ID",
+                        "in": "path",
+                        "name": "bid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BacktestDatasetRequest",
+                                "summary": "body",
+                                "description": "What to save, and the dataset's name"
+                            }
+                        }
+                    },
+                    "description": "What to save, and the dataset's name",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Dataset"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden, or data_off: datasets are not open to you"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "conflict: it has not ended; dataset_exists; dataset_full"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
+                    }
+                ],
+                "summary": "Save a backtest's trades or equity curve as a dataset",
+                "tags": [
+                    "backtests"
+                ]
+            }
+        },
+        "/workflows/{id}/backtests/{bid}/report": {
+            "get": {
+                "description": "What a backtest came to: its profit and loss, its deepest drawdown, its trades and win rate,\nits profit and loss by market, the most it held at once, where it was not true to the past, its\nruns by outcome, and what it would have sent by node. The report is worked out as the backtest\nends; until then only the backtest and its equity curve so far are here.",
+                "operationId": "getBacktestReport",
+                "parameters": [
+                    {
+                        "description": "Workflow ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Backtest ID",
+                        "in": "path",
+                        "name": "bid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BacktestReport"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
+                    }
+                ],
+                "summary": "A backtest's report",
+                "tags": [
+                    "backtests"
+                ]
+            }
+        },
         "/workflows/{id}/backtests/{bid}/runs": {
             "get": {
+                "description": "Narrowed, when asked, to one outcome, and to a span of simulated time by when each run\nstarted.",
                 "operationId": "listBacktestRuns",
                 "parameters": [
                     {
@@ -20113,6 +21126,38 @@
                         "name": "bid",
                         "required": true,
                         "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Only those that ended so: succeeded, failed, cancelled, or skipped for those in which a node set to skip in backtests was skipped",
+                        "in": "query",
+                        "name": "outcome",
+                        "schema": {
+                            "enum": [
+                                "succeeded",
+                                "failed",
+                                "cancelled",
+                                "skipped"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Only those that started at this simulated time or later",
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "format": "date-time",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Only those that started before this simulated time",
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "format": "date-time",
                             "type": "string"
                         }
                     },
@@ -20185,6 +21230,127 @@
                     }
                 ],
                 "summary": "List a backtest's runs",
+                "tags": [
+                    "backtests"
+                ]
+            }
+        },
+        "/workflows/{id}/backtests/{bid}/sent": {
+            "get": {
+                "description": "The messages, webhooks, requests, dataset rows and tasks its runs kept instead of sending, the\noldest first, each with the run it is on. Personal settings' values are hidden from tokens and\nagents not let see them.",
+                "operationId": "listBacktestSent",
+                "parameters": [
+                    {
+                        "description": "Workflow ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Backtest ID",
+                        "in": "path",
+                        "name": "bid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Only what this node would have sent",
+                        "in": "query",
+                        "name": "node",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Only of this kind",
+                        "in": "query",
+                        "name": "kind",
+                        "schema": {
+                            "enum": [
+                                "telegram",
+                                "question",
+                                "webhook",
+                                "http",
+                                "dataset",
+                                "agentTask"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Page size",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "nextCursor of the previous page",
+                        "in": "query",
+                        "name": "cursor",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BacktestSentPage"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "APIToken": []
+                    }
+                ],
+                "summary": "What a backtest would have sent",
                 "tags": [
                     "backtests"
                 ]

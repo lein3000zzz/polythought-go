@@ -57,9 +57,13 @@ type sim struct {
 
 	// What it has come to.
 	runs    int
-	equity  []domain.EquityPoint
-	saved   int // equity points kept so far
+	tally   tally
 	stopped string
+
+	// curve is its equity as it went; saved how many of its points are kept so far.
+	curveMu sync.Mutex
+	curve   *curve
+	saved   int
 }
 
 // flag keeps something the backtest did otherwise than the past would have, at the node
@@ -392,6 +396,7 @@ func (s *sim) execute(ctx context.Context, node domain.NodeID, out engine.Ports)
 	}
 
 	s.runs++
+	s.tally.add(res.Execution, s.plan.skip)
 
 	// The claims it made are held only by the orders placed for their items now.
 	s.sb.Trading().RunEnded(context.WithoutCancel(ctx), s.b.Workflow.ID, res.Execution.ID)
@@ -424,18 +429,15 @@ func (s *sim) capped() bool {
 	return true
 }
 
-// point keeps what the account was worth at t, at most one point an hour of the simulated
-// time, the hour's last.
+// point values the account at t, for its equity curve: after each run, fill and payout,
+// and at each of the curve's buckets while it holds something or has orders resting.
 func (s *sim) point(ctx context.Context, t time.Time) {
 	cash, equity := s.worthAt(ctx, t)
-	p := domain.EquityPoint{At: t.UTC(), Cash: cash, Equity: equity}
 
-	if n := len(s.equity); n > 0 && n > s.saved && s.equity[n-1].At.Truncate(time.Hour).Equal(t.Truncate(time.Hour)) {
-		s.equity[n-1] = p
-		return
-	}
+	s.curveMu.Lock()
+	defer s.curveMu.Unlock()
 
-	s.equity = append(s.equity, p)
+	s.curve.add(domain.EquityPoint{At: t.UTC(), Cash: cash, Equity: equity})
 }
 
 // worthAt is the account's cash, and its cash and holdings at their last prices known at
@@ -510,18 +512,79 @@ func (s *sim) keep(ctx context.Context, b *domain.Backtest) {
 		s.d.log.Warn(ctx, "Backtest not saved", "backtest_id", b.ID, logging.Err(err))
 	}
 
-	// The last point may still change, until its hour is over.
-	upto := len(s.equity)
-	if !b.Status.Ended() {
-		upto--
+	// The points of the bucket now may still change, until it is over.
+	s.curveMu.Lock()
+	points := s.curve.finished()
+	if b.Status.Ended() {
+		points = s.curve.points()
 	}
+	s.curveMu.Unlock()
 
-	if upto > s.saved {
-		if err := s.d.deps.Repo.AddEquity(ctx, b.ID, s.equity[s.saved:upto]); err != nil {
+	if len(points) > s.saved {
+		if err := s.d.deps.Repo.AddEquity(ctx, b.ID, points[s.saved:]); err != nil {
 			s.d.log.Warn(ctx, "Backtest's equity not saved", "backtest_id", b.ID, logging.Err(err))
 			return
 		}
 
-		s.saved = upto
+		s.saved = len(points)
 	}
+}
+
+// saveReport works out the backtest's report at its end, and keeps it with its orders.
+func (s *sim) saveReport(ctx context.Context, b domain.Backtest) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+
+	r, orders := s.report(ctx)
+
+	if err := s.d.deps.Repo.SaveReport(ctx, b.ID, r, orders); err != nil {
+		s.d.log.Warn(ctx, "Backtest's report not saved", "backtest_id", b.ID, logging.Err(err))
+	}
+}
+
+// report is what the backtest came to at the clock, and its orders, as many as are kept.
+func (s *sim) report(ctx context.Context) (domain.BacktestReport, []domain.PlacedOrder) {
+	at := s.clock.Now()
+	_, equity := s.worthAt(ctx, at)
+	_, holdings := s.sb.Account(ctx)
+
+	prices := map[domain.TokenID]decimal.Decimal{}
+
+	for _, h := range holdings {
+		if pt, ok, err := s.d.deps.Prices.At(ctx, h.TokenID, s.grain, at); err == nil && ok {
+			prices[h.TokenID] = pt.Price
+		}
+	}
+
+	s.curveMu.Lock()
+	points := s.curve.points()
+	s.curveMu.Unlock()
+
+	orders := s.sb.Orders()
+
+	r := buildReport(reportInput{
+		startCash: s.b.Cash, endEquity: equity, orders: orders, prices: prices, points: points, tally: &s.tally,
+		names: s.names,
+	})
+
+	return r, orders[:min(len(orders), domain.MaxReportOrders)]
+}
+
+// names says a market's question and an outcome's label, from the markets it read.
+func (s *sim) names(market domain.MarketID, token domain.TokenID) (string, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if market == "" {
+		market = s.byToken[token]
+	}
+
+	m, ok := s.markets[market]
+	if !ok {
+		return "", ""
+	}
+
+	o, _ := m.Outcome(token)
+
+	return m.Question, o.Label
 }

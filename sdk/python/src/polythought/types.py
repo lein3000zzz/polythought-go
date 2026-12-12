@@ -39,11 +39,28 @@ __all__ = [
     "AskModelRequest",
     "AuthConfig",
     "Backtest",
+    "BacktestApproximations",
+    "BacktestComparison",
+    "BacktestDatasetRequest",
+    "BacktestDifference",
+    "BacktestDrawdown",
+    "BacktestEquityPoint",
+    "BacktestExposure",
     "BacktestFlag",
     "BacktestList",
+    "BacktestMarket",
+    "BacktestPnL",
     "BacktestProgress",
+    "BacktestReport",
     "BacktestRequest",
+    "BacktestResults",
+    "BacktestRunCounts",
+    "BacktestSentCount",
+    "BacktestSentItem",
+    "BacktestSentPage",
     "BacktestSummary",
+    "BacktestTrade",
+    "BacktestTradeStats",
     "BookLevel",
     "BrokenWorkflow",
     "CanvasPosition",
@@ -580,9 +597,71 @@ Backtest = TypedDict(
         "summary": "NotRequired[BacktestSummary]",
         "to": "str",
         "workflowId": "str",
+        "workflowName": "str",
         "workflowVersion": "int",
     },
 )
+
+
+class BacktestApproximations(TypedDict):
+    flags: list[BacktestFlag]
+    # GrainSeconds is the step of the prices it went by; LagSeconds how late a price may be, as
+    # one counts only once its bucket ended.
+    grainSeconds: int
+    lagSeconds: int
+
+
+class BacktestComparison(TypedDict):
+    # A and B are each backtest's report, without its trades, and its equity curve, each point's
+    # normalized value its equity over its own starting cash.
+    a: BacktestReport
+    b: BacktestReport
+    # Differences say what they differ in beside what they came to: their workflows or versions,
+    # periods, starting cash and prices' grain.
+    differences: list[BacktestDifference]
+
+
+class BacktestDatasetRequest(TypedDict):
+    # Name is the new dataset's: lower-case letters, digits, - and _, up to 64.
+    name: str
+    # Table is what to save: trades, a row a trade; or equity, a row a point of its curve.
+    table: Literal["trades", "equity"]
+
+
+class BacktestDifference(TypedDict):
+    # Kind is what they differ in: workflow, two workflows; version, two versions of one; period;
+    # length, of the period; cash, the starting cash; grain, of the prices.
+    kind: Literal["workflow", "version", "period", "length", "cash", "grain"]
+    text: str
+
+
+class BacktestDrawdown(TypedDict):
+    # Bottom is when it was lowest.
+    bottom: NotRequired[str]
+    dollars: str
+    # End is when it got back to the high; absent if it never did.
+    end: NotRequired[str]
+    high: str
+    low: str
+    # Percent is the fall over the high, in percent.
+    percent: str
+    # Start is when it was at the high, before the fall; absent with no fall.
+    start: NotRequired[str]
+
+
+class BacktestEquityPoint(TypedDict):
+    at: str
+    cash: str
+    equity: str
+    # Normalized is equity over the starting cash: 1 where it started.
+    normalized: str
+
+
+class BacktestExposure(TypedDict):
+    at: NotRequired[str]
+    dollars: str
+    # Percent is of the starting cash.
+    percent: str
 
 
 class BacktestFlag(TypedDict):
@@ -606,12 +685,51 @@ class BacktestList(TypedDict):
     nextCursor: NotRequired[str]
 
 
+class BacktestMarket(TypedDict):
+    # dollars spent on its shares, fees included
+    bought: str
+    fees: str
+    marketId: str
+    open: int
+    pnl: str
+    question: str
+    realized: str
+    trades: int
+    unrealized: str
+
+
+class BacktestPnL(TypedDict):
+    # Fees are every fee it paid, counted in the costs and proceeds above.
+    fees: str
+    # Realized is what its sales and payouts made over what the shares cost.
+    realized: str
+    # ReturnPercent is Total over the starting cash, in percent.
+    returnPercent: str
+    # Total is its end equity less its starting cash.
+    total: str
+    # Unrealized is what the shares still held at the end were worth then, at their last price
+    # known, over what they cost.
+    unrealized: str
+
+
 class BacktestProgress(TypedDict):
     # At is the simulated time it has reached; absent before it starts.
     at: NotRequired[str]
     # Percent is how much of its period it has replayed, 0 to 100.
     percent: int
     runs: int
+
+
+class BacktestReport(TypedDict):
+    backtest: Backtest
+    # Equity is its equity curve so far, the oldest first: in each hour of its simulated time
+    # (wider for a period over 100 days), the last valuation, and the highest and lowest where
+    # they are others. It is valued after each run, fill and payout, and each hour while it holds
+    # something or has orders resting.
+    equity: list[BacktestEquityPoint]
+    # Report is what it came to, worked out as it ended; absent before then, and for one that
+    # never started.
+    report: NotRequired[BacktestResults]
 
 
 BacktestRequest = TypedDict(
@@ -623,6 +741,56 @@ BacktestRequest = TypedDict(
         "version": "NotRequired[int]",
     },
 )
+
+
+class BacktestResults(TypedDict):
+    # Approximations are where it could not be wholly true to the past: the prices' grain and lag,
+    # and every flag with how many times it happened.
+    approximations: BacktestApproximations
+    drawdown: BacktestDrawdown
+    exposure: BacktestExposure
+    # Markets are its profit and loss by market, the largest gain or loss first.
+    markets: list[BacktestMarket]
+    # OrdersKept is how many of its orders its orders download has, at most 20,000.
+    ordersKept: int
+    pnl: BacktestPnL
+    runs: BacktestRunCounts
+    # Sent is what its runs would have sent, counted by node and kind, the most first.
+    sent: list[BacktestSentCount]
+    tradeStats: BacktestTradeStats
+    # Trades are its trades, the first opened first, at most 10,000. A trade is a position in one
+    # outcome of a market, from the buy that opened it to the sale or payout that closed it. The
+    # comparison leaves them out.
+    trades: list[BacktestTrade]
+
+
+class BacktestRunCounts(TypedDict):
+    # Cancelled are runs stopped: a Wait past the period's end, say.
+    cancelled: int
+    failed: int
+    # Skipped are the runs in which a node set to skip in backtests was skipped; SkippedNodes how
+    # many times such a node was.
+    skipped: int
+    skippedNodes: int
+    succeeded: int
+    total: int
+
+
+class BacktestSentCount(TypedDict):
+    count: int
+    kind: Literal["telegram", "question", "webhook", "http", "dataset", "agentTask"]
+    nodeId: str
+
+
+class BacktestSentItem(TypedDict):
+    # RunID is the run it is on, an execution of the workflow's.
+    runId: str
+    sent: SentItem
+
+
+class BacktestSentPage(TypedDict):
+    items: list[BacktestSentItem]
+    nextCursor: NotRequired[str]
 
 
 class BacktestSummary(TypedDict):
@@ -646,6 +814,48 @@ class BacktestSummary(TypedDict):
     startCash: str
     # Stopped says why it ended before its period did, if it did.
     stopped: NotRequired[str]
+
+
+class BacktestTrade(TypedDict):
+    # shares
+    bought: str
+    closed: NotRequired[str]
+    # ClosedBy is sale or payout; absent while it is open.
+    closedBy: NotRequired[Literal["sale", "payout"]]
+    # Cost is what the shares bought cost, fees included.
+    cost: str
+    fees: str
+    # Held and Value are the shares still held at the end and their worth then.
+    held: str
+    marketId: str
+    open: bool
+    opened: str
+    outcome: str
+    # PnL is Proceeds less Cost; for one still open, Proceeds and Value less Cost.
+    pnl: str
+    # Proceeds are what sales and payouts brought, fees taken off.
+    proceeds: str
+    # Question and Outcome are as Polymarket has them now; empty where not known.
+    question: str
+    # shares, those paid out included
+    sold: str
+    tokenId: str
+    value: str
+
+
+class BacktestTradeStats(TypedDict):
+    # AvgLoss is a loss's average, below zero.
+    avgLoss: str
+    avgWin: str
+    closed: int
+    losses: int
+    # Open are the trades still open at the end, counted apart from the rest.
+    open: int
+    # OpenPnL is the open trades' profit and loss at the end.
+    openPnl: str
+    # WinRatePercent is wins over closed trades, in percent; one even is neither.
+    winRatePercent: str
+    wins: int
 
 
 class BookLevel(TypedDict):

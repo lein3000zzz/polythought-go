@@ -106,7 +106,7 @@ func TestBacktests(t *testing.T) {
 		require.NoError(t, test.Finish(domain.ExecutionSucceeded, at, nil))
 		require.NoError(t, execs.Save(ctx, test))
 
-		runs, err := execs.BacktestRuns(ctx, w.ID, b.ID, ports.PageFilter{})
+		runs, err := execs.BacktestRuns(ctx, w.ID, b.ID, ports.RunFilter{})
 		require.NoError(t, err)
 		require.Len(t, runs.Items, 1)
 		assert.Equal(t, run.ID, runs.Items[0].ID)
@@ -135,6 +135,140 @@ func TestBacktests(t *testing.T) {
 		assert.Equal(t, b.ID, got.Test.Backtest)
 	})
 
+	t.Run("its runs by outcome and simulated time, and what they would have sent", func(t *testing.T) {
+		skipped := domain.NewExecution(domain.ExecutionID(newID()), w.ID, "every", from.Add(24*time.Hour))
+		skipped.Test = &domain.TestRun{Backtest: b.ID, Personal: []string{"https://example.com/secret"}, Sent: []domain.Sent{
+			{NodeID: "tell", Kind: domain.SentTelegram, To: "your Telegram", Payload: []byte(`{"text": "Bought"}`), At: from.Add(24 * time.Hour)},
+			{NodeID: "hook", Kind: domain.SentWebhook, To: "https://example.com/secret", Personal: true, Payload: []byte(`{}`), At: from.Add(24 * time.Hour)},
+		}}
+		require.NoError(t, skipped.Record(domain.NodeRun{NodeID: "post", Status: domain.NodeRunSucceeded}))
+		require.NoError(t, skipped.Finish(domain.ExecutionSucceeded, from.Add(24*time.Hour+time.Minute), nil))
+		require.NoError(t, execs.Save(ctx, skipped))
+
+		failed := domain.NewExecution(domain.ExecutionID(newID()), w.ID, "every", from.Add(48*time.Hour))
+		failed.Test = &domain.TestRun{Backtest: b.ID, Sent: []domain.Sent{{NodeID: "tell", Kind: domain.SentTelegram, Payload: []byte(`{}`)}}}
+		require.NoError(t, failed.Record(domain.NodeRun{NodeID: "post", Status: domain.NodeRunSkipped}))
+		require.NoError(t, failed.Finish(domain.ExecutionFailed, from.Add(48*time.Hour), nil))
+		require.NoError(t, execs.Save(ctx, failed))
+
+		ids := func(f ports.RunFilter) []domain.ExecutionID {
+			t.Helper()
+
+			page, err := execs.BacktestRuns(ctx, w.ID, b.ID, f)
+			require.NoError(t, err)
+
+			var out []domain.ExecutionID
+			for _, e := range page.Items {
+				out = append(out, e.ID)
+			}
+
+			return out
+		}
+
+		assert.Len(t, ids(ports.RunFilter{}), 3)
+		assert.Equal(t, []domain.ExecutionID{failed.ID}, ids(ports.RunFilter{Status: domain.ExecutionFailed}))
+		assert.Equal(t, []domain.ExecutionID{skipped.ID}, ids(ports.RunFilter{Skipped: []domain.NodeID{"other", "post"}}),
+			"a node no item reached was not skipped as set")
+		assert.Equal(t, []domain.ExecutionID{skipped.ID}, ids(ports.RunFilter{From: from.Add(time.Hour), To: from.Add(48 * time.Hour)}),
+			"from included, to not")
+
+		page, err := execs.BacktestSent(ctx, w.ID, b.ID, ports.SentFilter{PageFilter: ports.PageFilter{Limit: 2}})
+		require.NoError(t, err)
+		require.Len(t, page.Items, 2)
+		assert.Equal(t, skipped.ID, page.Items[0].Run, "the oldest run first")
+		assert.Equal(t, domain.NodeID("tell"), page.Items[0].Sent.NodeID)
+		assert.JSONEq(t, `{"text": "Bought"}`, string(page.Items[0].Sent.Payload))
+		assert.Equal(t, domain.NodeID("hook"), page.Items[1].Sent.NodeID, "a run's in the order it sent them")
+		assert.True(t, page.Items[1].Sent.Personal)
+		assert.Equal(t, []string{"https://example.com/secret"}, page.Items[1].Personal, "with the values to hide")
+		require.NotEmpty(t, page.NextCursor)
+
+		page, err = execs.BacktestSent(ctx, w.ID, b.ID, ports.SentFilter{PageFilter: ports.PageFilter{Limit: 2, Cursor: page.NextCursor}})
+		require.NoError(t, err)
+		require.Len(t, page.Items, 1)
+		assert.Equal(t, failed.ID, page.Items[0].Run)
+		assert.Empty(t, page.NextCursor)
+
+		page, err = execs.BacktestSent(ctx, w.ID, b.ID, ports.SentFilter{Kind: domain.SentTelegram, NodeID: "tell"})
+		require.NoError(t, err)
+		assert.Len(t, page.Items, 2)
+
+		_, err = execs.BacktestSent(ctx, w.ID, b.ID, ports.SentFilter{PageFilter: ports.PageFilter{Cursor: "nonsense"}})
+		assert.ErrorIs(t, err, domain.ErrInvalidInput)
+	})
+
+	t.Run("its report and orders, and every one of the owner's", func(t *testing.T) {
+		none, err := repo.Report(ctx, b.ID)
+		require.NoError(t, err)
+		assert.Nil(t, none, "none before it ended")
+
+		rep := domain.BacktestReport{
+			PnL:      domain.BacktestPnL{Total: decimal.RequireFromString("12.5"), Realized: decimal.RequireFromString("10")},
+			Drawdown: domain.Drawdown{Dollars: decimal.RequireFromString("3"), Start: from, Bottom: from.Add(time.Hour)},
+			Trades: []domain.BacktestTrade{{
+				MarketID: "m1", TokenID: "yes", Question: "Will it rain?", Opened: from, Closed: from.Add(time.Hour),
+				ClosedBy: domain.ClosedByPayout, PnL: decimal.RequireFromString("10"),
+			}},
+			TradeStats: domain.TradeStats{Closed: 1, Wins: 1, WinRate: decimal.RequireFromString("100")},
+			Runs:       domain.RunTally{Total: 3, Succeeded: 2, Failed: 1},
+			Sent:       []domain.SentTally{{NodeID: "tell", Kind: domain.SentTelegram, Count: 2}},
+			OrdersKept: 1,
+		}
+		orders := []domain.PlacedOrder{{
+			OrderRequest: domain.OrderRequest{TokenID: "yes", Side: domain.SideBuy, Price: decimal.RequireFromString("0.4")},
+			ID:           "o1", Status: domain.OrderFilled,
+		}}
+		require.NoError(t, repo.SaveReport(ctx, b.ID, rep, orders))
+
+		got, err := repo.Report(ctx, b.ID)
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		assert.True(t, rep.PnL.Total.Equal(got.PnL.Total))
+		assert.Equal(t, rep.Trades[0].Closed, got.Trades[0].Closed)
+		assert.Equal(t, rep.Runs, got.Runs)
+		assert.Equal(t, rep.Sent, got.Sent)
+
+		kept, err := repo.ReportOrders(ctx, b.ID)
+		require.NoError(t, err)
+		require.Len(t, kept, 1)
+		assert.Equal(t, domain.OrderID("o1"), kept[0].ID)
+
+		_, err = repo.Report(ctx, domain.BacktestID(newID()))
+		assert.ErrorIs(t, err, domain.ErrNotFound)
+
+		// A second workflow's, and someone else's.
+		w2 := newWorkflow(alice.ID, "momentum")
+		require.NoError(t, postgres.NewWorkflows(db).Create(ctx, w2))
+
+		b2 := b
+		b2.ID, b2.WorkflowID, b2.Workflow, b2.Summary = domain.BacktestID(newID()), w2.ID, w2, nil
+		require.NoError(t, repo.CreateBacktest(ctx, b2))
+
+		bob := seedUser(t, db, "bob@example.com", domain.RoleUser)
+		w3 := newWorkflow(bob.ID, "bob's")
+		require.NoError(t, postgres.NewWorkflows(db).Create(ctx, w3))
+
+		b3 := b2
+		b3.ID, b3.WorkflowID, b3.OwnerID, b3.Workflow = domain.BacktestID(newID()), w3.ID, bob.ID, w3
+		require.NoError(t, repo.CreateBacktest(ctx, b3))
+
+		page, err := repo.OwnerBacktests(ctx, alice.ID, ports.PageFilter{Limit: 1})
+		require.NoError(t, err)
+		require.Len(t, page.Items, 1)
+		assert.Equal(t, b2.ID, page.Items[0].ID, "the newest first")
+		assert.Equal(t, "momentum", page.Items[0].Workflow.Name)
+
+		page, err = repo.OwnerBacktests(ctx, alice.ID, ports.PageFilter{Cursor: page.NextCursor})
+		require.NoError(t, err)
+		require.Len(t, page.Items, 1)
+		assert.Equal(t, b.ID, page.Items[0].ID)
+
+		page, err = repo.OwnerBacktests(ctx, bob.ID, ports.PageFilter{})
+		require.NoError(t, err)
+		require.Len(t, page.Items, 1)
+		assert.Equal(t, b3.ID, page.Items[0].ID)
+	})
+
 	t.Run("it goes, with its runs and equity, once kept long enough", func(t *testing.T) {
 		b.Status, b.FinishedAt = domain.BacktestSucceeded, at.Add(time.Hour)
 		require.NoError(t, repo.SaveBacktest(ctx, b))
@@ -147,13 +281,16 @@ func TestBacktests(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), n)
 
-		runs, err := execs.BacktestRuns(ctx, w.ID, b.ID, ports.PageFilter{})
+		runs, err := execs.BacktestRuns(ctx, w.ID, b.ID, ports.RunFilter{})
 		require.NoError(t, err)
 		assert.Empty(t, runs.Items, "its runs went with it")
 
 		points, err := repo.Equity(ctx, b.ID)
 		require.NoError(t, err)
 		assert.Empty(t, points)
+
+		_, err = repo.Report(ctx, b.ID)
+		assert.ErrorIs(t, err, domain.ErrNotFound, "its report went with it")
 	})
 }
 

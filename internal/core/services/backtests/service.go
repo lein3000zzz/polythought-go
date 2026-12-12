@@ -104,6 +104,9 @@ type Deps struct {
 	// Datasets are users' datasets' rows; optional: without them, a backtest refuses to
 	// read datasets.
 	Datasets DatasetRows
+	// MakeDatasets makes the datasets a backtest's trades or equity curve are saved as;
+	// optional: without it, none are made.
+	MakeDatasets DatasetMaker
 	// Owned says whether an address is one of the owner's linked wallets.
 	Owned func(ctx context.Context, owner domain.UserID, wallet domain.WalletAddress) (bool, error)
 
@@ -299,20 +302,6 @@ func (s *Service) List(ctx context.Context, p auth.Principal, wf domain.Workflow
 	}
 
 	return s.deps.Repo.Backtests(ctx, wf, f)
-}
-
-// Runs are a backtest's runs, the newest first, as executions.
-func (s *Service) Runs(ctx context.Context, p auth.Principal, wf domain.WorkflowID, id domain.BacktestID, f ports.PageFilter) (ports.Page[domain.Execution], error) {
-	if _, err := s.owned(ctx, p, wf, id); err != nil {
-		return ports.Page[domain.Execution]{}, err
-	}
-
-	page, err := s.deps.Runs.BacktestRuns(ctx, wf, id, f)
-	for i, e := range page.Items {
-		page.Items[i] = s.deps.Workflows.ForCaller(p, e)
-	}
-
-	return page, err
 }
 
 // Cancel cancels a backtest that waits or runs: one waiting never starts, one running stops
@@ -525,6 +514,8 @@ func (s *Service) end(ctx context.Context, b *domain.Backtest, sm *sim, err erro
 	} else {
 		sm.unpriced(context.WithoutCancel(ctx))
 		sm.point(context.WithoutCancel(ctx), sm.clock.Now())
+		// The report first: once it says it ended, the backtest has it.
+		sm.saveReport(ctx, *b)
 		sm.keep(ctx, b)
 	}
 
@@ -563,7 +554,7 @@ func (s *Service) newSim(ctx context.Context, b domain.Backtest, set Settings) (
 		markets: map[domain.MarketID]domain.Market{}, byToken: map[domain.TokenID]domain.MarketID{},
 		worths: map[domain.WalletAddress]decimal.Decimal{}, archive: map[domain.MarketID]*archived{},
 		used: map[string]decimal.Decimal{}, rebuilt: map[string]*rebuilt{}, traderDays: map[traderDay][]domain.Trade{},
-		progress: func() {},
+		progress: func() {}, curve: newCurve(b.From, b.To.Sub(b.From)),
 	}
 	sm.flags.list = append(sm.flags.list, p.flags...)
 	sm.sources()
