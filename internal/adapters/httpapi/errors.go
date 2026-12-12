@@ -134,6 +134,9 @@ var errorMapping = []struct {
 	{domain.ErrStepUpInvalid, http.StatusForbidden, "step_up_invalid"},
 	{domain.ErrInvalidPairingCode, http.StatusBadRequest, "invalid_pairing_code"},
 	{domain.ErrDeviceLimit, http.StatusConflict, "device_limit"},
+	// A test alert to a phone: alerts to phones are off, or its push service did not take it.
+	{domain.ErrPushOff, http.StatusForbidden, "push_off"},
+	{domain.ErrPushFailed, http.StatusBadGateway, "push_failed"},
 	{domain.ErrForbidden, http.StatusForbidden, "forbidden"},
 	{domain.ErrAgentsOff, http.StatusNotFound, "agents_off"},
 	{domain.ErrInsufficientScope, http.StatusForbidden, "insufficient_scope"},

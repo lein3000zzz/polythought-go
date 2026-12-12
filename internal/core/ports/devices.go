@@ -17,10 +17,12 @@ type DeviceRepository interface {
 	Create(ctx context.Context, d domain.Device, most int, activeSince time.Time, tokens []HashedDeviceToken) error
 	// Get is a device; domain.ErrNotFound when there is none.
 	Get(ctx context.Context, id domain.DeviceID) (domain.Device, error)
-	// ForUser are the user's devices not revoked, the newest first.
+	// ForUser are the user's devices not revoked, the newest first, each with how it takes
+	// alerts.
 	ForUser(ctx context.Context, user domain.UserID) ([]domain.Device, error)
-	// Revoke revokes one of the user's devices at at, and drops its tokens and nonces at
-	// once; domain.ErrNotFound when the user has no such device, or it is revoked.
+	// Revoke revokes one of the user's devices at at, and drops its tokens, nonces and push
+	// target at once; domain.ErrNotFound when the user has no such device, or it is
+	// revoked.
 	Revoke(ctx context.Context, user domain.UserID, id domain.DeviceID, at time.Time) error
 	// RevokeAll revokes every device of the user at at, as Revoke does each, drops the
 	// user's pairing code, and says which devices it revoked. A Create of the user's that

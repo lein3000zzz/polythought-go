@@ -56,10 +56,13 @@ var routeScopes = map[string]access{
 	"POST /api/v1/devices/refresh":             anyToken,
 
 	// Phones: theirs, and the user's at a browser; never a token's.
-	"POST /api/v1/devices/challenge":  phoneOnly,
-	"GET /api/v1/me/devices":          browserOnly,
-	"POST /api/v1/me/devices/pairing": browserOnly, // whoever has the code signs in as the user
-	"DELETE /api/v1/me/devices/:id":   browserOnly,
+	"POST /api/v1/devices/challenge":        phoneOnly,
+	"GET /api/v1/me/devices":                browserOnly,
+	"POST /api/v1/me/devices/pairing":       browserOnly, // whoever has the code signs in as the user
+	"DELETE /api/v1/me/devices/:id":         browserOnly,
+	"PUT /api/v1/me/devices/:id/push":       phoneOnly, // the phone's own, which the service holds it to
+	"DELETE /api/v1/me/devices/:id/push":    phoneOnly,
+	"POST /api/v1/me/devices/:id/push/test": browserOnly, // and the phone itself
 
 	// The account.
 	"PUT /api/v1/me/password":      browserOnly,

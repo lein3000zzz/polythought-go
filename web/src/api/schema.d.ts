@@ -1839,6 +1839,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/devices/{id}/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn alerts on for this phone
+         * @description Only the phone itself, with its own token: never a browser, an API token or another phone. One target for each phone: an FCM token, sent to through the push relay, or a UnifiedPush endpoint, sent to straight. Each alert is sealed with Web Push encryption (RFC 8291, aes128gcm) to p256dh and auth. Where an endpoint points is checked again as each alert goes. The phone registers again whenever its token or endpoint changes. Revoking the phone drops its target.
+         */
+        put: operations["setDevicePush"];
+        post?: never;
+        /**
+         * Turn alerts off for this phone
+         * @description Only the phone itself, with its own token. A phone that takes none already is no error.
+         */
+        delete: operations["removeDevicePush"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/devices/{id}/push/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test alert to a phone
+         * @description At a browser to any of your phones that take alerts, or from a phone to itself. It is sent at once and never tried again: 204 says the phone's push service took it, which FCM, the relay or the endpoint does before the phone has it. A phone takes 3 at once, then one a minute.
+         */
+        post: operations["testDevicePush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/grants": {
         parameters: {
             query?: never;
@@ -4462,6 +4506,13 @@ export interface components {
             name: string;
             /** @enum {string} */
             platform: "android" | "ios";
+            /**
+             * @description Push is how it takes alerts: off until the app turns them on; fcm through Firebase
+             *     Cloud Messaging and the push relay; unifiedpush through a distributor app, such as
+             *     ntfy. Its token or endpoint is never shown.
+             * @enum {string}
+             */
+            push: "off" | "fcm" | "unifiedpush";
         };
         DeviceList: {
             devices: components["schemas"]["Device"][];
@@ -5765,6 +5816,24 @@ export interface components {
              *     stamped.
              */
             version: string;
+        };
+        PushTargetRequest: {
+            /** @description Auth is its auth secret, 16 bytes, in base64url. */
+            auth: string;
+            /**
+             * @description Endpoint is the UnifiedPush endpoint the distributor gave, for unifiedpush: an https
+             *     URL of at most 2048 characters, with no user or password in it.
+             */
+            endpoint?: string;
+            /** @enum {string} */
+            kind: "fcm" | "unifiedpush";
+            /**
+             * @description P256DH is the phone's public key for alerts, an uncompressed P-256 point of 65
+             *     bytes, in base64url, as Web Push gives it.
+             */
+            p256dh: string;
+            /** @description Token is the app's FCM registration token, for fcm. */
+            token?: string;
         };
         RegisterRequest: {
             email: string;
@@ -12523,6 +12592,173 @@ export interface operations {
             };
             /** @description not_found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setDevicePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device ID: the phone's own */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Where the phone takes alerts */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTargetRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: not this phone */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found: signed out */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeDevicePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device ID: the phone's own */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: not this phone */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    testDevicePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: another phone, or a token; push_off: an admin turned alerts to phones off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found: no phone of yours takes alerts by this ID */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description push_failed: the message says why */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

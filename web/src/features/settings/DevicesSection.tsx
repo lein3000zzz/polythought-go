@@ -8,6 +8,7 @@ import {
   useCreatePairing,
   useDevices,
   useRevokeDevice,
+  useTestDevicePush,
   type Device,
   type Pairing,
 } from '@/api/devices'
@@ -30,6 +31,13 @@ import { jumpId } from './pages'
 
 const platforms: Record<string, string> = { android: 'Android', ios: 'iOS' }
 
+/** How a phone takes alerts, as the list shows it. */
+const pushLabels: Record<Device['push'], string> = {
+  off: 'Off',
+  fcm: 'Firebase',
+  unifiedpush: 'UnifiedPush',
+}
+
 /** A code out, with the phones there were as it was made: a new one is the code's. */
 type Out = Pairing & { before: string[] }
 
@@ -45,6 +53,7 @@ export function DevicesSection() {
   const devices = useDevices((list) => !expired && !!out && !newOne(list))
   const create = useCreatePairing()
   const revoke = useRevokeDevice()
+  const testPush = useTestDevicePush()
   const [revoking, setRevoking] = useState<Device>()
   const connected = newOne(devices.data)
 
@@ -77,6 +86,12 @@ export function DevicesSection() {
   const copy = (text: string, what: string) =>
     void navigator.clipboard.writeText(text).then(() => toast.success(`${what} copied`))
 
+  const sendTest = (d: Device) =>
+    testPush.mutate(d.id, {
+      onSuccess: () => toast.success(`Test alert sent to ${d.name}`),
+      onError: (error) => toast.error(errorMessage(error)),
+    })
+
   return (
     <section id={jumpId('devices')} className="flex flex-col gap-4">
       <div>
@@ -87,6 +102,10 @@ export function DevicesSection() {
           approve a held action, turn the kill switch off, or switch on or run a workflow, it asks
           for your fingerprint or screen lock first. Wallets, tokens and settings stay here. A phone
           you stop using signs itself out after a while.
+        </p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          A phone takes alerts once you turn them on in the app. Which kinds it gets, you choose
+          under Notifications.
         </p>
       </div>
 
@@ -213,6 +232,7 @@ export function DevicesSection() {
               <TableHead>Platform</TableHead>
               <TableHead>Added</TableHead>
               <TableHead>Last seen</TableHead>
+              <TableHead>Alerts</TableHead>
               <TableHead>
                 <span className="sr-only">Sign out</span>
               </TableHead>
@@ -225,6 +245,24 @@ export function DevicesSection() {
                 <TableCell>{platforms[d.platform] ?? d.platform}</TableCell>
                 <TableCell>{formatDateTime(d.createdAt)}</TableCell>
                 <TableCell>{formatDateTime(d.lastSeenAt)}</TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    <span className={d.push === 'off' ? 'text-muted-foreground' : undefined}>
+                      {pushLabels[d.push] ?? d.push}
+                    </span>
+                    {d.push !== 'off' && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Send a test alert to ${d.name}`}
+                        disabled={testPush.isPending && testPush.variables === d.id}
+                        onClick={() => sendTest(d)}
+                      >
+                        Test
+                      </Button>
+                    )}
+                  </div>
+                </TableCell>
                 <TableCell className="text-right">
                   <Button
                     variant="ghost"
