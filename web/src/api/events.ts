@@ -25,12 +25,19 @@ export function useLiveEvents() {
     let source: EventSource | undefined
     let reopen: ReturnType<typeof setTimeout> | undefined
     let stopped = false
+    let opened = false
 
     const data = <T>(e: Event) => JSON.parse((e as MessageEvent<string>).data) as T
 
     const open = () => {
       source = new EventSource('/api/v1/events')
 
+      // The server keeps no events for a stream that is down, and drops some for one that
+      // falls behind: once it is open again, what they change is looked at again.
+      source.addEventListener('open', () => {
+        if (opened) caughtUp(queryClient)
+        opened = true
+      })
       source.addEventListener('execution', (e) => {
         applyExecution(queryClient, data<ExecutionEvent>(e))
       })
@@ -64,6 +71,16 @@ export function useLiveEvents() {
       source?.close()
     }
   }, [queryClient])
+}
+
+/**
+ * What the stream says may have changed while it was down: held actions, the kill switch,
+ * and workflows, with their executions and orders. Only what shows is fetched again.
+ */
+export function caughtUp(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: keys.confirmations })
+  void queryClient.invalidateQueries({ queryKey: keys.me })
+  void queryClient.invalidateQueries({ queryKey: keys.workflows })
 }
 
 /** A workflow switched on or off, held off or released: its list, its page and its history. */

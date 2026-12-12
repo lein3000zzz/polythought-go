@@ -7,7 +7,8 @@ export type Confirmation = Schemas['Confirmation']
 
 /**
  * How often the list is looked at again without the event stream: it says at once when
- * one is asked, decided or expires (useLiveEvents), so this only covers a stream lost.
+ * one is asked, decided or expires, and the list is looked at again each time it opens
+ * again after a drop (useLiveEvents). So this only covers a stream that stays down.
  */
 export const confirmationsFallback = 5 * 60_000
 

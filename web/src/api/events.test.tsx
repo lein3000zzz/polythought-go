@@ -138,6 +138,30 @@ describe('useLiveEvents', () => {
     expect(FakeEventSource.open).toHaveLength(0)
   })
 
+  it('catches up on what it may have missed when the stream opens again', () => {
+    const qc = new QueryClient()
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+
+    const { unmount } = render(
+      <QueryClientProvider client={qc}>
+        <Live />
+      </QueryClientProvider>,
+    )
+
+    const stream = FakeEventSource.open[0]
+
+    act(() => stream.connect())
+    expect(invalidate).not.toHaveBeenCalled()
+
+    // The browser retries a dropped stream on its own, and it opens again.
+    act(() => stream.connect())
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.confirmations })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.me })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.workflows })
+
+    unmount()
+  })
+
   it('looks again at what held actions, the kill switch, workflows and orders change', () => {
     vi.useFakeTimers()
 
