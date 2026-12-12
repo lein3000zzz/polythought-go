@@ -77,7 +77,7 @@ func (*Airport) Type() engine.NodeType {
 		Label: "Airport reading",
 		Description: "Puts an airport's latest observation on each item, its METAR from aviationweather.gov, with the " +
 			"day's high and low so far as the temperature markets count them: routine reports only, in the local day, " +
-			"and in the whole degrees the markets resolve on.",
+			"and in the whole degrees the markets resolve on. In a backtest, the reports up to then.",
 		Inputs:  []string{engine.DefaultPort},
 		Outputs: []string{engine.DefaultPort},
 		Reads:   true,
@@ -94,7 +94,6 @@ func (*Airport) Type() engine.NodeType {
 			},
 			unitParam(),
 			{Name: "field", Label: "Reading field", Kind: engine.ParamString, Default: "airport", Description: "Where the reading goes on the item."},
-			engine.InBacktestsParam(),
 		},
 	}
 }

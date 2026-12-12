@@ -22,6 +22,7 @@ export const flagLabels: Record<BacktestFlag['kind'], string> = {
   dropped: 'Schedule time passed over',
   assumedBook: 'Assumed book',
   reconstructed: 'Rebuilt positions',
+  weather: 'Weather',
   note: 'Note',
 }
 

@@ -61,6 +61,7 @@ var (
 	_ ports.PortfolioReader    = Portfolios{}
 	_ ports.PositionReader     = Positions{}
 	_ ports.AccountReader      = Account{}
+	_ ports.WeatherReader      = Weather{}
 )
 
 // Markets reads markets, or in a backtest as they were: only those started by then, their
@@ -168,6 +169,32 @@ func (t Trades) Trades(ctx context.Context, f ports.TradeFilter) (ports.Page[dom
 	}
 
 	return r.Trades(ctx, f)
+}
+
+// Weather reads forecasts and airports' reports, or in a backtest as they were: forecasts
+// as issued by its clock, and reports up to it.
+type Weather struct{ Real ports.WeatherReader }
+
+func (w Weather) of(ctx context.Context) (ports.WeatherReader, error) {
+	return reader(ctx, w.Real, func(p Past) ports.WeatherReader { return p.Weather }, "the weather")
+}
+
+func (w Weather) Forecast(ctx context.Context, q ports.ForecastQuery) (ports.Forecast, error) {
+	r, err := w.of(ctx)
+	if err != nil {
+		return ports.Forecast{}, err
+	}
+
+	return r.Forecast(ctx, q)
+}
+
+func (w Weather) Observations(ctx context.Context, station string, hours int) ([]ports.Observation, error) {
+	r, err := w.of(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return r.Observations(ctx, station, hours)
 }
 
 // Portfolios reads what a trader's portfolio is worth, or in a backtest what it is worth

@@ -1393,11 +1393,6 @@ export interface WeatherAirportSettings {
      * @default "airport"
      */
     field?: string;
-    /**
-     * What a backtest does with this node, which cannot see the past as it was. refuse: the backtest does not start, and says so. live: it runs as it would now, seeing today, and the report flags it. skip: it does not run, and its items go on unchanged out of its first output.
-     * @default "refuse"
-     */
-    inBacktests?: "refuse" | "live" | "skip" | Expression;
 }
 
 /** The settings of Weather forecast (weather.forecast). */
@@ -1433,11 +1428,6 @@ export interface WeatherForecastSettings {
      * @default "forecast"
      */
     field?: string;
-    /**
-     * What a backtest does with this node, which cannot see the past as it was. refuse: the backtest does not start, and says so. live: it runs as it would now, seeing today, and the report flags it. skip: it does not run, and its items go on unchanged out of its first output.
-     * @default "refuse"
-     */
-    inBacktests?: "refuse" | "live" | "skip" | Expression;
 }
 
 /**

@@ -901,6 +901,7 @@ type world struct {
 	rows     *rows
 	traders  *traderAPI
 	today    *todaysPositions
+	sky      *liveSky // the weather as it is now
 	made     *madeDatasets
 	// hide is how runs show to a caller, when set.
 	hide func(auth.Principal, domain.Execution) domain.Execution
@@ -920,7 +921,7 @@ func newWorld(t *testing.T) *world {
 
 	w := &world{
 		out: o, market: m, quotes: &quotes{}, repo: &repo{}, runs: &runs{}, rows: &rows{}, traders: &traderAPI{},
-		today: &todaysPositions{}, made: &madeDatasets{limits: datasets.Limits{Rows: 100_000}},
+		today: &todaysPositions{}, sky: &liveSky{}, made: &madeDatasets{limits: datasets.Limits{Rows: 100_000}},
 	}
 
 	registry := engine.NewRegistry()
@@ -934,6 +935,7 @@ func newWorld(t *testing.T) *world {
 		Webhooks:   testruns.Webhooks{Real: realWebhooks{o}},
 		HTTP:       testruns.HTTP{Real: realHTTP{o}},
 		Datasets:   testruns.Datasets{Real: realDatasets{o}},
+		Weather:    testruns.Weather{Real: w.sky},
 		Models:     models{},
 		TaskAgents: agents{},
 		Feed:       feeds{}, Traders: feeds{}, Hooks: feeds{},
