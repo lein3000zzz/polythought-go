@@ -66,7 +66,8 @@ type Config struct {
 	RegistrationsPerHour    int
 	// TrustedProxies may say the client's address in X-Forwarded-For.
 	TrustedProxies []netip.Prefix
-	// MetricsToken, where set, is the Bearer token /metrics asks for.
+	// MetricsToken, where set, is the Bearer token /metrics asks for. Without one, /metrics
+	// is open, unless TrustedProxies are set: behind a proxy, it is closed.
 	MetricsToken string
 	// Now is the clock, for tests.
 	Now func() time.Time
@@ -176,6 +177,16 @@ func (s *Server) serveHealth(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) metricsHandler() http.Handler {
 	h := promhttp.HandlerFor(s.metrics.registry, promhttp.HandlerOpts{})
+
+	if s.cfg.MetricsToken == "" && len(s.cfg.TrustedProxies) > 0 {
+		// Behind a proxy, what reaches the relay may be the internet: closed without a token.
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusUnauthorized, pushrelay.ErrorBody{
+				Error: pushrelay.CodeBadSignature, Message: "behind a proxy, metrics need a token: set PUSHRELAY_METRICS_TOKEN",
+			})
+		})
+	}
+
 	if s.cfg.MetricsToken == "" {
 		return h
 	}

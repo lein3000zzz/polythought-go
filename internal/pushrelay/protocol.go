@@ -22,8 +22,8 @@ import (
 	"time"
 )
 
-// The relay's paths: health and metrics are open (metrics behind a token where one is
-// set), registering is limited by address, and a push must be signed.
+// The relay's paths: health is open, and metrics too unless a token is set or the relay
+// is behind a proxy; registering is limited by address, and a push must be signed.
 const (
 	PathHealth   = "/healthz"
 	PathMetrics  = "/metrics"

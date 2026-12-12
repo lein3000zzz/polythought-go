@@ -603,6 +603,23 @@ func TestHealthAndMetrics(t *testing.T) {
 	assert.NotContains(t, string(text), token, "never a token")
 }
 
+func TestMetricsBehindAProxy(t *testing.T) {
+	t.Parallel()
+
+	get := func(r harness) int {
+		res, err := http.Get(r.srv.URL + pushrelay.PathMetrics)
+		require.NoError(t, err)
+		_ = res.Body.Close()
+
+		return res.StatusCode
+	}
+
+	assert.Equal(t, http.StatusOK, get(newRelay(t, relay.Config{})), "open, with no proxy and no token")
+
+	proxied := newRelay(t, relay.Config{TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}})
+	assert.Equal(t, http.StatusUnauthorized, get(proxied), "closed behind a proxy, which the internet may reach through")
+}
+
 func TestStoreKeepsInstallations(t *testing.T) {
 	t.Parallel()
 

@@ -27,7 +27,8 @@ services:
       # Only Caddy, or a proxy on this machine, reaches the relay, from the compose
       # network, so its X-Forwarded-For is trusted for client addresses.
       PUSHRELAY_TRUSTED_PROXIES: ${PUSHRELAY_TRUSTED_PROXIES:-172.16.0.0/12}
-      # A token /metrics asks for; it is open without one.
+      # A token /metrics asks for. Without one, /metrics is closed here, as the
+      # relay is behind a proxy.
       PUSHRELAY_METRICS_TOKEN: ${PUSHRELAY_METRICS_TOKEN:-}
       PUSHRELAY_LOG_FORMAT: ${PUSHRELAY_LOG_FORMAT:-}
     secrets:

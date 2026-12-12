@@ -23,7 +23,8 @@
 //	PUSHRELAY_REGISTRATIONS_PER_NETWORK  registrations an IPv6 /48 may make an hour, 30 unless set
 //	PUSHRELAY_REGISTRATIONS_PER_HOUR     registrations of all addresses an hour, none unless set
 //	PUSHRELAY_TRUSTED_PROXIES            address ranges of proxies whose X-Forwarded-For is trusted
-//	PUSHRELAY_METRICS_TOKEN              the Bearer token /metrics asks for; open without one
+//	PUSHRELAY_METRICS_TOKEN              the Bearer token /metrics asks for; without one, open,
+//	                                     but closed while PUSHRELAY_TRUSTED_PROXIES is set
 //	PUSHRELAY_LOG_FORMAT                 text or json, text unless set
 package main
 

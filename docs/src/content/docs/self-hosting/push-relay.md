@@ -109,7 +109,7 @@ volume: back it up. If it is lost, every server registers again by itself as it 
 | `PUSHRELAY_REGISTRATIONS_PER_NETWORK` | Registrations one IPv6 /48 may make an hour, all its /64s together. | `30` |
 | `PUSHRELAY_REGISTRATIONS_PER_HOUR` | Registrations of all addresses together, an hour. With a limit, someone holding many addresses can use it up and keep new servers out. | none |
 | `PUSHRELAY_TRUSTED_PROXIES` | Address ranges of proxies whose `X-Forwarded-For` is trusted. | none; `172.16.0.0/12` in the Compose file |
-| `PUSHRELAY_METRICS_TOKEN` | The Bearer token `/metrics` asks for. | none: open |
+| `PUSHRELAY_METRICS_TOKEN` | The Bearer token `/metrics` asks for. | none: open, but closed while `PUSHRELAY_TRUSTED_PROXIES` is set, as in the Compose file |
 | `PUSHRELAY_ADDR` | Where it listens. | `:8080` |
 | `PUSHRELAY_DATA` | Its file. | `/data/pushrelay.db` |
 | `PUSHRELAY_LOG_FORMAT` | `text` or `json`. | `text` |
