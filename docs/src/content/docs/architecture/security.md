@@ -100,7 +100,31 @@ changes them.
 Every admin action checks the role in the service, not only in the page, and the last admin
 cannot be demoted or disabled. Disabling a user signs them out everywhere, stops their
 workflows and turns their kill switch on, cancelling their resting live orders; they are
-refused on their next request, by session, token, agent or Telegram.
+refused on their next request, by session, token, agent, phone or Telegram.
+
+### Phones
+
+A phone signs in with the companion app as a device, in one of two ways: with the account's
+email and password, under the same rules and limits as the browser's sign-in, or with a code
+that **Settings, Devices** shows at a browser, as a QR code or to type. The code works once,
+for ten minutes, and is kept only as its hash. A device gets tokens of its own, never a
+cookie: an access token (`pd_…`) that lasts an hour, and a refresh token that works once.
+Each refresh gives a new pair; a refresh token used twice means a copy is about, so the
+device is signed out. A device stays signed in while it is used at least once in 30 days, and
+a user has at most 10; an admin sets both under **Config, Accounts**. Every new phone is told
+to its owner, on Telegram and by mail. Settings lists the phones, and revoking one ends its
+tokens and its event streams at once. Changing or resetting the password signs every phone
+out. A phone's token works on `/api/v1` only, never at `/mcp`.
+
+A phone reads as its user, and does what lowers risk: switching a workflow off, turning the
+kill switch on, refusing a held action, cancelling a resting order, a run or a backtest. Of
+what raises risk it does four things only: approving a held action, turning the kill switch
+off, and switching on or running a workflow. Each needs the request signed by a key the phone
+made in its hardware keystore, which unlocks only after a fingerprint or the screen lock. The
+phone asks for a nonce, which works once for a minute, and signs the request's method, path
+and query, the hash of its body, and the nonce, so a signature fits one request only. A
+request without one is refused, never held. Everything else stays at a browser: wallets and
+keys, API tokens, market caps, settings, Telegram, and the admin's pages.
 
 ## The browser
 
