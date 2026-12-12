@@ -13,7 +13,7 @@ import (
 )
 
 type PushTargets struct {
-	DeviceID   string `sql:"primary_key"`
+	DeviceID   uuid.UUID `sql:"primary_key"`
 	UserID     uuid.UUID
 	Kind       string
 	Address    string

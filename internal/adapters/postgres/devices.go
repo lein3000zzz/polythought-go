@@ -129,11 +129,16 @@ func (r *Devices) ForUser(ctx context.Context, user domain.UserID) ([]domain.Dev
 		return nil, err
 	}
 
-	t := table.Devices
+	t, pt := table.Devices, table.PushTargets
 
-	var rows []model.Devices
+	var rows []struct {
+		model.Devices
 
-	err = jet.SELECT(t.AllColumns).FROM(t).
+		Push *string `alias:"push_targets.kind"`
+	}
+
+	err = jet.SELECT(t.AllColumns, pt.Kind).
+		FROM(t.LEFT_JOIN(pt, pt.DeviceID.EQ(t.ID))).
 		WHERE(t.UserID.EQ(jet.UUID(uid)).AND(t.RevokedAt.IS_NULL())).
 		ORDER_BY(t.CreatedAt.DESC(), t.ID.DESC()).
 		QueryContext(ctx, r.db.conn(ctx), &rows)
@@ -143,14 +148,18 @@ func (r *Devices) ForUser(ctx context.Context, user domain.UserID) ([]domain.Dev
 
 	out := make([]domain.Device, len(rows))
 	for i, m := range rows {
-		out[i] = toDevice(m)
+		out[i] = toDevice(m.Devices)
+
+		if m.Push != nil {
+			out[i].Push = domain.PushKind(*m.Push)
+		}
 	}
 
 	return out, nil
 }
 
-// Revoke marks the device revoked and drops its tokens and nonces in one transaction: a
-// token of a revoked device is never found again.
+// Revoke marks the device revoked and drops its tokens, nonces and push target in one
+// transaction: a token of a revoked device is never found again, and no alert goes to it.
 func (r *Devices) Revoke(ctx context.Context, user domain.UserID, id domain.DeviceID, at time.Time) error {
 	uid, err := parseID(user)
 	if err != nil {
@@ -178,6 +187,11 @@ func (r *Devices) Revoke(ctx context.Context, user domain.UserID, id domain.Devi
 		}
 
 		_, err = table.DeviceNonces.DELETE().WHERE(table.DeviceNonces.DeviceID.EQ(jet.UUID(did))).ExecContext(ctx, r.db.conn(ctx))
+		if err != nil {
+			return err
+		}
+
+		_, err = table.PushTargets.DELETE().WHERE(table.PushTargets.DeviceID.EQ(jet.UUID(did))).ExecContext(ctx, r.db.conn(ctx))
 
 		return err
 	})
@@ -237,6 +251,11 @@ func (r *Devices) RevokeAll(ctx context.Context, user domain.UserID, at time.Tim
 		}
 
 		_, err = table.DeviceNonces.DELETE().WHERE(table.DeviceNonces.DeviceID.IN(revoked...)).ExecContext(ctx, r.db.conn(ctx))
+		if err != nil {
+			return err
+		}
+
+		_, err = table.PushTargets.DELETE().WHERE(table.PushTargets.DeviceID.IN(revoked...)).ExecContext(ctx, r.db.conn(ctx))
 
 		return err
 	})

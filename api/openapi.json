@@ -2829,6 +2829,15 @@
                             "ios"
                         ],
                         "type": "string"
+                    },
+                    "push": {
+                        "description": "Push is how it takes alerts: off until the app turns them on; fcm through Firebase\nCloud Messaging and the push relay; unifiedpush through a distributor app, such as\nntfy. Its token or endpoint is never shown.",
+                        "enum": [
+                            "off",
+                            "fcm",
+                            "unifiedpush"
+                        ],
+                        "type": "string"
                     }
                 },
                 "required": [
@@ -2837,7 +2846,8 @@
                     "id",
                     "lastSeenAt",
                     "name",
-                    "platform"
+                    "platform",
+                    "push"
                 ],
                 "type": "object"
             },
@@ -6342,6 +6352,39 @@
                 "required": [
                     "compatibility",
                     "version"
+                ],
+                "type": "object"
+            },
+            "PushTargetRequest": {
+                "properties": {
+                    "auth": {
+                        "description": "Auth is its auth secret, 16 bytes, in base64url.",
+                        "type": "string"
+                    },
+                    "endpoint": {
+                        "description": "Endpoint is the UnifiedPush endpoint the distributor gave, for unifiedpush: an https\nURL of at most 2048 characters, with no user or password in it.",
+                        "type": "string"
+                    },
+                    "kind": {
+                        "enum": [
+                            "fcm",
+                            "unifiedpush"
+                        ],
+                        "type": "string"
+                    },
+                    "p256dh": {
+                        "description": "P256DH is the phone's public key for alerts, an uncompressed P-256 point of 65\nbytes, in base64url, as Web Push gives it.",
+                        "type": "string"
+                    },
+                    "token": {
+                        "description": "Token is the app's FCM registration token, for fcm.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "auth",
+                    "kind",
+                    "p256dh"
                 ],
                 "type": "object"
             },
@@ -16946,6 +16989,223 @@
                     }
                 ],
                 "summary": "Sign a phone out",
+                "tags": [
+                    "devices"
+                ]
+            }
+        },
+        "/me/devices/{id}/push": {
+            "delete": {
+                "description": "Only the phone itself, with its own token. A phone that takes none already is no error.",
+                "operationId": "removeDevicePush",
+                "parameters": [
+                    {
+                        "description": "Device ID: the phone's own",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: not this phone"
+                    }
+                },
+                "security": [
+                    {
+                        "DeviceToken": []
+                    }
+                ],
+                "summary": "Turn alerts off for this phone",
+                "tags": [
+                    "devices"
+                ]
+            },
+            "put": {
+                "description": "Only the phone itself, with its own token: never a browser, an API token or another phone. One target for each phone: an FCM token, sent to through the push relay, or a UnifiedPush endpoint, sent to straight. Each alert is sealed with Web Push encryption (RFC 8291, aes128gcm) to p256dh and auth. Where an endpoint points is checked again as each alert goes. The phone registers again whenever its token or endpoint changes. Revoking the phone drops its target.",
+                "operationId": "setDevicePush",
+                "parameters": [
+                    {
+                        "description": "Device ID: the phone's own",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PushTargetRequest",
+                                "summary": "body",
+                                "description": "Where the phone takes alerts"
+                            }
+                        }
+                    },
+                    "description": "Where the phone takes alerts",
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: not this phone"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found: signed out"
+                    }
+                },
+                "security": [
+                    {
+                        "DeviceToken": []
+                    }
+                ],
+                "summary": "Turn alerts on for this phone",
+                "tags": [
+                    "devices"
+                ]
+            }
+        },
+        "/me/devices/{id}/push/test": {
+            "post": {
+                "description": "At a browser to any of your phones that take alerts, or from a phone to itself. It is sent at once and never tried again: 204 says the phone's push service took it, which FCM, the relay or the endpoint does before the phone has it. A phone takes 3 at once, then one a minute.",
+                "operationId": "testDevicePush",
+                "parameters": [
+                    {
+                        "description": "Device ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: another phone, or a token; push_off: an admin turned alerts to phones off"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found: no phone of yours takes alerts by this ID"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "rate_limited"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "push_failed: the message says why"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "DeviceToken": []
+                    }
+                ],
+                "summary": "Send a test alert to a phone",
                 "tags": [
                     "devices"
                 ]

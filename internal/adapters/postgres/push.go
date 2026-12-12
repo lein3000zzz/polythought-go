@@ -6,6 +6,7 @@ import (
 
 	jet "github.com/go-jet/jet/v2/postgres"
 	"github.com/go-jet/jet/v2/qrm"
+	"github.com/google/uuid"
 
 	"github.com/lein3000zzz/polythought-go/internal/adapters/postgres/gen/public/model"
 	"github.com/lein3000zzz/polythought-go/internal/adapters/postgres/gen/public/table"
@@ -27,8 +28,8 @@ func NewPushTargets(db *DB, box ports.SecretBox) *PushTargets {
 }
 
 // authAAD binds a sealed auth secret to its device.
-func authAAD(deviceID string) []byte {
-	return []byte("push_target:" + deviceID + ":auth")
+func authAAD(device uuid.UUID) []byte {
+	return []byte("push_target:" + device.String() + ":auth")
 }
 
 func (r *PushTargets) PushTargets(ctx context.Context, user domain.UserID) ([]domain.PushTarget, error) {
@@ -59,7 +60,7 @@ func (r *PushTargets) PushTargets(ctx context.Context, user domain.UserID) ([]do
 		}
 
 		out = append(out, domain.PushTarget{
-			DeviceID: m.DeviceID, UserID: domain.UserID(m.UserID.String()), Kind: domain.PushKind(m.Kind),
+			DeviceID: domain.DeviceID(m.DeviceID.String()), UserID: domain.UserID(m.UserID.String()), Kind: domain.PushKind(m.Kind),
 			Address: m.Address, P256DH: m.P256dh, Auth: auth, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
 		})
 	}
@@ -67,53 +68,93 @@ func (r *PushTargets) PushTargets(ctx context.Context, user domain.UserID) ([]do
 	return out, nil
 }
 
+// SavePushTarget holds the device's row while it saves, as Rotate does: a revocation
+// waits for the save to end, and then drops the target with the device's tokens, or the
+// save waits for the revocation, and finds no device.
 func (r *PushTargets) SavePushTarget(ctx context.Context, t domain.PushTarget) error {
 	uid, err := parseID(t.UserID)
 	if err != nil {
 		return err
 	}
 
-	sealed, err := r.box.Seal(ctx, t.Auth, authAAD(t.DeviceID))
+	did, err := parseID(t.DeviceID)
 	if err != nil {
 		return err
 	}
 
-	pt := table.PushTargets
-
-	// A device is one user's: the upsert changes a target only of the same user.
-	var saved []model.PushTargets
-
-	err = pt.INSERT(pt.AllColumns).
-		MODEL(model.PushTargets{
-			DeviceID: t.DeviceID, UserID: uid, Kind: string(t.Kind), Address: t.Address, P256dh: t.P256DH,
-			AuthSealed: sealed, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
-		}).
-		ON_CONFLICT(pt.DeviceID).
-		DO_UPDATE(jet.SET(
-			pt.Kind.SET(pt.EXCLUDED.Kind),
-			pt.Address.SET(pt.EXCLUDED.Address),
-			pt.P256dh.SET(pt.EXCLUDED.P256dh),
-			pt.AuthSealed.SET(pt.EXCLUDED.AuthSealed),
-			pt.UpdatedAt.SET(pt.EXCLUDED.UpdatedAt),
-		).WHERE(pt.UserID.EQ(pt.EXCLUDED.UserID))).
-		RETURNING(pt.DeviceID).
-		QueryContext(ctx, r.db.conn(ctx), &saved)
-	if err != nil && !errors.Is(err, qrm.ErrNoRows) {
+	sealed, err := r.box.Seal(ctx, t.Auth, authAAD(did))
+	if err != nil {
 		return err
 	}
 
-	if len(saved) == 0 {
-		return domain.ErrNotFound // another user's device
-	}
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		d := table.Devices
 
-	return nil
+		var devices []model.Devices
+
+		err := jet.SELECT(d.ID).FROM(d).
+			WHERE(d.ID.EQ(jet.UUID(did)).AND(d.UserID.EQ(jet.UUID(uid))).AND(d.RevokedAt.IS_NULL())).
+			FOR(jet.SHARE()).
+			QueryContext(ctx, r.db.conn(ctx), &devices)
+		if err != nil && !errors.Is(err, qrm.ErrNoRows) {
+			return err
+		}
+
+		if len(devices) == 0 {
+			return domain.ErrNotFound // revoked, or another user's
+		}
+
+		pt := table.PushTargets
+
+		_, err = pt.INSERT(pt.AllColumns).
+			MODEL(model.PushTargets{
+				DeviceID: did, UserID: uid, Kind: string(t.Kind), Address: t.Address, P256dh: t.P256DH,
+				AuthSealed: sealed, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+			}).
+			ON_CONFLICT(pt.DeviceID).
+			DO_UPDATE(jet.SET(
+				pt.Kind.SET(pt.EXCLUDED.Kind),
+				pt.Address.SET(pt.EXCLUDED.Address),
+				pt.P256dh.SET(pt.EXCLUDED.P256dh),
+				pt.AuthSealed.SET(pt.EXCLUDED.AuthSealed),
+				pt.UpdatedAt.SET(pt.EXCLUDED.UpdatedAt),
+			)).
+			ExecContext(ctx, r.db.conn(ctx))
+
+		return err
+	})
 }
 
-func (r *PushTargets) DeletePushTarget(ctx context.Context, deviceID, address string) error {
+func (r *PushTargets) DeletePushTarget(ctx context.Context, device domain.DeviceID, address string) error {
+	did, err := parseID(device)
+	if err != nil {
+		return nil // no such device, so no target of it
+	}
+
 	pt := table.PushTargets
 
-	_, err := pt.DELETE().
-		WHERE(pt.DeviceID.EQ(jet.String(deviceID)).AND(pt.Address.EQ(jet.String(address)))).
+	_, err = pt.DELETE().
+		WHERE(pt.DeviceID.EQ(jet.UUID(did)).AND(pt.Address.EQ(jet.String(address)))).
+		ExecContext(ctx, r.db.conn(ctx))
+
+	return err
+}
+
+func (r *PushTargets) RemovePushTarget(ctx context.Context, user domain.UserID, device domain.DeviceID) error {
+	uid, err := parseID(user)
+	if err != nil {
+		return nil // no such user, so no target of theirs
+	}
+
+	did, err := parseID(device)
+	if err != nil {
+		return nil // no such device, so no target of it
+	}
+
+	pt := table.PushTargets
+
+	_, err = pt.DELETE().
+		WHERE(pt.DeviceID.EQ(jet.UUID(did)).AND(pt.UserID.EQ(jet.UUID(uid)))).
 		ExecContext(ctx, r.db.conn(ctx))
 
 	return err
