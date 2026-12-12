@@ -227,7 +227,7 @@ func New(cfg Config, d Deps) (*Server, error) {
 			"wait_for_task hands you what their workflows ask of you. " + Notice,
 	})
 
-	srv.AddReceivingMiddleware(s.track)
+	srv.AddReceivingMiddleware(s.track, s.plainSchemas)
 
 	add(s, srv, Tool[struct{}, whoamiResult]{
 		Name:        "whoami",
