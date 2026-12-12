@@ -78,7 +78,7 @@ func (*Markets) Type() engine.NodeType {
 // Run fails an input item, not the node, when its lookup fails.
 func (n *Markets) Run(ctx context.Context, rc engine.RunContext, in engine.Ports) (engine.Ports, error) {
 	out := engine.Ports{}
-	now := n.now()
+	now := ports.Now(ctx, n.now)
 
 	for i, item := range in[engine.DefaultPort] {
 		if err := ctx.Err(); err != nil {

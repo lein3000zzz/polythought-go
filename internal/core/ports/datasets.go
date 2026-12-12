@@ -33,6 +33,10 @@ type DatasetRepository interface {
 	Rows(ctx context.Context, id domain.DatasetID, after int64, limit int) ([]domain.DatasetRow, error)
 	Newest(ctx context.Context, id domain.DatasetID, n int) ([]domain.DatasetRow, error)
 	Latest(ctx context.Context, id domain.DatasetID, key string) (domain.DatasetRow, error)
+	// NewestBefore and LatestBefore read as Newest and Latest do, of the rows recorded
+	// before then alone: for a backtest, as the dataset was at its time.
+	NewestBefore(ctx context.Context, id domain.DatasetID, n int, before time.Time) ([]domain.DatasetRow, error)
+	LatestBefore(ctx context.Context, id domain.DatasetID, key string, before time.Time) (domain.DatasetRow, error)
 
 	// Append adds rows, then drops the oldest past keep, when keep is above zero.
 	Append(ctx context.Context, id domain.DatasetID, rows []NewRow, keep int, at time.Time) error

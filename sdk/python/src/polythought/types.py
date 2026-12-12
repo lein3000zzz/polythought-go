@@ -38,6 +38,12 @@ __all__ = [
     "ArchivedTrades",
     "AskModelRequest",
     "AuthConfig",
+    "Backtest",
+    "BacktestFlag",
+    "BacktestList",
+    "BacktestProgress",
+    "BacktestRequest",
+    "BacktestSummary",
     "BookLevel",
     "BrokenWorkflow",
     "CanvasPosition",
@@ -557,6 +563,87 @@ class AuthConfig(TypedDict):
     registration: Literal["open", "invite", "closed"]
     # Requests says people without an invite can ask for one.
     requests: bool
+
+
+Backtest = TypedDict(
+    "Backtest",
+    {
+        "cash": "str",
+        "createdAt": "str",
+        "error": "NotRequired[str]",
+        "finishedAt": "NotRequired[str]",
+        "from": "str",
+        "id": "str",
+        "progress": "BacktestProgress",
+        "startedAt": "NotRequired[str]",
+        "status": "Literal[\"queued\", \"running\", \"succeeded\", \"failed\", \"cancelled\"]",
+        "summary": "NotRequired[BacktestSummary]",
+        "to": "str",
+        "workflowId": "str",
+        "workflowVersion": "int",
+    },
+)
+
+
+class BacktestFlag(TypedDict):
+    # Count is how many times it happened.
+    count: int
+    # Kind: lookahead, something read as it is now; live, a node run live, seeing today; skipped,
+    # a node skipped; assumedFill, a fill at the historical price plus the assumed spread;
+    # recordedFill, a fill against a recorded best bid or ask; noTrades, no past trades to fill
+    # against; queue, a resting order with no recorded depth; copySizing, a trader's portfolio
+    # value as it is now; dropped, a schedule's time passed over; assumedBook, a book made of the
+    # historical price; note, anything else.
+    kind: Literal["lookahead", "live", "skipped", "assumedFill", "recordedFill", "noTrades", "queue", "copySizing", "dropped", "assumedBook", "note"]
+    # NodeID is the node it is about; absent for the whole backtest.
+    nodeId: NotRequired[str]
+    text: str
+
+
+class BacktestList(TypedDict):
+    backtests: list[Backtest]
+    nextCursor: NotRequired[str]
+
+
+class BacktestProgress(TypedDict):
+    # At is the simulated time it has reached; absent before it starts.
+    at: NotRequired[str]
+    # Percent is how much of its period it has replayed, 0 to 100.
+    percent: int
+    runs: int
+
+
+BacktestRequest = TypedDict(
+    "BacktestRequest",
+    {
+        "cash": "NotRequired[str]",
+        "from": "str",
+        "to": "str",
+        "version": "NotRequired[int]",
+    },
+)
+
+
+class BacktestSummary(TypedDict):
+    # Cash is its paper cash at the end.
+    cash: str
+    # EndEquity is its cash and its open positions, each at its last price at the end.
+    endEquity: str
+    fills: int
+    # Flags are where it could not be wholly true to the past.
+    flags: list[BacktestFlag]
+    # GrainSeconds is the step of the prices it went by: the finest Polymarket keeps for its
+    # period, a minute for the last 7 days, 5 minutes for 60, 30 for 90, 3 hours beyond.
+    grainSeconds: int
+    orders: int
+    # Payouts are its holdings paid out as their markets resolved, at 1 or 0 a share.
+    payouts: int
+    # PnL is its end equity less its start cash.
+    pnl: str
+    runs: int
+    startCash: str
+    # Stopped says why it ended before its period did, if it did.
+    stopped: NotRequired[str]
 
 
 class BookLevel(TypedDict):
@@ -2346,6 +2433,10 @@ class TestRun(TypedDict):
     # Account is the paper account made for it, thrown away after: its orders, and the cash and
     # holdings they left.
     account: TestAccount
+    # BacktestID is the backtest it is a run of; absent for a test run. A backtest's runs share
+    # one paper account: account is it as this run left it, its orders those this run placed or
+    # changed.
+    backtestId: NotRequired[str]
     # Draft says it ran a graph not saved.
     draft: NotRequired[bool]
     # Notes say where it went otherwise than a real run would, node by node.
@@ -2785,6 +2876,9 @@ class WorkerTask(TypedDict):
     id: str
     # Items are the asker's, one answer each.
     items: list[Any]
+    # Now is the time a backtest asks at, on its simulated clock: answer as of then, as far as the
+    # model can. Absent for a real run, which asks now.
+    now: NotRequired[str]
     # Schema is what each answer is to keep to, if any.
     schema: NotRequired[Any]
 

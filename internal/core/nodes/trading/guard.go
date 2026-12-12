@@ -157,7 +157,7 @@ func (g *RiskGuard) Run(ctx context.Context, rc engine.RunContext, in engine.Por
 				continue
 			}
 
-			s, err := g.books.Spent(ctx, rc.WorkflowID, mode, g.now().Add(-day))
+			s, err := g.books.Spent(ctx, rc.WorkflowID, mode, ports.Now(ctx, g.now).Add(-day))
 			if err != nil {
 				out.Fail(item, src, err)
 				continue

@@ -1,0 +1,591 @@
+package backtests
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/shopspring/decimal"
+
+	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/ports"
+)
+
+// What a backtest's nodes read, as of its clock. Polymarket's data is as it is now: what was
+// not known then is hidden, and what cannot be made true to then is flagged or refused.
+
+var (
+	_ ports.MarketReader       = (*past)(nil)
+	_ ports.EventReader        = (*past)(nil)
+	_ ports.OrderBookReader    = (*past)(nil)
+	_ ports.PriceHistoryReader = (*past)(nil)
+	_ ports.TradeReader        = (*past)(nil)
+	_ ports.PortfolioReader    = (*past)(nil)
+)
+
+// quoteFresh is how long a recorded quote counts: the recorder writes a token's quote at
+// least hourly while it records it, so one older than this means it was not recording.
+const quoteFresh = 65 * time.Minute
+
+// past reads as of one backtest's clock.
+type past struct{ s *sim }
+
+// notStarted is a market or event a backtest's time came before.
+func notStarted(what string, at time.Time) error {
+	return fmt.Errorf("%w: %s had not started by %s", domain.ErrNotFound, what, at.UTC().Format(time.RFC3339))
+}
+
+// begins is when a market began, as far as Polymarket says: its start, or else when it was
+// listed. Zero when it says neither.
+func begins(m domain.Market) time.Time {
+	if !m.StartsAt.IsZero() {
+		return m.StartsAt
+	}
+
+	return m.CreatedAt
+}
+
+func startedBy(m domain.Market, t time.Time) bool {
+	b := begins(m)
+
+	return b.IsZero() || !b.After(t)
+}
+
+func closedBy(m domain.Market, t time.Time) bool {
+	return !m.ClosedAt.IsZero() && !m.ClosedAt.After(t)
+}
+
+// asOf is a market as it was at the clock: open, with its outcomes at their prices then,
+// until it actually closed; after, as it is now, its result known. False for one that had
+// not started.
+func (p *past) asOf(ctx context.Context, m domain.Market) (domain.Market, bool, error) {
+	t := p.s.clock.Now()
+	p.s.remember(m)
+
+	switch {
+	case !startedBy(m, t):
+		return domain.Market{}, false, nil
+	case closedBy(m, t):
+		return m, true, nil
+	}
+
+	m.Status, m.AcceptingOrders, m.ClosedAt = domain.MarketOpen, true, time.Time{}
+	m.Outcomes = slices.Clone(m.Outcomes)
+
+	for i, o := range m.Outcomes {
+		m.Outcomes[i].Price = decimal.Zero
+
+		if o.TokenID == "" {
+			continue
+		}
+
+		pt, ok, err := p.s.d.deps.Prices.At(ctx, o.TokenID, p.s.grain, t)
+		if err != nil {
+			return domain.Market{}, false, err
+		}
+
+		if ok {
+			m.Outcomes[i].Price = pt.Price
+		}
+	}
+
+	return m, true, nil
+}
+
+func (p *past) GetMarket(ctx context.Context, id domain.MarketID) (domain.Market, error) {
+	m, err := p.s.market(ctx, id)
+	if err != nil {
+		return domain.Market{}, err
+	}
+
+	return p.one(ctx, m)
+}
+
+func (p *past) GetMarketBySlug(ctx context.Context, slug string) (domain.Market, error) {
+	m, err := p.s.d.deps.Markets.GetMarketBySlug(ctx, slug)
+	if err != nil {
+		return domain.Market{}, err
+	}
+
+	return p.one(ctx, m)
+}
+
+func (p *past) one(ctx context.Context, m domain.Market) (domain.Market, error) {
+	got, ok, err := p.asOf(ctx, m)
+
+	switch {
+	case err != nil:
+		return domain.Market{}, err
+	case !ok:
+		return domain.Market{}, notStarted("the market", p.s.clock.Now())
+	}
+
+	p.liquidity(ctx)
+
+	return got, nil
+}
+
+// liquidity flags that what Polymarket says of a market's volume and liquidity is as it is
+// now: a backtest cannot tell what it was then.
+func (p *past) liquidity(ctx context.Context) {
+	p.s.flag(ctx, domain.FlagLookahead, "Markets' volume and liquidity are as they are now, not as they were then.")
+}
+
+// Lists page through two lists: the markets open now, then those closed now that may
+// still have been open at the clock. A cursor says which, and where in it.
+const (
+	phaseOpen   = "o:"
+	phaseClosed = "c:"
+)
+
+// phased is a cursor's list and its cursor in it.
+func phased(cursor string) (string, string) {
+	switch {
+	case strings.HasPrefix(cursor, phaseClosed):
+		return phaseClosed, strings.TrimPrefix(cursor, phaseClosed)
+	case strings.HasPrefix(cursor, phaseOpen):
+		return phaseOpen, strings.TrimPrefix(cursor, phaseOpen)
+	default:
+		return phaseOpen, cursor
+	}
+}
+
+func (p *past) ListMarkets(ctx context.Context, f ports.MarketFilter) (ports.Page[domain.Market], error) {
+	t := p.s.clock.Now()
+
+	if f.MinLiquidity.IsPositive() || f.MaxLiquidity.IsPositive() || f.MinVolume.IsPositive() || f.MaxVolume.IsPositive() {
+		p.s.flag(ctx, domain.FlagLookahead, "Markets were picked by their volume or liquidity as they are now, not as they were then.")
+	}
+
+	wantClosed := f.Closed != nil && *f.Closed
+
+	if len(f.MarketIDs) > 0 || len(f.Slugs) > 0 || len(f.TokenIDs) > 0 {
+		return p.marketsByID(ctx, f, wantClosed)
+	}
+
+	g := f
+	if g.StartsBefore.IsZero() || g.StartsBefore.After(t) {
+		g.StartsBefore = t
+	}
+
+	phase, cursor := phased(f.Cursor)
+	if wantClosed {
+		phase = phaseClosed
+	}
+
+	no, yes := false, true
+
+	switch phase {
+	case phaseOpen:
+		g.Closed = &no
+	default:
+		g.Closed = &yes
+
+		// Open then and closed now: ended after then, as a market closes at its end or
+		// before.
+		if !wantClosed && (g.EndsAfter.IsZero() || g.EndsAfter.Before(t)) {
+			g.EndsAfter = t
+		}
+	}
+
+	g.Cursor = cursor
+
+	page, err := p.s.d.deps.Markets.ListMarkets(ctx, g)
+	if err != nil {
+		return ports.Page[domain.Market]{}, err
+	}
+
+	out := ports.Page[domain.Market]{Items: []domain.Market{}}
+
+	for _, m := range page.Items {
+		got, ok, err := p.asOf(ctx, m)
+		if err != nil {
+			return ports.Page[domain.Market]{}, err
+		}
+
+		// Closed now, it is in the list asked for only as it stood then.
+		if !ok || (phase == phaseClosed && closedBy(m, t) != wantClosed) {
+			continue
+		}
+
+		out.Items = append(out.Items, got)
+	}
+
+	switch {
+	case page.NextCursor != "":
+		out.NextCursor = phase + page.NextCursor
+	case phase == phaseOpen && !wantClosed:
+		out.NextCursor = phaseClosed
+	}
+
+	if len(out.Items) > 0 {
+		p.liquidity(ctx)
+	}
+
+	return out, nil
+}
+
+// marketsByID are the markets a list names, by ID, slug or token, as they were at the
+// clock: open ones and closed ones alike, as named ones may be either now.
+func (p *past) marketsByID(ctx context.Context, f ports.MarketFilter, wantClosed bool) (ports.Page[domain.Market], error) {
+	t := p.s.clock.Now()
+	out := ports.Page[domain.Market]{Items: []domain.Market{}}
+	no, yes := false, true
+
+	for _, closed := range []*bool{&no, &yes} {
+		g := f
+		g.Closed, g.Cursor = closed, ""
+
+		page, err := p.s.d.deps.Markets.ListMarkets(ctx, g)
+		if err != nil {
+			return ports.Page[domain.Market]{}, err
+		}
+
+		for _, m := range page.Items {
+			got, ok, err := p.asOf(ctx, m)
+			if err != nil {
+				return ports.Page[domain.Market]{}, err
+			}
+
+			if ok && closedBy(m, t) == wantClosed && !slices.ContainsFunc(out.Items, func(have domain.Market) bool { return have.ID == m.ID }) {
+				out.Items = append(out.Items, got)
+			}
+		}
+	}
+
+	if f.Limit > 0 && len(out.Items) > f.Limit {
+		out.Items = out.Items[:f.Limit]
+	}
+
+	if len(out.Items) > 0 {
+		p.liquidity(ctx)
+	}
+
+	return out, nil
+}
+
+// eventAsOf is an event as it was at the clock: its markets as they were, those not yet
+// started left out. False for one with none started, or that had not started itself.
+func (p *past) eventAsOf(ctx context.Context, e domain.Event) (domain.Event, bool, error) {
+	t := p.s.clock.Now()
+	if !e.StartsAt.IsZero() && e.StartsAt.After(t) {
+		return domain.Event{}, false, nil
+	}
+
+	markets := make([]domain.Market, 0, len(e.Markets))
+
+	for _, m := range e.Markets {
+		got, ok, err := p.asOf(ctx, m)
+		if err != nil {
+			return domain.Event{}, false, err
+		}
+
+		if ok {
+			markets = append(markets, got)
+		}
+	}
+
+	if len(markets) == 0 && len(e.Markets) > 0 {
+		return domain.Event{}, false, nil
+	}
+
+	e.Markets = markets
+
+	return e, true, nil
+}
+
+func (p *past) GetEvent(ctx context.Context, id domain.EventID) (domain.Event, error) {
+	e, err := p.s.d.deps.Events.GetEvent(ctx, id)
+	if err != nil {
+		return domain.Event{}, err
+	}
+
+	return p.event(ctx, e)
+}
+
+func (p *past) GetEventBySlug(ctx context.Context, slug string) (domain.Event, error) {
+	e, err := p.s.d.deps.Events.GetEventBySlug(ctx, slug)
+	if err != nil {
+		return domain.Event{}, err
+	}
+
+	return p.event(ctx, e)
+}
+
+func (p *past) event(ctx context.Context, e domain.Event) (domain.Event, error) {
+	got, ok, err := p.eventAsOf(ctx, e)
+
+	switch {
+	case err != nil:
+		return domain.Event{}, err
+	case !ok:
+		return domain.Event{}, notStarted("the event", p.s.clock.Now())
+	}
+
+	p.liquidity(ctx)
+
+	return got, nil
+}
+
+func (p *past) ListEvents(ctx context.Context, f ports.EventFilter) (ports.Page[domain.Event], error) {
+	t := p.s.clock.Now()
+
+	if f.Featured != nil {
+		p.s.flag(ctx, domain.FlagLookahead, "Events were picked by whether Polymarket features them now, not then.")
+	}
+
+	wantClosed := f.Closed != nil && *f.Closed
+
+	phase, cursor := phased(f.Cursor)
+	if wantClosed {
+		phase = phaseClosed
+	}
+
+	g := f
+	g.Cursor = cursor
+	no, yes := false, true
+
+	if phase == phaseOpen {
+		g.Closed = &no
+	} else {
+		g.Closed = &yes
+	}
+
+	page, err := p.s.d.deps.Events.ListEvents(ctx, g)
+	if err != nil {
+		return ports.Page[domain.Event]{}, err
+	}
+
+	out := ports.Page[domain.Event]{Items: []domain.Event{}}
+
+	for _, e := range page.Items {
+		got, ok, err := p.eventAsOf(ctx, e)
+		if err != nil {
+			return ports.Page[domain.Event]{}, err
+		}
+
+		if !ok {
+			continue
+		}
+
+		// Closed now: in the list asked for only as its markets stood then.
+		if phase == phaseClosed {
+			open := slices.ContainsFunc(got.Markets, func(m domain.Market) bool { return !closedBy(m, t) })
+			if open == wantClosed {
+				continue
+			}
+		}
+
+		out.Items = append(out.Items, got)
+	}
+
+	switch {
+	case page.NextCursor != "":
+		out.NextCursor = phase + page.NextCursor
+	case phase == phaseOpen && !wantClosed:
+		out.NextCursor = phaseClosed
+	}
+
+	if len(out.Items) > 0 {
+		p.liquidity(ctx)
+	}
+
+	return out, nil
+}
+
+// OrderBooks are books as they were at the clock: the best bid and ask Polythought recorded
+// then, where it recorded them; else made of the historical price and the assumed spread,
+// their sizes unknown, flagged.
+func (p *past) OrderBooks(ctx context.Context, tokens ...domain.TokenID) ([]domain.OrderBook, error) {
+	t := p.s.clock.Now()
+	out := make([]domain.OrderBook, 0, len(tokens))
+
+	for _, token := range tokens {
+		if q, ok, err := p.s.quote(ctx, token, t); err != nil {
+			return nil, err
+		} else if ok {
+			out = append(out, bookOf(q, p.s.tokenMarket(token)))
+			continue
+		}
+
+		pt, ok, err := p.s.d.deps.Prices.At(ctx, token, p.s.grain, t)
+		if err != nil {
+			return nil, err
+		}
+
+		if !ok {
+			continue // as for a token with no book
+		}
+
+		tick := p.s.tick(ctx, token)
+		bid, ask := spreadAround(pt.Price, p.s.set.Spread, tick)
+
+		book := domain.OrderBook{MarketID: p.s.tokenMarket(token), TokenID: token, TickSize: tick, At: t}
+		if bid.IsPositive() {
+			book.Bids = []domain.Level{{Price: bid}}
+		}
+
+		if ask.IsPositive() {
+			book.Asks = []domain.Level{{Price: ask}}
+		}
+
+		out = append(out, book)
+
+		p.s.flag(ctx, domain.FlagAssumedBook, fmt.Sprintf("A book with nothing recorded was made of the historical "+
+			"price and the assumed spread of %s¢, its sizes unknown.", cents(p.s.set.Spread)))
+	}
+
+	return out, nil
+}
+
+// bookOf is a recorded quote as a book: its best bid and ask, with the shares at them where
+// the market said.
+func bookOf(q domain.Quote, market domain.MarketID) domain.OrderBook {
+	b := domain.OrderBook{MarketID: market, TokenID: q.TokenID, At: q.At}
+
+	if q.Bid.Price.IsPositive() {
+		b.Bids = []domain.Level{q.Bid}
+	}
+
+	if q.Ask.Price.IsPositive() {
+		b.Asks = []domain.Level{q.Ask}
+	}
+
+	return b
+}
+
+// spreadAround is a bid and an ask the assumed spread either side of a price, on the tick:
+// the bid rounded down to it and the ask up, both kept inside 0 and 1. Zero for a side that
+// would not be.
+func spreadAround(price, spread, tick decimal.Decimal) (bid, ask decimal.Decimal) {
+	if !tick.IsPositive() {
+		tick = hundredth
+	}
+
+	bid = floorTo(price.Sub(spread), tick)
+	ask = ceilTo(price.Add(spread), tick)
+
+	if bid.LessThan(tick) {
+		bid = decimal.Zero
+	}
+
+	if ask.GreaterThan(one.Sub(tick)) {
+		ask = decimal.Zero
+	}
+
+	return bid, ask
+}
+
+var (
+	one       = decimal.NewFromInt(1)
+	hundredth = decimal.RequireFromString("0.01")
+)
+
+func floorTo(v, tick decimal.Decimal) decimal.Decimal {
+	return v.Div(tick).Floor().Mul(tick)
+}
+
+func ceilTo(v, tick decimal.Decimal) decimal.Decimal {
+	return v.Div(tick).Ceil().Mul(tick)
+}
+
+// cents is a dollar amount in cents, as text.
+func cents(d decimal.Decimal) string {
+	return d.Mul(decimal.NewFromInt(100)).String()
+}
+
+// PriceHistory is a token's history up to the clock, without the settlement point a
+// resolved market's history ends with.
+func (p *past) PriceHistory(ctx context.Context, f ports.PriceHistoryFilter) (ports.Page[domain.PricePoint], error) {
+	t := p.s.clock.Now()
+	end := t.Add(time.Second) // Until is exclusive; a point at the clock was known then
+
+	if f.Since.After(t) {
+		return ports.Page[domain.PricePoint]{Items: []domain.PricePoint{}}, nil
+	}
+
+	if f.Until.IsZero() || f.Until.After(end) {
+		f.Until = end
+	}
+
+	page, err := p.s.d.deps.History.PriceHistory(ctx, f)
+	if err != nil {
+		return ports.Page[domain.PricePoint]{}, err
+	}
+
+	page.Items = slices.DeleteFunc(slices.Clone(page.Items), func(pt domain.PricePoint) bool {
+		return pt.Settlement || pt.At.After(t)
+	})
+
+	return page, nil
+}
+
+// Trades are trades up to the clock.
+func (p *past) Trades(ctx context.Context, f ports.TradeFilter) (ports.Page[domain.Trade], error) {
+	t := p.s.clock.Now()
+
+	if f.Since.After(t) {
+		return ports.Page[domain.Trade]{Items: []domain.Trade{}}, nil
+	}
+
+	if f.Until.IsZero() || f.Until.After(t) {
+		f.Until = t
+	}
+
+	page, err := p.s.d.deps.Trades.Trades(ctx, f)
+	if err != nil {
+		return ports.Page[domain.Trade]{}, err
+	}
+
+	page.Items = slices.DeleteFunc(slices.Clone(page.Items), func(tr domain.Trade) bool { return tr.At.After(t) })
+
+	return page, nil
+}
+
+// PortfolioValue is what a trader's portfolio is worth now, read once and held for the
+// whole backtest: what it was worth then is not known. Flagged.
+func (p *past) PortfolioValue(ctx context.Context, wallet domain.WalletAddress) (decimal.Decimal, error) {
+	worth, err := p.s.worth(ctx, wallet)
+	if err != nil {
+		return decimal.Zero, err
+	}
+
+	p.s.flag(ctx, domain.FlagCopySizing, fmt.Sprintf("%s's portfolio was taken at what it is worth now, $%s, for the "+
+		"whole backtest: what it was worth then is not known.", wallet, worth.StringFixed(2)))
+
+	return worth, nil
+}
+
+// datasetsPast reads datasets' rows as they were at the clock: those recorded before it.
+// A dataset replaced whole since then is read as it is now, flagged: its rows before were
+// dropped as it was replaced.
+type datasetsPast struct{ s *sim }
+
+func (d datasetsPast) replaced(ctx context.Context, set domain.Dataset) bool {
+	if set.ReplacedAt.IsZero() || !set.ReplacedAt.After(d.s.clock.Now()) {
+		return false
+	}
+
+	d.s.flag(ctx, domain.FlagLookahead, fmt.Sprintf("Dataset %q was replaced whole since, at %s: it was read as it is "+
+		"now.", set.Name, set.ReplacedAt.UTC().Format(time.RFC3339)))
+
+	return true
+}
+
+func (d datasetsPast) Latest(ctx context.Context, set domain.Dataset, key string) (domain.DatasetRow, error) {
+	if d.replaced(ctx, set) {
+		return d.s.d.deps.Datasets.Latest(ctx, set.ID, key)
+	}
+
+	return d.s.d.deps.Datasets.LatestBefore(ctx, set.ID, key, d.s.clock.Now())
+}
+
+func (d datasetsPast) Newest(ctx context.Context, set domain.Dataset, n int) ([]domain.DatasetRow, error) {
+	if d.replaced(ctx, set) {
+		return d.s.d.deps.Datasets.Newest(ctx, set.ID, n)
+	}
+
+	return d.s.d.deps.Datasets.NewestBefore(ctx, set.ID, n, d.s.clock.Now())
+}

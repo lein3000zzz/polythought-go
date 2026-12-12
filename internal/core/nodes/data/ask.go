@@ -76,6 +76,7 @@ func (*Ask) Type() engine.NodeType {
 				Name: "wait", Label: "Wait", Kind: engine.ParamDuration, Default: "30s", Check: checkWait,
 				Description: "How long to wait for the answers, up to the instance's most: 5 minutes unless an admin says.",
 			},
+			engine.InBacktestsParam(),
 		},
 	}
 }

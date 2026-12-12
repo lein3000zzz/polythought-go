@@ -17,14 +17,15 @@ type datasetsTable struct {
 	postgres.Table
 
 	// Columns
-	ID        postgres.ColumnString
-	OwnerID   postgres.ColumnString
-	Name      postgres.ColumnString
-	KeyField  postgres.ColumnString
-	KeepDays  postgres.ColumnInteger
-	KeepRows  postgres.ColumnInteger
-	CreatedAt postgres.ColumnTimestampz
-	UpdatedAt postgres.ColumnTimestampz
+	ID         postgres.ColumnString
+	OwnerID    postgres.ColumnString
+	Name       postgres.ColumnString
+	KeyField   postgres.ColumnString
+	KeepDays   postgres.ColumnInteger
+	KeepRows   postgres.ColumnInteger
+	CreatedAt  postgres.ColumnTimestampz
+	UpdatedAt  postgres.ColumnTimestampz
+	ReplacedAt postgres.ColumnTimestampz
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -66,31 +67,33 @@ func newDatasetsTable(schemaName, tableName, alias string) *DatasetsTable {
 
 func newDatasetsTableImpl(schemaName, tableName, alias string) datasetsTable {
 	var (
-		IDColumn        = postgres.StringColumn("id")
-		OwnerIDColumn   = postgres.StringColumn("owner_id")
-		NameColumn      = postgres.StringColumn("name")
-		KeyFieldColumn  = postgres.StringColumn("key_field")
-		KeepDaysColumn  = postgres.IntegerColumn("keep_days")
-		KeepRowsColumn  = postgres.IntegerColumn("keep_rows")
-		CreatedAtColumn = postgres.TimestampzColumn("created_at")
-		UpdatedAtColumn = postgres.TimestampzColumn("updated_at")
-		allColumns      = postgres.ColumnList{IDColumn, OwnerIDColumn, NameColumn, KeyFieldColumn, KeepDaysColumn, KeepRowsColumn, CreatedAtColumn, UpdatedAtColumn}
-		mutableColumns  = postgres.ColumnList{OwnerIDColumn, NameColumn, KeyFieldColumn, KeepDaysColumn, KeepRowsColumn, CreatedAtColumn, UpdatedAtColumn}
-		defaultColumns  = postgres.ColumnList{KeyFieldColumn, KeepDaysColumn, KeepRowsColumn}
+		IDColumn         = postgres.StringColumn("id")
+		OwnerIDColumn    = postgres.StringColumn("owner_id")
+		NameColumn       = postgres.StringColumn("name")
+		KeyFieldColumn   = postgres.StringColumn("key_field")
+		KeepDaysColumn   = postgres.IntegerColumn("keep_days")
+		KeepRowsColumn   = postgres.IntegerColumn("keep_rows")
+		CreatedAtColumn  = postgres.TimestampzColumn("created_at")
+		UpdatedAtColumn  = postgres.TimestampzColumn("updated_at")
+		ReplacedAtColumn = postgres.TimestampzColumn("replaced_at")
+		allColumns       = postgres.ColumnList{IDColumn, OwnerIDColumn, NameColumn, KeyFieldColumn, KeepDaysColumn, KeepRowsColumn, CreatedAtColumn, UpdatedAtColumn, ReplacedAtColumn}
+		mutableColumns   = postgres.ColumnList{OwnerIDColumn, NameColumn, KeyFieldColumn, KeepDaysColumn, KeepRowsColumn, CreatedAtColumn, UpdatedAtColumn, ReplacedAtColumn}
+		defaultColumns   = postgres.ColumnList{KeyFieldColumn, KeepDaysColumn, KeepRowsColumn}
 	)
 
 	return datasetsTable{
 		Table: postgres.NewTable(schemaName, tableName, alias, allColumns...),
 
 		//Columns
-		ID:        IDColumn,
-		OwnerID:   OwnerIDColumn,
-		Name:      NameColumn,
-		KeyField:  KeyFieldColumn,
-		KeepDays:  KeepDaysColumn,
-		KeepRows:  KeepRowsColumn,
-		CreatedAt: CreatedAtColumn,
-		UpdatedAt: UpdatedAtColumn,
+		ID:         IDColumn,
+		OwnerID:    OwnerIDColumn,
+		Name:       NameColumn,
+		KeyField:   KeyFieldColumn,
+		KeepDays:   KeepDaysColumn,
+		KeepRows:   KeepRowsColumn,
+		CreatedAt:  CreatedAtColumn,
+		UpdatedAt:  UpdatedAtColumn,
+		ReplacedAt: ReplacedAtColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

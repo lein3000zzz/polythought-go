@@ -353,3 +353,39 @@ func maxTime(a, b time.Time) time.Time {
 
 	return b
 }
+
+// ScheduleTimes says when a schedule set as p fires from start on, as it would switched on
+// then: for a backtest, which replays it on a simulated clock. Each call of next gives the
+// first time it fires after after, or the zero time for none. A time that falls while a
+// run is still going is passed over, as a real schedule drops it: after is when that run
+// ended. Making up missed runs has no place here: a backtest misses none.
+func ScheduleTimes(p engine.Params, minInterval time.Duration, start time.Time) (next func(after time.Time) time.Time, err error) {
+	sp, err := plan(p, minInterval)
+	if err != nil {
+		return nil, err
+	}
+
+	if sp.mode == ScheduleAt {
+		return sp.times.Next, nil
+	}
+
+	first := true
+
+	return func(after time.Time) time.Time {
+		if first {
+			first = false
+
+			if sp.runOnStart && !after.After(start) {
+				return start
+			}
+		}
+
+		if after.Before(start) {
+			return start.Add(sp.interval)
+		}
+
+		n := after.Sub(start)/sp.interval + 1
+
+		return start.Add(n * sp.interval)
+	}, nil
+}

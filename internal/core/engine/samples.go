@@ -24,6 +24,7 @@ type executeOptions struct {
 	samples bool
 	by      *domain.Actor
 	sandbox ports.Sandbox
+	skip    map[domain.NodeID]bool
 }
 
 // By names who is behind this run (D407), the user's zero Actor included; without it, the
@@ -38,6 +39,20 @@ func By(a domain.Actor) ExecuteOption {
 // keeps what sb says it did, and its listeners are not told of it.
 func InSandbox(sb ports.Sandbox) ExecuteOption {
 	return func(o *executeOptions) { o.sandbox = sb }
+}
+
+// Skip has a backtest skip these nodes: they do not run, and the items each is given go
+// on unchanged out of its first output.
+func Skip(nodes ...domain.NodeID) ExecuteOption {
+	return func(o *executeOptions) {
+		if o.skip == nil {
+			o.skip = make(map[domain.NodeID]bool, len(nodes))
+		}
+
+		for _, n := range nodes {
+			o.skip[n] = true
+		}
+	}
 }
 
 // KeepSamples keeps the first items each node emits, for inspecting the execution later.

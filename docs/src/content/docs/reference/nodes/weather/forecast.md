@@ -30,6 +30,7 @@ Items that fail stop the execution, unless **Continue on failure** is on: then t
 | Hourly (`hourly`) | true or false | no | `false` | Also each hour's temperatures. |
 | Unit (`unit`) | text | no | `city` | city: the unit its markets are in, °F in the US, °C elsewhere and by hand. F or C: that one. One of `city`, `F`, `C`. |
 | Forecast field (`field`) | text | no | `forecast` | Where the forecast goes on the item. |
+| In backtests (`inBacktests`) | text | no | `refuse` | What a backtest does with this node, which cannot see the past as it was. refuse: the backtest does not start, and says so. live: it runs as it would now, seeing today, and the report flags it. skip: it does not run, and its items go on unchanged out of its first output. One of `refuse`, `live`, `skip`. |
 
 ## Items
 

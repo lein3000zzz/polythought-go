@@ -622,7 +622,8 @@ func (s *Service) callURL(ctx context.Context, m domain.Model, items []json.RawM
 		Model  string            `json:"model"`
 		Items  []json.RawMessage `json:"items"`
 		Schema json.RawMessage   `json:"schema,omitempty"`
-	}{m.Name, items, schema})
+		Now    *time.Time        `json:"now,omitempty"`
+	}{m.Name, items, schema, simulatedNow(ctx)})
 	if err != nil {
 		return Answer{}, err
 	}

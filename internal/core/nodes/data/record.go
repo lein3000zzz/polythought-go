@@ -104,7 +104,7 @@ func (n *Record) Run(ctx context.Context, rc engine.RunContext, in engine.Ports)
 	}
 
 	extra := map[string]any{
-		FieldAt:        n.now().UTC().Format(time.RFC3339Nano),
+		FieldAt:        ports.Now(ctx, n.now).UTC().Format(time.RFC3339Nano),
 		FieldWorkflow:  string(rc.WorkflowID),
 		FieldExecution: string(rc.ExecutionID),
 	}

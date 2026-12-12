@@ -162,6 +162,8 @@ type Services struct {
 	MarketData MarketDataService
 	// TradeArchive is markets' past trades, kept as they are read; nil for none.
 	TradeArchive TradeArchiveService
+	// Backtests replay workflows over past periods; nil for none.
+	Backtests BacktestService
 	// Datasets are users' datasets; nil for none. DataAccess is who may use them, read on
 	// every use; nil for everyone.
 	Datasets   DatasetService
@@ -243,6 +245,7 @@ type Server struct {
 	hooks         HookService
 	marketData    MarketDataService
 	tradeArchive  TradeArchiveService
+	backtests     BacktestService
 	datasets      DatasetService
 	mlModels      MLModelService
 	dataAccess    func() domain.DataAccess
@@ -339,6 +342,7 @@ func New(cfg Config, util *observability.Utility, services Services) (*Server, e
 		hooks:         services.Hooks,
 		marketData:    services.MarketData,
 		tradeArchive:  services.TradeArchive,
+		backtests:     services.Backtests,
 		datasets:      services.Datasets,
 		mlModels:      services.MLModels,
 		dataAccess:    services.DataAccess,
@@ -593,6 +597,11 @@ func (s *Server) routes() {
 	wf.POST("/:id/test-runs", s.testWorkflow)
 	wf.GET("/:id/test-runs", s.listTestRuns)
 	wf.POST("/:id/test-runs/trades", s.listTestTrades)
+	wf.POST("/:id/backtests", s.hasBacktests, s.startBacktest)
+	wf.GET("/:id/backtests", s.hasBacktests, s.listBacktests)
+	wf.GET("/:id/backtests/:bid", s.hasBacktests, s.getBacktest)
+	wf.POST("/:id/backtests/:bid/cancel", s.hasBacktests, s.cancelBacktest)
+	wf.GET("/:id/backtests/:bid/runs", s.hasBacktests, s.listBacktestRuns)
 	wf.GET("/:id/executions", s.listExecutions)
 	wf.GET("/:id/history", s.hasHistory, s.workflowHistory)
 	wf.GET("/:id/executions/:eid", s.getExecution)

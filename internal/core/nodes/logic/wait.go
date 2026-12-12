@@ -8,6 +8,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/engine"
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/shape"
 	"github.com/lein3000zzz/polythought-go/internal/core/nodes/zones"
+	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 )
 
 const WaitType = "logic.wait"
@@ -55,7 +56,7 @@ func (*Wait) Type() engine.NodeType {
 	}
 }
 
-func (n *Wait) Run(_ context.Context, rc engine.RunContext, _ engine.Ports) (engine.Ports, error) {
+func (n *Wait) Run(ctx context.Context, rc engine.RunContext, _ engine.Ports) (engine.Ports, error) {
 	p, err := rc.Params.Resolve(engine.ItemRef{Port: engine.DefaultPort})
 	if err != nil {
 		return nil, err
@@ -66,7 +67,7 @@ func (n *Wait) Run(_ context.Context, rc engine.RunContext, _ engine.Ports) (eng
 		return nil, err
 	}
 
-	now := n.now()
+	now := ports.Now(ctx, n.now)
 
 	if mode == "until" {
 		at, err := p.String("until")

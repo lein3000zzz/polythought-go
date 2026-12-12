@@ -121,6 +121,7 @@ func (*Request) Type() engine.NodeType {
 				Name: "timeout", Label: "Timeout", Kind: engine.ParamDuration, Default: "10s",
 				Description: "How long a request may take, redirects and all; at most a minute.",
 			},
+			engine.InBacktestsParam(),
 		},
 	}
 }

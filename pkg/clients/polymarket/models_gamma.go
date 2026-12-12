@@ -28,6 +28,7 @@ type Market struct {
 	ResolutionStatus      string                       `json:"resolutionStatus"`    // v2: inactive, active, resolved
 	StartDate             string                       `json:"startDate"`
 	EndDate               string                       `json:"endDate"`
+	ClosedTime            string                       `json:"closedTime"` // when it closed, "2026-10-08 14:59:26+00"
 	CreatedAt             string                       `json:"createdAt"`
 	Volume                decimal.Decimal              `json:"volume"`
 	Liquidity             decimal.Decimal              `json:"liquidity"`

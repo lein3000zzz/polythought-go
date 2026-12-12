@@ -80,6 +80,8 @@ var errorMapping = []struct {
 	{domain.ErrCodeOff, http.StatusForbidden, "code_off"},
 	{domain.ErrDataOff, http.StatusForbidden, "data_off"},
 	{domain.ErrTradeArchiveOff, http.StatusForbidden, "trade_archive_off"},
+	{domain.ErrBacktestsOff, http.StatusForbidden, "backtests_off"},
+	{domain.ErrNotBacktestable, http.StatusBadRequest, "not_backtestable"},
 	{domain.ErrDatasetExists, http.StatusConflict, "dataset_exists"},
 	{domain.ErrDatasetFull, http.StatusConflict, "dataset_full"},
 	{domain.ErrModelExists, http.StatusConflict, "model_exists"},

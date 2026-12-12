@@ -790,6 +790,18 @@ func (r *Executions) Save(ctx context.Context, e domain.Execution) error {
 		return err
 	}
 
+	// A backtest's run is marked as its, and goes with it.
+	var backtest *uuid.UUID
+
+	if e.Test != nil && e.Test.Backtest != "" {
+		bid, err := uuid.Parse(string(e.Test.Backtest))
+		if err != nil {
+			return err
+		}
+
+		backtest = &bid
+	}
+
 	ex := table.Executions
 
 	// An execution that waits is saved again when it carries on.
@@ -811,6 +823,7 @@ func (r *Executions) Save(ctx context.Context, e domain.Execution) error {
 		ByName:          e.By.Name,
 		ByConfirmed:     e.By.Confirmed,
 		Test:            test,
+		BacktestID:      backtest,
 	}).
 		ON_CONFLICT(ex.ID).
 		DO_UPDATE(jet.SET(
@@ -926,9 +939,19 @@ func (r *Executions) List(ctx context.Context, workflowID domain.WorkflowID, f p
 	return r.list(ctx, workflowID, f, table.Executions.Test.IS_NULL())
 }
 
-// ListTests returns the newest test runs first.
+// ListTests returns the newest test runs first, backtests' runs left out.
 func (r *Executions) ListTests(ctx context.Context, workflowID domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Execution], error) {
-	return r.list(ctx, workflowID, f, table.Executions.Test.IS_NOT_NULL())
+	return r.list(ctx, workflowID, f, table.Executions.Test.IS_NOT_NULL().AND(table.Executions.BacktestID.IS_NULL()))
+}
+
+// BacktestRuns returns a backtest's runs, the newest first.
+func (r *Executions) BacktestRuns(ctx context.Context, workflowID domain.WorkflowID, backtest domain.BacktestID, f ports.PageFilter) (ports.Page[domain.Execution], error) {
+	bid, err := parseID(backtest)
+	if err != nil {
+		return ports.Page[domain.Execution]{}, err
+	}
+
+	return r.list(ctx, workflowID, f, table.Executions.BacktestID.EQ(jet.UUID(bid)))
 }
 
 func (r *Executions) list(ctx context.Context, workflowID domain.WorkflowID, f ports.PageFilter, kind jet.BoolExpression) (ports.Page[domain.Execution], error) {
@@ -1000,10 +1023,13 @@ func (r *Executions) Get(ctx context.Context, workflowID domain.WorkflowID, id d
 	return toExecution(m)
 }
 
-// DeleteTestsBefore deletes test runs that finished before then.
+// DeleteTestsBefore deletes test runs that finished before then. Backtests' runs go with
+// their backtests: their times are simulated ones, in the past.
 func (r *Executions) DeleteTestsBefore(ctx context.Context, before time.Time) (int64, error) {
-	res, err := table.Executions.DELETE().
-		WHERE(table.Executions.Test.IS_NOT_NULL().AND(table.Executions.FinishedAt.LT(jet.TimestampzT(before)))).
+	ex := table.Executions
+
+	res, err := ex.DELETE().
+		WHERE(ex.Test.IS_NOT_NULL().AND(ex.BacktestID.IS_NULL()).AND(ex.FinishedAt.LT(jet.TimestampzT(before)))).
 		ExecContext(ctx, r.db.conn(ctx))
 	if err != nil {
 		return 0, err
@@ -1012,9 +1038,11 @@ func (r *Executions) DeleteTestsBefore(ctx context.Context, before time.Time) (i
 	return res.RowsAffected()
 }
 
+// DeleteFinishedBefore deletes executions that finished before then, but backtests' runs,
+// which go with their backtests.
 func (r *Executions) DeleteFinishedBefore(ctx context.Context, before time.Time) (int64, error) {
 	res, err := table.Executions.DELETE().
-		WHERE(table.Executions.FinishedAt.LT(jet.TimestampzT(before))).
+		WHERE(table.Executions.FinishedAt.LT(jet.TimestampzT(before)).AND(table.Executions.BacktestID.IS_NULL())).
 		ExecContext(ctx, r.db.conn(ctx))
 	if err != nil {
 		return 0, err
@@ -1032,6 +1060,10 @@ func toExecution(m model.Executions) (domain.Execution, error) {
 	test, err := fromTestDoc(m.Test)
 	if err != nil {
 		return domain.Execution{}, err
+	}
+
+	if test != nil && m.BacktestID != nil {
+		test.Backtest = domain.BacktestID(m.BacktestID.String())
 	}
 
 	e := domain.Execution{

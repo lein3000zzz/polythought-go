@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/lein3000zzz/the-watchers/pkg/observability/logging"
@@ -94,7 +93,7 @@ func (a *api) SetValue(ctx context.Context, req *pluginv1.SetValueRequest) (*plu
 			return nil, status.Error(codes.InvalidArgument, "a value: JSON")
 		}
 
-		if err := a.deps.Store.Set(ctx, n, req.GetKey(), req.GetValue(), s.limits.StoreBytes, time.Now()); err != nil {
+		if err := a.deps.Store.Set(ctx, n, req.GetKey(), req.GetValue(), s.limits.StoreBytes, ports.Now(ctx, nil)); err != nil {
 			if errors.Is(err, domain.ErrStoreFull) {
 				return nil, status.Errorf(codes.ResourceExhausted, "the node's store is full: its keys and values may take %d bytes", s.limits.StoreBytes)
 			}

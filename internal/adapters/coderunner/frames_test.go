@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -100,5 +101,24 @@ func TestLogsSent(t *testing.T) {
 	for _, raw := range []string{`{"logs":{}}`, `{"logs":"x"}`, `{"logs":[1]}`, `{"logs":[{"Text":2}]}`} {
 		var r result
 		assert.Error(t, json.Unmarshal([]byte(raw), &r), raw)
+	}
+}
+
+// A backtest's job takes its simulated time to the runner; a real run's takes none.
+func TestJobsCarryTheirClock(t *testing.T) {
+	past := time.Date(2026, 3, 1, 9, 30, 0, 0, time.UTC)
+
+	for _, clock := range []time.Time{past, {}} {
+		var buf bytes.Buffer
+		require.NoError(t, writeFrame(&buf, message{Kind: kindJob, ID: 1, Job: &job{Source: "s", Entry: "run", Clock: clock}}, maxFrame))
+
+		if clock.IsZero() {
+			assert.NotContains(t, buf.String(), `"clock"`, "a real run's job says nothing of the time")
+		}
+
+		m, err := readFrame(&buf, maxFrame)
+		require.NoError(t, err)
+		require.NotNil(t, m.Job)
+		assert.True(t, clock.Equal(m.Job.Clock))
 	}
 }

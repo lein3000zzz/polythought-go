@@ -755,6 +755,92 @@ How many markets the archive reads from Polymarket at once. Each takes about a p
 | Default | `2` |
 | Applies | at once |
 
+## Backtests
+
+### Backtests
+
+Let users replay a workflow over a past period on a simulated clock, to see what it would have done: its orders fill on paper against history, and nothing it does reaches the outside. They run on the server in the background, one per user at a time. Off, none starts; those running finish. Applies at once.
+
+| | |
+|---|---|
+| Key | `backtests.enabled` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_ENABLED` |
+| Kind | `true` or `false` |
+| Default | `true` |
+| Applies | at once |
+
+### Longest period
+
+The longest period a backtest may replay. Polymarket keeps prices a minute apart for 7 days, 5 minutes apart for 60 and 30 minutes apart for 90; beyond, 3 hours apart.
+
+| | |
+|---|---|
+| Key | `backtests.max_period` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_MAX_PERIOD` |
+| Kind | duration, e.g. `30s`, `5m`, `168h` |
+| Default | `2160h` |
+| Applies | at once |
+
+### Most runs
+
+The most runs one backtest may have. One that reaches it stops there, saying so, its summary as it stood then. Each run is kept as an execution of the backtest's.
+
+| | |
+|---|---|
+| Key | `backtests.max_runs` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_MAX_RUNS` |
+| Kind | whole number |
+| Default | `10000` |
+| Applies | at once |
+
+### Keep reports for
+
+Backtests that ended longer ago than this are deleted with their runs, hourly.
+
+| | |
+|---|---|
+| Key | `backtests.keep` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_KEEP` |
+| Kind | duration, e.g. `30s`, `5m`, `168h` |
+| Default | `720h` |
+| Applies | at once |
+
+### Backtests at once
+
+How many backtests run at once on the server, each a different user's; the rest wait their turn. Applies to the next to start.
+
+| | |
+|---|---|
+| Key | `backtests.concurrency` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_CONCURRENCY` |
+| Kind | whole number |
+| Default | `2` |
+| Applies | at once |
+
+### Fill window
+
+How soon after an order a real trade must come for the order to fill against it: a trade at or better than its price, within this long after it, fills it, no more than that trade's size.
+
+| | |
+|---|---|
+| Key | `backtests.fill_window` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_FILL_WINDOW` |
+| Kind | duration, e.g. `30s`, `5m`, `168h` |
+| Default | `5m` |
+| Applies | at once |
+
+### Assumed spread (cents)
+
+Where there are no past trades to fill against, an order fills at the historical price plus this much for a buy, or less this much for a sell, flagged in the report. Books where nothing was recorded are made the same way.
+
+| | |
+|---|---|
+| Key | `backtests.assumed_spread` |
+| Environment variable | `POLYTHOUGHT_BACKTESTS_ASSUMED_SPREAD` |
+| Kind | whole number |
+| Default | `2` |
+| Applies | at once |
+
 ## AI agents
 
 ### Max $ a month of agent spend

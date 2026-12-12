@@ -50,6 +50,9 @@ type Position struct {
 type PricePoint struct {
 	At    time.Time
 	Price decimal.Decimal
+	// Settlement marks the point a resolved market's history ends with: its result, put
+	// at the end of whatever window was asked for, even one long before it resolved.
+	Settlement bool
 }
 
 // ErrTradeArchiveOff is the trade archive asked for while an admin has it off.

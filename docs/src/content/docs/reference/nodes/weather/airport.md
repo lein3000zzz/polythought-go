@@ -27,6 +27,7 @@ Items that fail stop the execution, unless **Continue on failure** is on: then t
 | Time zone (`zone`) | text | no |  | Whose day is today, for a station by hand: like America/Chicago; empty for the city's, or UTC. |
 | Unit (`unit`) | text | no | `city` | city: the unit its markets are in, °F in the US, °C elsewhere and by hand. F or C: that one. One of `city`, `F`, `C`. |
 | Reading field (`field`) | text | no | `airport` | Where the reading goes on the item. |
+| In backtests (`inBacktests`) | text | no | `refuse` | What a backtest does with this node, which cannot see the past as it was. refuse: the backtest does not start, and says so. live: it runs as it would now, seeing today, and the report flags it. skip: it does not run, and its items go on unchanged out of its first output. One of `refuse`, `live`, `skip`. |
 
 ## Items
 

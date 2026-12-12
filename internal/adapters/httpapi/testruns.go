@@ -114,6 +114,10 @@ type testRunDTO struct {
 	Sent []sentDTO `json:"sent"`
 	// Notes say where it went otherwise than a real run would, node by node.
 	Notes []testNoteDTO `json:"notes"`
+	// BacktestID is the backtest it is a run of; absent for a test run. A backtest's runs
+	// share one paper account: account is it as this run left it, its orders those this
+	// run placed or changed.
+	BacktestID string `json:"backtestId,omitempty" validate:"optional"`
 } // @name TestRun
 
 type testAccountDTO struct {
@@ -156,7 +160,7 @@ func toTestRunDTO(t *domain.TestRun) *testRunDTO {
 			StartedWith: t.Account.StartedWith.String(), Cash: t.Account.Cash.String(),
 			Orders: make([]orderDTO, len(t.Account.Orders)), Holdings: make([]holdingDTO, len(t.Account.Holdings)),
 		},
-		Sent: make([]sentDTO, len(t.Sent)), Notes: make([]testNoteDTO, len(t.Notes)),
+		Sent: make([]sentDTO, len(t.Sent)), Notes: make([]testNoteDTO, len(t.Notes)), BacktestID: string(t.Backtest),
 	}
 
 	for i, o := range t.Account.Orders {

@@ -64,7 +64,7 @@ func (*Dedupe) Type() engine.NodeType {
 }
 
 func (d *Dedupe) Run(ctx context.Context, rc engine.RunContext, in engine.Ports) (engine.Ports, error) {
-	now := d.now()
+	now := ports.Now(ctx, d.now)
 
 	type seen struct {
 		item  engine.Item

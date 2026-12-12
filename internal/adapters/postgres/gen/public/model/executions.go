@@ -30,4 +30,5 @@ type Executions struct {
 	ByName          string
 	ByConfirmed     bool
 	Test            *string
+	BacktestID      *uuid.UUID
 }

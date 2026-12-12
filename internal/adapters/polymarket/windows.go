@@ -180,7 +180,7 @@ func (r *Reader) historyWindow(ctx context.Context, q pm.PriceHistoryQuery, f po
 
 	// take adds a point inside the window and after the last one given. It says false when
 	// the limit is reached and this point is left over.
-	take := func(p pm.PricePoint) bool {
+	take := func(p pm.PricePoint, as func(pm.PricePoint) domain.PricePoint) bool {
 		if p.Timestamp <= after || (!f.Until.IsZero() && !time.Unix(p.Timestamp, 0).Before(f.Until)) {
 			return true
 		}
@@ -189,7 +189,7 @@ func (r *Reader) historyWindow(ctx context.Context, q pm.PriceHistoryQuery, f po
 			return false
 		}
 
-		out, after = append(out, toPricePoint(p)), p.Timestamp
+		out, after = append(out, as(p)), p.Timestamp
 
 		return true
 	}
@@ -225,7 +225,7 @@ func (r *Reader) historyWindow(ctx context.Context, q pm.PriceHistoryQuery, f po
 			}
 
 			for _, p := range points {
-				if !take(p) {
+				if !take(p, toPricePoint) {
 					return full(), nil
 				}
 			}
@@ -245,7 +245,7 @@ func (r *Reader) historyWindow(ctx context.Context, q pm.PriceHistoryQuery, f po
 		}
 	}
 
-	if held != nil && !take(*held) {
+	if held != nil && !take(*held, toSettlement) {
 		return full(), nil
 	}
 
