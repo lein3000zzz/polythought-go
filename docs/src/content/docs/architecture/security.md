@@ -122,8 +122,9 @@ kill switch on, refusing a held action, cancelling a resting order, a run or a b
 what raises risk it does four things only: approving a held action, turning the kill switch
 off, and switching on or running a workflow. Each needs the request signed by a key the phone
 made in its hardware keystore, which unlocks only after a fingerprint or the screen lock. The
-phone asks for a nonce, which works once for a minute, and signs the request's method, path
-and query, the hash of its body, and the nonce, so a signature fits one request only. A
+app makes a key for each account it signs in to. The phone asks for a nonce, which works once
+for a minute, and signs the server's address, the request's method, path and query, the hash
+of its body, and the nonce, so a signature fits one request to one server only. A
 request without one is refused, never held. Everything else stays at a browser: wallets and
 keys, API tokens, market caps, settings, Telegram, and the admin's pages.
 

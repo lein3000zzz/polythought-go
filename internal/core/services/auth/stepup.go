@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/url"
 	"strings"
 	"time"
 
@@ -23,6 +24,10 @@ import (
 // the signature in the Polythought-Nonce and Polythought-Signature headers. The server
 // verifies it against the key the device registered, and burns the nonce, right or
 // wrong.
+//
+// The canonical form names the server, by the origin the app reaches it at, so a server
+// cannot have a phone sign a request that another server would take. The app also makes a
+// key of its own for each account it signs in to, and never registers one key twice.
 
 const (
 	nonceTTL = time.Minute
@@ -68,10 +73,14 @@ func (s *Service) Challenge(ctx context.Context, p Principal) (Challenge, error)
 	return Challenge{Nonce: nonce, ExpiresAt: expires}, nil
 }
 
-// StepUpMessage is what a phone signs to step a request up, byte for byte: five lines
+// StepUpMessage is what a phone signs to step a request up, byte for byte: six lines
 // joined by a line feed (0x0A), with none after the last, all UTF-8:
 //
 //	polythought-step-up-v1
+//	ORIGIN        the server's origin, from the address the app reaches it at:
+//	              scheme://host, with :port only when it is not the scheme's default,
+//	              in lower case, with no path and no slash at the end, such as
+//	              https://polythought.example.com (StepUpOrigin)
 //	METHOD        the request's method in capitals, such as POST
 //	PATH          the request's path with its query, exactly as sent, such as
 //	              /api/v1/workflows/0193f2e4-…/activate?reason=rain
@@ -82,10 +91,37 @@ func (s *Service) Challenge(ctx context.Context, p Principal) (Challenge, error)
 // The signature is ECDSA on P-256 with SHA-256 over those bytes (Android's
 // "SHA256withECDSA"), ASN.1 DER as Android gives it, or the 64 bytes of r and s, each 32
 // bytes big-endian, as WebCrypto gives it; either in standard base64.
-func StepUpMessage(method, pathAndQuery string, body []byte, nonce string) string {
+func StepUpMessage(origin, method, pathAndQuery string, body []byte, nonce string) string {
 	sum := sha256.Sum256(body)
 
-	return strings.Join([]string{StepUpLabel, strings.ToUpper(method), pathAndQuery, hex.EncodeToString(sum[:]), nonce}, "\n")
+	return strings.Join([]string{StepUpLabel, origin, strings.ToUpper(method), pathAndQuery, hex.EncodeToString(sum[:]), nonce}, "\n")
+}
+
+// StepUpOrigin is a server's origin as StepUpMessage names it, from its public address:
+// scheme://host, with :port only when it is not the scheme's default, in lower case.
+func StepUpOrigin(publicURL string) (string, error) {
+	u, err := url.Parse(publicURL)
+	if err != nil || u.Scheme == "" || u.Hostname() == "" {
+		return "", fmt.Errorf("auth: the public address %q has no origin", publicURL)
+	}
+
+	scheme, host, port := strings.ToLower(u.Scheme), strings.ToLower(u.Hostname()), u.Port()
+
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]" // IPv6
+	}
+
+	if port != "" && !(scheme == "https" && port == "443") && !(scheme == "http" && port == "80") {
+		host += ":" + port
+	}
+
+	return scheme + "://" + host, nil
+}
+
+// WithStepUpOrigin is the server's origin (StepUpOrigin) that phones name in what they
+// sign. Without it, no step-up signature verifies.
+func WithStepUpOrigin(origin string) Option {
+	return func(s *Service) { s.origin = origin }
 }
 
 // VerifyStepUp checks a phone's step-up signature of a request: its nonce, which it burns
@@ -102,6 +138,10 @@ func (s *Service) VerifyStepUp(ctx context.Context, p Principal, method, pathAnd
 
 	if nonce == "" || signature == "" {
 		return p.NeedStepUp()
+	}
+
+	if s.origin == "" {
+		return errors.New("auth: no origin for step-up signatures: the server's public address is not set")
 	}
 
 	if len(nonce) > maxNonce || len(signature) > maxSigText {
@@ -133,7 +173,7 @@ func (s *Service) VerifyStepUp(ctx context.Context, p Principal, method, pathAnd
 		return err
 	}
 
-	digest := sha256.Sum256([]byte(StepUpMessage(method, pathAndQuery, body, nonce)))
+	digest := sha256.Sum256([]byte(StepUpMessage(s.origin, method, pathAndQuery, body, nonce)))
 	if !verifySignature(key, digest[:], sig) {
 		s.log.Warn(ctx, "Step-up signature refused", "user_id", p.User.ID, "device_id", p.DeviceID, "path", pathAndQuery)
 		return fmt.Errorf("%w: the signature does not verify against this phone's key for this request", domain.ErrStepUpInvalid)

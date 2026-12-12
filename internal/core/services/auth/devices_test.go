@@ -48,11 +48,21 @@ func (k phoneKey) public(t *testing.T) string {
 	return base64.StdEncoding.EncodeToString(der)
 }
 
+// origin is the server's the phones in these tests sign in to.
+const origin = "https://app.example"
+
 // sign signs a request's canonical form as the app does: SHA256withECDSA, DER, base64.
 func (k phoneKey) sign(t *testing.T, method, path string, body []byte, nonce string) string {
 	t.Helper()
 
-	digest := sha256.Sum256([]byte(auth.StepUpMessage(method, path, body, nonce)))
+	return k.signFor(t, origin, method, path, body, nonce)
+}
+
+// signFor signs a request for the server at origin.
+func (k phoneKey) signFor(t *testing.T, origin, method, path string, body []byte, nonce string) string {
+	t.Helper()
+
+	digest := sha256.Sum256([]byte(auth.StepUpMessage(origin, method, path, body, nonce)))
 	sig, err := ecdsa.SignASN1(rand.Reader, k.priv, digest[:])
 	require.NoError(t, err)
 
@@ -141,7 +151,7 @@ func newPhonesWith(t *testing.T, d deps, cfg func(*auth.Config), extra ...auth.O
 	}, d.hasher, d.limiter, logging.Noop(), append([]auth.Option{
 		auth.WithClock(p.clock.now), auth.WithLater(func(f func()) { f() }),
 		auth.WithLiveConfig(func() auth.Config { return *p.cfg }),
-		auth.WithDeviceNotifier(p.told), auth.WithDeviceEnded(p.told.end),
+		auth.WithDeviceNotifier(p.told), auth.WithDeviceEnded(p.told.end), auth.WithStepUpOrigin(origin),
 	}, extra...)...)
 	require.NoError(t, err)
 

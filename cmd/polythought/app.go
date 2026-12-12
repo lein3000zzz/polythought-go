@@ -352,6 +352,12 @@ func (a *app) init(ctx context.Context) error {
 	a.telegram.UseAnswers(a.waits)
 	a.telegram.UseConfirmations(a.confirmations)
 
+	// Phones name the server in what they sign to step a request up.
+	origin, err := auth.StepUpOrigin(a.cfg.PublicURL)
+	if err != nil {
+		return err
+	}
+
 	a.auth, err = auth.New(authConfig(a.settings.Current()), auth.Repositories{
 		Users:        postgres.NewUsers(a.db),
 		Sessions:     postgres.NewSessions(a.db),
@@ -390,6 +396,7 @@ func (a *app) init(ctx context.Context) error {
 		// Each new phone is told to its owner, and a phone signed out ends its event streams.
 		auth.WithDeviceNotifier(a.notify),
 		auth.WithDeviceEnded(func(_ context.Context, id domain.DeviceID) { a.events.EndDevice(id) }),
+		auth.WithStepUpOrigin(origin),
 	)
 	if err != nil {
 		return err

@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,7 @@ import (
 type phone struct {
 	t      *testing.T
 	base   string
+	origin string // the server's, as the app reaches it
 	token  string
 	key    *ecdsa.PrivateKey
 	client *http.Client
@@ -53,7 +55,7 @@ func (p *phone) call(method, path, body string, signed bool) answer {
 	if signed {
 		nonce := p.challenge()
 		req.Header.Set("Polythought-Nonce", nonce)
-		req.Header.Set("Polythought-Signature", p.sign(method, path, []byte(body), nonce))
+		req.Header.Set("Polythought-Signature", p.sign(p.origin, method, path, []byte(body), nonce))
 	}
 
 	return p.do(req)
@@ -91,13 +93,13 @@ func (p *phone) challenge() string {
 	return ch.Nonce
 }
 
-// sign signs a request's canonical form, as the API's description gives it, byte for
-// byte: five lines, the hash of the body in lower-case hex.
-func (p *phone) sign(method, path string, body []byte, nonce string) string {
+// sign signs a request to the server at origin in its canonical form, as the API's
+// description gives it, byte for byte: six lines, the hash of the body in lower-case hex.
+func (p *phone) sign(origin, method, path string, body []byte, nonce string) string {
 	p.t.Helper()
 
 	sum := sha256.Sum256(body)
-	canonical := strings.Join([]string{"polythought-step-up-v1", method, path, hex.EncodeToString(sum[:]), nonce}, "\n")
+	canonical := strings.Join([]string{"polythought-step-up-v1", origin, method, path, hex.EncodeToString(sum[:]), nonce}, "\n")
 	digest := sha256.Sum256([]byte(canonical))
 
 	sig, err := ecdsa.SignASN1(rand.Reader, p.key, digest[:])
@@ -126,7 +128,10 @@ func pairPhone(t *testing.T, b *browser) (*phone, string) {
 	})
 	require.NoError(t, err)
 
-	p := &phone{t: t, base: b.base, key: key, client: &http.Client{Timeout: 10 * time.Second}}
+	server, err := url.Parse(b.base)
+	require.NoError(t, err)
+
+	p := &phone{t: t, base: b.base, origin: server.Scheme + "://" + server.Host, key: key, client: &http.Client{Timeout: 10 * time.Second}}
 
 	req, err := http.NewRequest(http.MethodPost, b.base+"/api/v1/devices/pair", bytes.NewReader(body))
 	require.NoError(t, err)
@@ -204,15 +209,28 @@ func TestPhoneApprovesHeldAction(t *testing.T) {
 	require.NoError(t, err)
 	req.Header.Set("Authorization", "Bearer "+p.token)
 	req.Header.Set("Polythought-Nonce", nonce)
-	req.Header.Set("Polythought-Signature", p.sign(http.MethodPost, "/api/v1/me/confirmations/other/confirm", nil, nonce))
+	req.Header.Set("Polythought-Signature", p.sign(p.origin, http.MethodPost, "/api/v1/me/confirmations/other/confirm", nil, nonce))
 
 	wrong := p.do(req)
 	require.Equal(t, http.StatusForbidden, wrong.status, string(wrong.body))
 	assert.Equal(t, "step_up_invalid", wrong.code)
 
+	// Signed for another server, one that handed this server's nonce out as its own:
+	// refused.
+	nonce = p.challenge()
+	req, err = http.NewRequest(http.MethodPost, base+confirm, nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+p.token)
+	req.Header.Set("Polythought-Nonce", nonce)
+	req.Header.Set("Polythought-Signature", p.sign("https://other.example", http.MethodPost, confirm, nil, nonce))
+
+	elsewhere := p.do(req)
+	require.Equal(t, http.StatusForbidden, elsewhere.status, string(elsewhere.body))
+	assert.Equal(t, "step_up_invalid", elsewhere.code)
+
 	// Signed: confirmed, and carried out as the token asked.
 	nonce = p.challenge()
-	signature := p.sign(http.MethodPost, confirm, nil, nonce)
+	signature := p.sign(p.origin, http.MethodPost, confirm, nil, nonce)
 
 	req, err = http.NewRequest(http.MethodPost, base+confirm, nil)
 	require.NoError(t, err)

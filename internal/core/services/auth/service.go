@@ -109,6 +109,7 @@ type Service struct {
 	dataLeave func(ctx context.Context)                       // optional; told when a user may have lost datasets
 	devices   DeviceNotifier                                  // optional; without it, nobody is told of a new phone
 	deviceEnd func(ctx context.Context, id domain.DeviceID)   // optional; told of each phone signed out
+	origin    string                                          // the server's, as step-up signatures name it; without it, none verifies
 
 	instanceCaps func() (domain.LiveCaps, domain.AgentCaps) // optional; without it, any cap left to the instance's is a raise
 

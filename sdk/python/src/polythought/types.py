@@ -1256,7 +1256,8 @@ class DeviceLoginRequest(TypedDict):
     password: str
     platform: Literal["android", "ios"]
     # SigningKey is the phone's ECDSA P-256 public key from its hardware keystore, SPKI DER in
-    # standard base64: what its step-up signatures are verified against.
+    # standard base64: what its step-up signatures are verified against. The app makes a key for
+    # each account it signs in to, and never registers one key twice.
     signingKey: str
 
 

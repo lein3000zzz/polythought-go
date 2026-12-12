@@ -1358,7 +1358,7 @@ export interface paths {
         put?: never;
         /**
          * A nonce for a step-up signature
-         * @description Single use, for a minute. The phone signs, with the key it registered, five lines joined by a line feed (0x0A), with none after the last: polythought-step-up-v1; the request's method in capitals; its path with its query exactly as sent; the SHA-256 of its body bytes in lower-case hex (of no bytes for no body); this nonce. ECDSA P-256 with SHA-256; the signature in ASN.1 DER, or as the 64 bytes of r and s, in standard base64. It sends the request with the headers Polythought-Nonce and Polythought-Signature. The nonce is burnt whether or not the signature verifies.
+         * @description Single use, for a minute. The phone signs, with the key it registered, six lines joined by a line feed (0x0A), with none after the last: polythought-step-up-v1; the server's origin, from the address the app reaches it at, as scheme://host with :port only when it is not the scheme's default, in lower case, with no path or slash at the end (such as https://polythought.example.com); the request's method in capitals; its path with its query exactly as sent; the SHA-256 of its body bytes in lower-case hex (of no bytes for no body); this nonce. ECDSA P-256 with SHA-256; the signature in ASN.1 DER, or as the 64 bytes of r and s, in standard base64. It sends the request with the headers Polythought-Nonce and Polythought-Signature. The nonce is burnt whether or not the signature verifies.
          */
         post: operations["deviceChallenge"];
         delete?: never;
@@ -4475,7 +4475,8 @@ export interface components {
             platform: "android" | "ios";
             /**
              * @description SigningKey is the phone's ECDSA P-256 public key from its hardware keystore, SPKI
-             *     DER in standard base64: what its step-up signatures are verified against.
+             *     DER in standard base64: what its step-up signatures are verified against. The app
+             *     makes a key for each account it signs in to, and never registers one key twice.
              */
             signingKey: string;
         };
