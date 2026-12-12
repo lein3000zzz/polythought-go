@@ -442,6 +442,50 @@ over the same period. The comparison shows:
 When their periods differ, the chart draws each curve from its own start, by the time since
 it, and says so. Otherwise both share the period's times.
 
+## Agents and notebooks
+
+Agents and notebooks backtest too, through the same backtests: a backtest an agent starts
+shows on your **Backtests** page, and one you start in the editor is there for them to read.
+Code inside a workflow cannot start one: the SDK for code nodes has no backtest calls.
+
+### Agents over MCP
+
+A backtest is `test_workflow`'s big sibling. An agent tests one item first, then backtests a
+period:
+
+| Tool | Scope | What it does |
+| --- | --- | --- |
+| `backtest_workflow` | Build | Starts a backtest of a saved workflow over a period, with starting cash and the version it read. It returns at once with the backtest's ID, queued. |
+| `get_backtest` | Read | Its status and progress, and once it ended, its report: profit and loss, drawdown, win rate, the most held at once, runs, what it would have sent, its first markets, its flags and a page of its trades. `wait` waits up to 50 seconds for it to end. |
+| `list_backtests` | Read | Yours, of every workflow or one, the newest first, with status, period and profit or loss. |
+| `get_backtest_runs` | Read | Its runs, narrowed by outcome and simulated time. `get_execution` reads one. |
+| `compare_backtests` | Read | Two side by side: their key numbers, what they came to said in words, and what else they differ in. |
+| `cancel_backtest` | Build | Cancels one that waits or runs. |
+| `save_backtest_dataset` | Write datasets and models | Saves an ended one's trades or equity curve as a dataset, which `read_dataset_rows` reads. |
+
+Starting a backtest returns at once, rather than waiting, so a client that gives up on a
+long call never starts a second one by calling again. Waiting is `get_backtest`'s, which
+only reads. Its answer stays small: a page of trades at a time, the first 10 markets, and
+as many flags as fit, the rest counted. Market questions and outcomes come under
+`untrusted`, as in every tool. The equity curve and the orders come from the report's
+**Exports**, a saved dataset, or the Python SDK.
+
+### Notebooks
+
+The [Python SDK](/docs/guides/notebooks/#backtesting-a-workflow) starts one, waits for
+it, and reads its report and tables:
+
+```python
+bt = pt.backtests.start("0193…", "2026-06-01", "2026-06-08", cash=500)
+bt = pt.backtests.wait(bt, progress=lambda b: print(b["progress"]["percent"], "%"))
+
+report = pt.backtests.report(bt)  # what it came to, and its flags
+trades = pt.backtests.trades_frame(bt)  # a row a trade
+equity = pt.backtests.equity_frame(bt)  # its equity curve, indexed by time
+```
+
+Starting one takes a token with **Build**; reading, **Read**.
+
 ## Limits
 
 - One backtest of yours runs at a time; at most 5 wait or run at once. An admin sets how
@@ -457,6 +501,5 @@ it, and says so. Otherwise both share the period's times.
 
 - A market's tick size, least order and fees are as they are now.
 - A trader's portfolio value as it was then: Copy sizing takes it as it is now.
-- Backtests over MCP and the SDKs. Their reports' routes are in the API already.
 - Inbound webhook, Telegram, plugins' and Manual triggers: what starts them cannot be
   replayed.

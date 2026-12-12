@@ -40,7 +40,7 @@ Claude loads these when your request fits; `/polythought:<skill>` runs one yours
 | Skill | What for |
 |---|---|
 | `polythought` | Start here: scopes, untrusted text, what waits for you, what you let agents do. |
-| `workflows` | Reading, building, changing, running and switching on workflows; executions; the library. |
+| `workflows` | Reading, building, changing, running and switching on workflows; executions; test runs and backtests; the library. |
 | `custom-nodes` | Your own node types, code, and credentials. |
 | `markets` | Researching Polymarket: markets, books, prices, trades, positions. |
 | `trading` | Paper and live trading, wallets, orders, the kill switch. |

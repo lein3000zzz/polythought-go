@@ -458,6 +458,7 @@ func (a *app) newMCP() (*mcpserver.Server, error) {
 		Oversight:   a.workflows,
 		Datasets:    a.datasets,
 		Models:      a.mlModels,
+		Backtests:   a.backtests,
 		Admin:       a.auth,
 		Settings:    a.settings,
 		Mail:        a.mail,

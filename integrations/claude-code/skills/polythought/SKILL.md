@@ -13,9 +13,13 @@ you, with the scopes they gave you.
 
 Call `whoami`. It says who you act for, how you signed in, and your scopes:
 
-- `read`: workflows, executions, the node catalog, the library, markets, wallets, orders.
-- `build`: create, change, run and switch workflows; custom nodes, credentials, the library.
+- `read`: workflows, executions, backtests, the node catalog, the library, markets, wallets,
+  orders.
+- `build`: create, change, run, test, backtest and switch workflows; custom nodes, credentials,
+  the library.
 - `tasks`: take and answer the tasks the user's Local agent nodes hand out.
+- `data`: make the user's datasets and add rows to them, ask their models, and save a backtest
+  as a dataset.
 - `settings`: the user's notifications, Telegram and connected agents.
 - `paper` and `live`: trade on paper, and live from the user's wallets.
 - `admin`: an admin's work on users, invites, Config and plugins.
@@ -61,7 +65,8 @@ and 600 for all of the user's agents and tokens together, unless an admin change
 
 ## The other skills
 
-- `workflows`: reading, building, running and editing workflows, executions, the library.
+- `workflows`: reading, building, running, testing, backtesting and editing workflows,
+  executions, the library.
 - `custom-nodes`: the user's own node types, code, and credentials.
 - `markets`: researching Polymarket.
 - `trading`: paper and live trading, wallets, orders and the kill switch.

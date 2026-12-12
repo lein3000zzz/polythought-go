@@ -298,6 +298,21 @@ func (s *Service) Get(ctx context.Context, p auth.Principal, wf domain.WorkflowI
 	return s.owned(ctx, p, wf, id)
 }
 
+// Find is one of the user's backtests by its ID alone, of whichever workflow: for agents,
+// which name a backtest by the ID they were given.
+func (s *Service) Find(ctx context.Context, p auth.Principal, id domain.BacktestID) (domain.Backtest, error) {
+	b, err := s.deps.Repo.Backtest(ctx, id)
+	if err != nil {
+		return domain.Backtest{}, err
+	}
+
+	if b.OwnerID != p.User.ID {
+		return domain.Backtest{}, domain.ErrNotFound
+	}
+
+	return b, nil
+}
+
 // List is the workflow's backtests, the newest first.
 func (s *Service) List(ctx context.Context, p auth.Principal, wf domain.WorkflowID, f ports.PageFilter) (ports.Page[domain.Backtest], error) {
 	if _, err := s.deps.Workflows.Get(ctx, p, wf); err != nil {

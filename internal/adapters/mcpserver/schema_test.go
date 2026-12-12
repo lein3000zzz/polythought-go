@@ -64,7 +64,7 @@ func TestToolListSchemasArePlain(t *testing.T) {
 		s.addWorkflowTools, s.addEditTools, s.addTestTools, s.addCustomNodeTools, s.addCredentialTools,
 		s.addCatalogTools, s.addLibraryTools, s.addConfirmationTools, s.addTradeTools, s.addAdminTools,
 		s.addConfigTools, s.addPluginTools, s.addTaskTools, s.addMarketTools, s.addMoneyTools,
-		s.addStatsTools, s.addHistoryTools, s.addOversightTools, s.addDataTools,
+		s.addStatsTools, s.addHistoryTools, s.addOversightTools, s.addDataTools, s.addBacktestTools,
 	} {
 		tools(srv)
 	}
