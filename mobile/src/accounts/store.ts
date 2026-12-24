@@ -37,6 +37,7 @@ const accountsKey = 'accounts.v1'
 const activeKey = 'accounts.active'
 const tokensKey = (id: string) => `account.${id}.tokens`
 const lockAfterKey = 'lock.after'
+const dismissedUpdateKey = 'update.dismissed'
 
 async function readJSON<T>(key: string, valid: (v: unknown) => v is T): Promise<T | null> {
   const text = await SecureStore.getItemAsync(key)
@@ -134,6 +135,15 @@ export const accountStore = {
 
   async setLockAfter(minutes: number): Promise<void> {
     await SecureStore.setItemAsync(lockAfterKey, String(minutes))
+  },
+
+  /** The version whose notice was put away on Home. */
+  async dismissedUpdate(): Promise<string | null> {
+    return SecureStore.getItemAsync(dismissedUpdateKey)
+  },
+
+  async setDismissedUpdate(version: string): Promise<void> {
+    await SecureStore.setItemAsync(dismissedUpdateKey, version)
   },
 }
 

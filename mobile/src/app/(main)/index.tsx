@@ -21,6 +21,7 @@ import { Profit } from '@/components/Profit'
 import { Row } from '@/components/Row'
 import { Screen } from '@/components/Screen'
 import { Text } from '@/components/Text'
+import { UpdateNotice } from '@/components/UpdateNotice'
 import { otherMidnight, todayIn, type Today } from '@/features/today'
 import { formatDateTime, spokenProfit } from '@/lib/format'
 import { useNow } from '@/lib/useNow'
@@ -47,6 +48,7 @@ export default perAccount(function HomeScreen() {
         <Banner tone="danger" text={version.error.message} />
       )}
       <KillSwitchCard />
+      <UpdateNotice dismissible />
       <ProfitCard />
       <WaitingCard />
     </Screen>
