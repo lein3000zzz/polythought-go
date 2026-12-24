@@ -6,6 +6,7 @@ import type { Found } from '@/components/SideMenu'
  */
 export const settingsPages = [
   { slug: 'account', label: 'Account' },
+  { slug: 'devices', label: 'Devices' },
   { slug: 'telegram', label: 'Telegram' },
   { slug: 'notifications', label: 'Notifications' },
   { slug: 'trading', label: 'Trading' },

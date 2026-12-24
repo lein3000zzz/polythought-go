@@ -20,6 +20,12 @@ export class FakeEventSource extends EventTarget {
     FakeEventSource.open = FakeEventSource.open.filter((s) => s !== this)
   }
 
+  /** Opens the stream, as the browser does at first and after each drop it retries. */
+  connect() {
+    this.readyState = FakeEventSource.OPEN
+    this.dispatchEvent(new Event('open'))
+  }
+
   /** Delivers an event as the server would send it. */
   emit(type: string, data: unknown) {
     this.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }))

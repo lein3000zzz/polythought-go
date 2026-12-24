@@ -17,7 +17,14 @@ type NotificationService interface {
 	Prefs(ctx context.Context, p auth.Principal) ([]notify.Pref, error)
 	SetPref(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error)
 	SetEmailPref(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error)
+	SetPhonePref(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error)
 	MailOn() bool
+	PushOn() bool
+
+	// Where a phone takes alerts, which it registers itself.
+	RegisterPush(ctx context.Context, p auth.Principal, id domain.DeviceID, t domain.PushTarget) error
+	UnregisterPush(ctx context.Context, p auth.Principal, id domain.DeviceID) error
+	TestPush(ctx context.Context, p auth.Principal, id domain.DeviceID) error
 }
 
 type notificationDTO struct {
@@ -31,6 +38,8 @@ type notificationDTO struct {
 	Enabled bool `json:"enabled"`
 	// Email is by mail, to your account's address, while MailOn (D170).
 	Email bool `json:"email"`
+	// Phone is to the Polythought app on your phones, while PushOn.
+	Phone bool `json:"phone"`
 } // @name Notification
 
 type notificationList struct {
@@ -38,20 +47,26 @@ type notificationList struct {
 	// MailOn says notifications can go by mail now: an admin allows it, and mail is set up
 	// (D184).
 	MailOn bool `json:"mailOn"`
+	// PushOn says notifications can go to phones now: an admin allows it.
+	PushOn bool `json:"pushOn"`
 } // @name NotificationList
 
 type setNotificationRequest struct {
-	// Enabled switches it on Telegram, Email by mail; at least one is given.
+	// Enabled switches it on Telegram, Email by mail, Phone on your phones; at least one is
+	// given.
 	Enabled *bool `json:"enabled" validate:"optional"`
 	Email   *bool `json:"email" validate:"optional"`
+	Phone   *bool `json:"phone" validate:"optional"`
 } // @name SetNotificationRequest
 
 func toNotificationDTO(p notify.Pref) notificationDTO {
-	return notificationDTO{Key: p.Key, Group: p.Group, Label: p.Label, Description: p.Description, Enabled: p.Enabled, Email: p.Email}
+	return notificationDTO{
+		Key: p.Key, Group: p.Group, Label: p.Label, Description: p.Description, Enabled: p.Enabled, Email: p.Email, Phone: p.Phone,
+	}
 }
 
 // listNotifications lists the kinds of notification and how you get each: on Telegram, to
-// your linked chat, and by mail.
+// your linked chat, by mail, and on your phones.
 //
 //	@Summary	Your notifications
 //	@ID			listNotifications
@@ -70,7 +85,9 @@ func (s *Server) listNotifications(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	out := notificationList{Notifications: make([]notificationDTO, len(prefs)), MailOn: s.notifications.MailOn()}
+	out := notificationList{
+		Notifications: make([]notificationDTO, len(prefs)), MailOn: s.notifications.MailOn(), PushOn: s.notifications.PushOn(),
+	}
 	for i, pref := range prefs {
 		out.Notifications[i] = toNotificationDTO(pref)
 	}
@@ -79,13 +96,13 @@ func (s *Server) listNotifications(ctx context.Context, c *app.RequestContext) {
 }
 
 // setNotification switches one kind of notification on or off for you, on Telegram, by
-// mail, or both.
+// mail, on your phones, or any of them.
 //
 //	@Summary	Switch a notification on or off
 //	@ID			setNotification
 //	@Tags		notifications
 //	@Param		key		path		string					true	"Kind of notification, e.g. workflow_failed"
-//	@Param		body	body		setNotificationRequest	true	"On or off, on Telegram or by mail"
+//	@Param		body	body		setNotificationRequest	true	"On or off, on Telegram, by mail or on your phones"
 //	@Success	200		{object}	notificationDTO
 //	@Failure	400		{object}	errorBody	"invalid_input"
 //	@Failure	401		{object}	errorBody	"unauthenticated"
@@ -101,8 +118,8 @@ func (s *Server) setNotification(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
-	if req.Enabled == nil && req.Email == nil {
-		s.fail(ctx, c, fmt.Errorf("%w: give enabled, email, or both", domain.ErrInvalidInput))
+	if req.Enabled == nil && req.Email == nil && req.Phone == nil {
+		s.fail(ctx, c, fmt.Errorf("%w: give enabled, email, phone, or more than one", domain.ErrInvalidInput))
 		return
 	}
 
@@ -122,6 +139,13 @@ func (s *Server) setNotification(ctx context.Context, c *app.RequestContext) {
 
 	if req.Email != nil {
 		if pref, err = s.notifications.SetEmailPref(ctx, p, c.Param("key"), *req.Email); err != nil {
+			s.fail(ctx, c, err)
+			return
+		}
+	}
+
+	if req.Phone != nil {
+		if pref, err = s.notifications.SetPhonePref(ctx, p, c.Param("key"), *req.Phone); err != nil {
 			s.fail(ctx, c, err)
 			return
 		}

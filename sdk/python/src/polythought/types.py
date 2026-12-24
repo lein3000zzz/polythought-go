@@ -71,6 +71,7 @@ __all__ = [
     "CodeTypes",
     "ConfirmJoinRequest",
     "Confirmation",
+    "ConfirmationEvent",
     "ConfirmationList",
     "ConnectedWorker",
     "Connection",
@@ -102,6 +103,12 @@ __all__ = [
     "DatasetRowsRequest",
     "DatasetStage",
     "DatasetUsage",
+    "Device",
+    "DeviceList",
+    "DeviceLoginRequest",
+    "DevicePairRequest",
+    "DeviceRefreshRequest",
+    "DeviceTokens",
     "Error",
     "ErrorDetail",
     "Execution",
@@ -130,6 +137,7 @@ __all__ = [
     "JoinRequest",
     "JoinRequestList",
     "KillSwitch",
+    "KillSwitchEvent",
     "KillSwitchRequest",
     "LastRun",
     "LeftPluginData",
@@ -137,6 +145,7 @@ __all__ = [
     "LiveCaps",
     "LiveConfirm",
     "LiveConfirmRequest",
+    "LiveEvents",
     "LogLine",
     "LoggedOrder",
     "LoggedOrderPage",
@@ -181,8 +190,10 @@ __all__ = [
     "OrderBook",
     "OrderBookList",
     "OrderClaim",
+    "OrderEvent",
     "OrderFill",
     "OrderPage",
+    "Pairing",
     "PaperAccount",
     "ParamChoice",
     "ParamSpec",
@@ -204,6 +215,8 @@ __all__ = [
     "PriceHistory",
     "PricePoint",
     "Problem",
+    "PublicVersion",
+    "PushTargetRequest",
     "RegisterRequest",
     "Registration",
     "Release",
@@ -231,6 +244,7 @@ __all__ = [
     "StartApprovalSetupRequest",
     "StartSessionKeyRequest",
     "StatsTotals",
+    "StepUpChallenge",
     "SwitchWallet",
     "Switcher",
     "TaskItem",
@@ -249,6 +263,8 @@ __all__ = [
     "TestTrade",
     "TestTradeList",
     "TestTradesRequest",
+    "TodayProfit",
+    "TodayTotal",
     "TradeArchiveStatus",
     "TradePick",
     "TraderResult",
@@ -287,6 +303,7 @@ __all__ = [
     "WorkflowCode",
     "WorkflowCodeRequest",
     "WorkflowDefinition",
+    "WorkflowEvent",
     "WorkflowHistoryPage",
     "WorkflowHold",
     "WorkflowPage",
@@ -926,8 +943,9 @@ class Confirmation(TypedDict):
     asker: str
     createdAt: str
     decidedAt: NotRequired[str]
-    # DecidedVia is where you decided it: in the app, on Telegram, or in the agent's own window.
-    decidedVia: NotRequired[Literal["app", "telegram", "agent"]]
+    # DecidedVia is where you decided it: in the app, on Telegram, in the agent's own window, or
+    # on your phone.
+    decidedVia: NotRequired[Literal["app", "telegram", "agent", "phone"]]
     # Detail is what it changes, a line each, such as a workflow's nodes and settings against the
     # graph it has.
     detail: NotRequired[str]
@@ -940,6 +958,11 @@ class Confirmation(TypedDict):
     # What says what it does, such as Run "Spread watch" by hand, which trades live.
     what: str
     workflowId: NotRequired[str]
+
+
+class ConfirmationEvent(TypedDict):
+    change: Literal["asked", "decided", "finished", "expired"]
+    confirmation: Confirmation
 
 
 class ConfirmationList(TypedDict):
@@ -1214,6 +1237,59 @@ class DatasetUsage(TypedDict):
     limit: int
 
 
+class Device(TypedDict):
+    createdAt: str
+    # Current says it is the phone asking.
+    current: bool
+    id: str
+    lastSeenAt: str
+    # Name is what the phone calls itself, such as Pixel 9.
+    name: str
+    platform: Literal["android", "ios"]
+    # Push is how it takes alerts: off until the app turns them on; fcm through Firebase Cloud
+    # Messaging and the push relay; unifiedpush through a distributor app, such as ntfy. Its token
+    # or endpoint is never shown.
+    push: Literal["off", "fcm", "unifiedpush"]
+
+
+class DeviceList(TypedDict):
+    devices: list[Device]
+
+
+class DeviceLoginRequest(TypedDict):
+    email: str
+    # Name is what the phone calls itself, such as Pixel 9: at most 64 characters.
+    name: str
+    password: str
+    platform: Literal["android", "ios"]
+    # SigningKey is the phone's ECDSA P-256 public key from its hardware keystore, SPKI DER in
+    # standard base64: what its step-up signatures are verified against. The app makes a key for
+    # each account it signs in to, and never registers one key twice.
+    signingKey: str
+
+
+class DevicePairRequest(TypedDict):
+    # Code is the pairing code: any case, with or without its dashes.
+    code: str
+    name: str
+    platform: Literal["android", "ios"]
+    signingKey: str
+
+
+class DeviceRefreshRequest(TypedDict):
+    refreshToken: str
+
+
+class DeviceTokens(TypedDict):
+    # AccessToken goes with each request: Authorization: Bearer pd_...
+    accessToken: str
+    device: Device
+    # ExpiresIn is how many seconds the access token works.
+    expiresIn: int
+    refreshToken: str
+    tokenType: Literal["Bearer"]
+
+
 class Error(TypedDict):
     error: ErrorDetail
 
@@ -1388,9 +1464,12 @@ class InstalledPlugin(TypedDict):
 class InstanceStats(TypedDict):
     at: str
     day: RunCounts
+    # DayStart is when today started: midnight in TimeZone, the one asked for.
+    dayStart: str
     live: StatsTotals
     # Paper and Live add up every user's, never one into the other.
     paper: StatsTotals
+    timeZone: str
     # Users are those with workflows, each one's added up.
     users: list[UserTotals]
     week: RunCounts
@@ -1496,6 +1575,11 @@ class KillSwitch(TypedDict):
     since: NotRequired[str]
 
 
+class KillSwitchEvent(TypedDict):
+    on: bool
+    since: NotRequired[str]
+
+
 class KillSwitchRequest(TypedDict):
     on: bool
 
@@ -1565,6 +1649,14 @@ class LiveConfirmRequest(TypedDict):
     restart: NotRequired[bool]
     role: NotRequired[bool]
     run: NotRequired[bool]
+
+
+class LiveEvents(TypedDict):
+    confirmation: ConfirmationEvent
+    execution: ExecutionEvent
+    kill_switch: KillSwitchEvent
+    order: OrderEvent
+    workflow: WorkflowEvent
 
 
 class LogLine(TypedDict):
@@ -1878,12 +1970,16 @@ class Notification(TypedDict):
     group: str
     key: str
     label: str
+    # Phone is to the Polythought app on your phones, while PushOn.
+    phone: bool
 
 
 class NotificationList(TypedDict):
     # MailOn says notifications can go by mail now: an admin allows it, and mail is set up.
     mailOn: bool
     notifications: list[Notification]
+    # PushOn says notifications can go to phones now: an admin allows it.
+    pushOn: bool
 
 
 class OAuthApproveRequest(TypedDict):
@@ -2074,6 +2170,13 @@ class OrderClaim(TypedDict):
     state: Literal["pending", "counted", "released"]
 
 
+class OrderEvent(TypedDict):
+    at: str
+    kind: Literal["filled", "canceled", "expired", "failed", "refused", "unfilled", "rested"]
+    order: Order
+    workflowId: str
+
+
 class OrderFill(TypedDict):
     dollars: str
     # in dollars, on top of a buy, out of a sell
@@ -2087,6 +2190,16 @@ class OrderFill(TypedDict):
 class OrderPage(TypedDict):
     nextCursor: NotRequired[str]
     orders: list[Order]
+
+
+class Pairing(TypedDict):
+    # Code is what to type in the app, in groups of four.
+    code: str
+    expiresAt: str
+    # QR is what the QR code says: polythought://pair?server=<address>&code=<code>.
+    qr: str
+    # Server is this server's address, to type in the app with the code.
+    server: str
 
 
 class PaperAccount(TypedDict):
@@ -2299,6 +2412,27 @@ class Problem(TypedDict):
     param: NotRequired[str]
 
 
+class PublicVersion(TypedDict):
+    # Compatibility is the level of the API apps are built against, from 1.
+    compatibility: int
+    # Version is as its release was tagged, such as 0.1.2; dev for a build no release stamped.
+    version: str
+
+
+class PushTargetRequest(TypedDict):
+    # Auth is its auth secret, 16 bytes, in base64url.
+    auth: str
+    # Endpoint is the UnifiedPush endpoint the distributor gave, for unifiedpush: an https URL of
+    # at most 2048 characters, with no user or password in it.
+    endpoint: NotRequired[str]
+    kind: Literal["fcm", "unifiedpush"]
+    # P256DH is the phone's public key for alerts, an uncompressed P-256 point of 65 bytes, in
+    # base64url, as Web Push gives it.
+    p256dh: str
+    # Token is the app's FCM registration token, for fcm.
+    token: NotRequired[str]
+
+
 class RegisterRequest(TypedDict):
     email: str
     # InviteCode is required when registration is by invite.
@@ -2438,8 +2572,9 @@ class SetCredentialsRequest(TypedDict):
 
 class SetNotificationRequest(TypedDict):
     email: NotRequired[bool]
-    # Enabled switches it on Telegram, Email by mail; at least one is given.
+    # Enabled switches it on Telegram, Email by mail, Phone on your phones; at least one is given.
     enabled: NotRequired[bool]
+    phone: NotRequired[bool]
 
 
 class Setting(TypedDict):
@@ -2523,12 +2658,20 @@ class StatsTotals(TypedDict):
     positions: int
     profit: str
     realized: str
+    # Today adds up the workflows' profits today, since DayStart.
+    today: TodayTotal
     unpriced: int
     unrealized: str
     volume: str
     wins: int
     # that have traded in the mode
     workflows: int
+
+
+class StepUpChallenge(TypedDict):
+    expiresAt: str
+    # Nonce is signed into one request, once, before ExpiresAt.
+    nonce: str
 
 
 class SwitchWallet(TypedDict):
@@ -2714,6 +2857,25 @@ class TestTradesRequest(TypedDict):
     trigger: NotRequired[str]
     # Workflow is the graph, not saved, whose trigger to read; left out, the saved one's.
     workflow: NotRequired[WorkflowDefinition]
+
+
+TodayProfit = TypedDict(
+    "TodayProfit",
+    {
+        "from": "NotRequired[str]",
+        "known": "bool",
+        "profit": "NotRequired[str]",
+    },
+)
+
+
+class TodayTotal(TypedDict):
+    # Known is false when that of any of the workflows added up is not known. Profit is absent
+    # then.
+    known: bool
+    profit: NotRequired[str]
+    # the workflows whose profit today is not known
+    unknown: int
 
 
 class TradeArchiveStatus(TypedDict):
@@ -3136,6 +3298,12 @@ class WorkflowDefinition(TypedDict):
     nodes: list[Node]
 
 
+class WorkflowEvent(TypedDict):
+    at: str
+    switch: Literal["on", "off", "hold", "release"]
+    workflowId: str
+
+
 class WorkflowHistoryPage(TypedDict):
     nextCursor: NotRequired[str]
     switches: list[WorkflowSwitch]
@@ -3164,8 +3332,13 @@ class WorkflowStats(TypedDict):
     high: NotRequired[PnLExtreme]
     id: str
     low: NotRequired[PnLExtreme]
+    # Mode is the mode it is set to trade in, before its first order too: live uses real money.
+    # None where it has no node that places orders.
+    mode: Literal["paper", "live", "none"]
     name: str
     runs: RunStats
+    # Today is its profit now less its profit as the day started, in that mode. With Trading.
+    today: NotRequired[TodayProfit]
     # Trading is what it made in the mode it trades in now; absent until it has traded in it.
     trading: NotRequired[TradingResult]
 
@@ -3194,9 +3367,12 @@ class WorkflowsOverview(TypedDict):
     at: str
     # Day and Week are all their runs, started in the last day and the last week.
     day: RunCounts
+    # DayStart is when today started: midnight in TimeZone, the one asked for.
+    dayStart: str
     live: StatsTotals
     # Paper and Live add up the workflows trading in each mode, never one into the other.
     paper: StatsTotals
+    timeZone: str
     # Traders are what copying each trader came to across the workflows, in each mode, the most
     # profitable first, copied from no one last.
     traders: list[TraderResult]

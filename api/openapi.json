@@ -1846,11 +1846,12 @@
                         "type": "string"
                     },
                     "decidedVia": {
-                        "description": "DecidedVia is where you decided it: in the app, on Telegram, or in the agent's own\nwindow (D409).",
+                        "description": "DecidedVia is where you decided it: in the app, on Telegram, in the agent's own\nwindow, or on your phone.",
                         "enum": [
                             "app",
                             "telegram",
-                            "agent"
+                            "agent",
+                            "phone"
                         ],
                         "type": "string"
                     },
@@ -1916,6 +1917,27 @@
                     "kind",
                     "status",
                     "what"
+                ],
+                "type": "object"
+            },
+            "ConfirmationEvent": {
+                "properties": {
+                    "change": {
+                        "enum": [
+                            "asked",
+                            "decided",
+                            "finished",
+                            "expired"
+                        ],
+                        "type": "string"
+                    },
+                    "confirmation": {
+                        "$ref": "#/components/schemas/Confirmation"
+                    }
+                },
+                "required": [
+                    "change",
+                    "confirmation"
                 ],
                 "type": "object"
             },
@@ -2780,6 +2802,174 @@
                 ],
                 "type": "object"
             },
+            "Device": {
+                "properties": {
+                    "createdAt": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "current": {
+                        "description": "Current says it is the phone asking.",
+                        "type": "boolean"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "lastSeenAt": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "name": {
+                        "description": "Name is what the phone calls itself, such as Pixel 9.",
+                        "type": "string"
+                    },
+                    "platform": {
+                        "enum": [
+                            "android",
+                            "ios"
+                        ],
+                        "type": "string"
+                    },
+                    "push": {
+                        "description": "Push is how it takes alerts: off until the app turns them on; fcm through Firebase\nCloud Messaging and the push relay; unifiedpush through a distributor app, such as\nntfy. Its token or endpoint is never shown.",
+                        "enum": [
+                            "off",
+                            "fcm",
+                            "unifiedpush"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "createdAt",
+                    "current",
+                    "id",
+                    "lastSeenAt",
+                    "name",
+                    "platform",
+                    "push"
+                ],
+                "type": "object"
+            },
+            "DeviceList": {
+                "properties": {
+                    "devices": {
+                        "items": {
+                            "$ref": "#/components/schemas/Device"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "devices"
+                ],
+                "type": "object"
+            },
+            "DeviceLoginRequest": {
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "description": "Name is what the phone calls itself, such as Pixel 9: at most 64 characters.",
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string"
+                    },
+                    "platform": {
+                        "enum": [
+                            "android",
+                            "ios"
+                        ],
+                        "type": "string"
+                    },
+                    "signingKey": {
+                        "description": "SigningKey is the phone's ECDSA P-256 public key from its hardware keystore, SPKI\nDER in standard base64: what its step-up signatures are verified against. The app\nmakes a key for each account it signs in to, and never registers one key twice.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "email",
+                    "name",
+                    "password",
+                    "platform",
+                    "signingKey"
+                ],
+                "type": "object"
+            },
+            "DevicePairRequest": {
+                "properties": {
+                    "code": {
+                        "description": "Code is the pairing code: any case, with or without its dashes.",
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "platform": {
+                        "enum": [
+                            "android",
+                            "ios"
+                        ],
+                        "type": "string"
+                    },
+                    "signingKey": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "name",
+                    "platform",
+                    "signingKey"
+                ],
+                "type": "object"
+            },
+            "DeviceRefreshRequest": {
+                "properties": {
+                    "refreshToken": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "refreshToken"
+                ],
+                "type": "object"
+            },
+            "DeviceTokens": {
+                "properties": {
+                    "accessToken": {
+                        "description": "AccessToken goes with each request: Authorization: Bearer pd_...",
+                        "type": "string"
+                    },
+                    "device": {
+                        "$ref": "#/components/schemas/Device"
+                    },
+                    "expiresIn": {
+                        "description": "ExpiresIn is how many seconds the access token works.",
+                        "type": "integer"
+                    },
+                    "refreshToken": {
+                        "type": "string"
+                    },
+                    "tokenType": {
+                        "enum": [
+                            "Bearer"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "accessToken",
+                    "device",
+                    "expiresIn",
+                    "refreshToken",
+                    "tokenType"
+                ],
+                "type": "object"
+            },
             "Error": {
                 "properties": {
                     "error": {
@@ -3293,12 +3483,21 @@
                     "day": {
                         "$ref": "#/components/schemas/RunCounts"
                     },
+                    "dayStart": {
+                        "description": "DayStart is when today started: midnight in TimeZone, the one asked for.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
                     "live": {
                         "$ref": "#/components/schemas/StatsTotals"
                     },
                     "paper": {
                         "$ref": "#/components/schemas/StatsTotals",
                         "description": "Paper and Live add up every user's, never one into the other."
+                    },
+                    "timeZone": {
+                        "example": "Europe/London",
+                        "type": "string"
                     },
                     "users": {
                         "description": "Users are those with workflows, each one's added up.",
@@ -3315,8 +3514,10 @@
                 "required": [
                     "at",
                     "day",
+                    "dayStart",
                     "live",
                     "paper",
+                    "timeZone",
                     "users",
                     "week"
                 ],
@@ -3623,6 +3824,21 @@
                 ],
                 "type": "object"
             },
+            "KillSwitchEvent": {
+                "properties": {
+                    "on": {
+                        "type": "boolean"
+                    },
+                    "since": {
+                        "format": "date-time",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "on"
+                ],
+                "type": "object"
+            },
             "KillSwitchRequest": {
                 "properties": {
                     "on": {
@@ -3823,6 +4039,33 @@
                         "type": "boolean"
                     }
                 },
+                "type": "object"
+            },
+            "LiveEvents": {
+                "properties": {
+                    "confirmation": {
+                        "$ref": "#/components/schemas/ConfirmationEvent"
+                    },
+                    "execution": {
+                        "$ref": "#/components/schemas/ExecutionEvent"
+                    },
+                    "kill_switch": {
+                        "$ref": "#/components/schemas/KillSwitchEvent"
+                    },
+                    "order": {
+                        "$ref": "#/components/schemas/OrderEvent"
+                    },
+                    "workflow": {
+                        "$ref": "#/components/schemas/WorkflowEvent"
+                    }
+                },
+                "required": [
+                    "confirmation",
+                    "execution",
+                    "kill_switch",
+                    "order",
+                    "workflow"
+                ],
                 "type": "object"
             },
             "LogLine": {
@@ -4761,6 +5004,10 @@
                     },
                     "label": {
                         "type": "string"
+                    },
+                    "phone": {
+                        "description": "Phone is to the Polythought app on your phones, while PushOn.",
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -4769,7 +5016,8 @@
                     "enabled",
                     "group",
                     "key",
-                    "label"
+                    "label",
+                    "phone"
                 ],
                 "type": "object"
             },
@@ -4785,11 +5033,16 @@
                         },
                         "type": "array",
                         "uniqueItems": false
+                    },
+                    "pushOn": {
+                        "description": "PushOn says notifications can go to phones now: an admin allows it.",
+                        "type": "boolean"
                     }
                 },
                 "required": [
                     "mailOn",
-                    "notifications"
+                    "notifications",
+                    "pushOn"
                 ],
                 "type": "object"
             },
@@ -5316,6 +5569,39 @@
                 ],
                 "type": "object"
             },
+            "OrderEvent": {
+                "properties": {
+                    "at": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "kind": {
+                        "enum": [
+                            "filled",
+                            "canceled",
+                            "expired",
+                            "failed",
+                            "refused",
+                            "unfilled",
+                            "rested"
+                        ],
+                        "type": "string"
+                    },
+                    "order": {
+                        "$ref": "#/components/schemas/Order"
+                    },
+                    "workflowId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "at",
+                    "kind",
+                    "order",
+                    "workflowId"
+                ],
+                "type": "object"
+            },
             "OrderFill": {
                 "properties": {
                     "dollars": {
@@ -5366,6 +5652,33 @@
                 },
                 "required": [
                     "orders"
+                ],
+                "type": "object"
+            },
+            "Pairing": {
+                "properties": {
+                    "code": {
+                        "description": "Code is what to type in the app, in groups of four.",
+                        "type": "string"
+                    },
+                    "expiresAt": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "qr": {
+                        "description": "QR is what the QR code says: polythought://pair?server=\u003caddress\u003e\u0026code=\u003ccode\u003e.",
+                        "type": "string"
+                    },
+                    "server": {
+                        "description": "Server is this server's address, to type in the app with the code.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "expiresAt",
+                    "qr",
+                    "server"
                 ],
                 "type": "object"
             },
@@ -6036,6 +6349,56 @@
                 ],
                 "type": "object"
             },
+            "PublicVersion": {
+                "properties": {
+                    "compatibility": {
+                        "description": "Compatibility is the level of the API apps are built against, from 1.",
+                        "type": "integer"
+                    },
+                    "version": {
+                        "description": "Version is as its release was tagged, such as 0.1.2; dev for a build no release\nstamped.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "compatibility",
+                    "version"
+                ],
+                "type": "object"
+            },
+            "PushTargetRequest": {
+                "properties": {
+                    "auth": {
+                        "description": "Auth is its auth secret, 16 bytes, in base64url.",
+                        "type": "string"
+                    },
+                    "endpoint": {
+                        "description": "Endpoint is the UnifiedPush endpoint the distributor gave, for unifiedpush: an https\nURL of at most 2048 characters, with no user or password in it.",
+                        "type": "string"
+                    },
+                    "kind": {
+                        "enum": [
+                            "fcm",
+                            "unifiedpush"
+                        ],
+                        "type": "string"
+                    },
+                    "p256dh": {
+                        "description": "P256DH is the phone's public key for alerts, an uncompressed P-256 point of 65\nbytes, in base64url, as Web Push gives it.",
+                        "type": "string"
+                    },
+                    "token": {
+                        "description": "Token is the app's FCM registration token, for fcm.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "auth",
+                    "kind",
+                    "p256dh"
+                ],
+                "type": "object"
+            },
             "RegisterRequest": {
                 "properties": {
                     "email": {
@@ -6409,7 +6772,10 @@
                         "type": "boolean"
                     },
                     "enabled": {
-                        "description": "Enabled switches it on Telegram, Email by mail; at least one is given.",
+                        "description": "Enabled switches it on Telegram, Email by mail, Phone on your phones; at least one is\ngiven.",
+                        "type": "boolean"
+                    },
+                    "phone": {
                         "type": "boolean"
                     }
                 },
@@ -6656,6 +7022,10 @@
                     "realized": {
                         "type": "string"
                     },
+                    "today": {
+                        "$ref": "#/components/schemas/TodayTotal",
+                        "description": "Today adds up the workflows' profits today, since DayStart."
+                    },
                     "unpriced": {
                         "type": "integer"
                     },
@@ -6679,11 +7049,29 @@
                     "positions",
                     "profit",
                     "realized",
+                    "today",
                     "unpriced",
                     "unrealized",
                     "volume",
                     "wins",
                     "workflows"
+                ],
+                "type": "object"
+            },
+            "StepUpChallenge": {
+                "properties": {
+                    "expiresAt": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "nonce": {
+                        "description": "Nonce is signed into one request, once, before ExpiresAt.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "expiresAt",
+                    "nonce"
                 ],
                 "type": "object"
             },
@@ -7212,6 +7600,48 @@
                         "description": "Workflow is the graph, not saved, whose trigger to read; left out, the saved one's."
                     }
                 },
+                "type": "object"
+            },
+            "TodayProfit": {
+                "properties": {
+                    "from": {
+                        "description": "From is when it counts from: the check closest to midnight, or its first order or its\npaper account's reset, if that was today.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "known": {
+                        "description": "Known is false where its profit as the day started was not kept, as on the first day\nafter an upgrade or with the server off at midnight, or a position has no price now.\nProfit and From are absent then.",
+                        "type": "boolean"
+                    },
+                    "profit": {
+                        "example": "3.1",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "known"
+                ],
+                "type": "object"
+            },
+            "TodayTotal": {
+                "properties": {
+                    "known": {
+                        "description": "Known is false when that of any of the workflows added up is not known. Profit is\nabsent then.",
+                        "type": "boolean"
+                    },
+                    "profit": {
+                        "example": "3.1",
+                        "type": "string"
+                    },
+                    "unknown": {
+                        "description": "the workflows whose profit today is not known",
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "known",
+                    "unknown"
+                ],
                 "type": "object"
             },
             "TradeArchiveStatus": {
@@ -8385,6 +8815,32 @@
                 ],
                 "type": "object"
             },
+            "WorkflowEvent": {
+                "properties": {
+                    "at": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "switch": {
+                        "enum": [
+                            "on",
+                            "off",
+                            "hold",
+                            "release"
+                        ],
+                        "type": "string"
+                    },
+                    "workflowId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "at",
+                    "switch",
+                    "workflowId"
+                ],
+                "type": "object"
+            },
             "WorkflowHistoryPage": {
                 "properties": {
                     "nextCursor": {
@@ -8469,11 +8925,24 @@
                     "low": {
                         "$ref": "#/components/schemas/PnLExtreme"
                     },
+                    "mode": {
+                        "description": "Mode is the mode it is set to trade in, before its first order too: live uses real\nmoney. None where it has no node that places orders.",
+                        "enum": [
+                            "paper",
+                            "live",
+                            "none"
+                        ],
+                        "type": "string"
+                    },
                     "name": {
                         "type": "string"
                     },
                     "runs": {
                         "$ref": "#/components/schemas/RunStats"
+                    },
+                    "today": {
+                        "$ref": "#/components/schemas/TodayProfit",
+                        "description": "Today is its profit now less its profit as the day started, in that mode. With Trading."
                     },
                     "trading": {
                         "$ref": "#/components/schemas/TradingResult",
@@ -8483,6 +8952,7 @@
                 "required": [
                     "active",
                     "id",
+                    "mode",
                     "name",
                     "runs"
                 ],
@@ -8553,12 +9023,21 @@
                         "$ref": "#/components/schemas/RunCounts",
                         "description": "Day and Week are all their runs, started in the last day and the last week."
                     },
+                    "dayStart": {
+                        "description": "DayStart is when today started: midnight in TimeZone, the one asked for.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
                     "live": {
                         "$ref": "#/components/schemas/StatsTotals"
                     },
                     "paper": {
                         "$ref": "#/components/schemas/StatsTotals",
                         "description": "Paper and Live add up the workflows trading in each mode, never one into the other."
+                    },
+                    "timeZone": {
+                        "example": "Europe/London",
+                        "type": "string"
                     },
                     "traders": {
                         "description": "Traders are what copying each trader came to across the workflows, in each mode,\nthe most profitable first, copied from no one last.",
@@ -8582,8 +9061,10 @@
                 "required": [
                     "at",
                     "day",
+                    "dayStart",
                     "live",
                     "paper",
+                    "timeZone",
                     "traders",
                     "week",
                     "workflows"
@@ -8668,6 +9149,11 @@
         "securitySchemes": {
             "APIToken": {
                 "description": "Personal API token: Authorization: Bearer pt_...",
+                "scheme": "bearer",
+                "type": "http"
+            },
+            "DeviceToken": {
+                "description": "A phone's access token, from the companion app's sign-in: Authorization: Bearer pd_... It reads as the user, but sees personal settings only where the user lets agents and tokens see them, and never the admin's pages. It does what lowers risk; approving a held action, turning the kill switch off, and switching on or running a workflow also need a step-up signature (POST /devices/challenge). Everything else is done at a browser.",
                 "scheme": "bearer",
                 "type": "http"
             },
@@ -10925,6 +11411,16 @@
         "/admin/stats": {
             "get": {
                 "operationId": "getInstanceStats",
+                "parameters": [
+                    {
+                        "description": "The time zone whose midnight starts today, by its IANA name; UTC unless given",
+                        "in": "query",
+                        "name": "tz",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "content": {
@@ -10935,6 +11431,16 @@
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input: no such time zone"
                     },
                     "401": {
                         "content": {
@@ -10983,6 +11489,14 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "description": "The time zone whose midnight starts today, by its IANA name; UTC unless given",
+                        "in": "query",
+                        "name": "tz",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
@@ -10995,6 +11509,16 @@
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input: no such time zone"
                     },
                     "401": {
                         "content": {
@@ -14723,16 +15247,297 @@
                 ]
             }
         },
+        "/devices/challenge": {
+            "post": {
+                "description": "Single use, for a minute. The phone signs, with the key it registered, six lines joined by a line feed (0x0A), with none after the last: polythought-step-up-v1; the server's origin, from the address the app reaches it at, as scheme://host with :port only when it is not the scheme's default, in lower case, with no path or slash at the end (such as https://polythought.example.com); the request's method in capitals; its path with its query exactly as sent; the SHA-256 of its body bytes in lower-case hex (of no bytes for no body); this nonce. ECDSA P-256 with SHA-256; the signature in ASN.1 DER, or as the 64 bytes of r and s, in standard base64. It sends the request with the headers Polythought-Nonce and Polythought-Signature. The nonce is burnt whether or not the signature verifies.",
+                "operationId": "deviceChallenge",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StepUpChallenge"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: not a phone"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "rate_limited"
+                    }
+                },
+                "security": [
+                    {
+                        "DeviceToken": []
+                    }
+                ],
+                "summary": "A nonce for a step-up signature",
+                "tags": [
+                    "devices"
+                ]
+            }
+        },
+        "/devices/login": {
+            "post": {
+                "description": "The companion app's sign-in, by the rules and limits of the browser's: verified and enabled accounts only. It sets no cookie: the phone gets tokens of its own. A new phone is refused once the account has as many as the server allows. The owner is told of each new phone.",
+                "operationId": "deviceLogin",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DeviceLoginRequest",
+                                "summary": "body",
+                                "description": "Credentials and the phone"
+                            }
+                        }
+                    },
+                    "description": "Credentials and the phone",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DeviceTokens"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_credentials"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "user_disabled, or email_not_verified"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "device_limit"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "rate_limited"
+                    }
+                },
+                "summary": "Sign a phone in",
+                "tags": [
+                    "devices"
+                ]
+            }
+        },
+        "/devices/pair": {
+            "post": {
+                "operationId": "pairDevice",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DevicePairRequest",
+                                "summary": "body",
+                                "description": "The code and the phone"
+                            }
+                        }
+                    },
+                    "description": "The code and the phone",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DeviceTokens"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input, or invalid_pairing_code: wrong, used or expired"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "user_disabled"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "device_limit"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "rate_limited"
+                    }
+                },
+                "summary": "Pair a phone",
+                "tags": [
+                    "devices"
+                ]
+            }
+        },
+        "/devices/refresh": {
+            "post": {
+                "description": "The refresh token works once: the answer has a new one. A phone that never had the answer may send the same token again within a minute of its first use, while none of the tokens it gave was used: the new answer replaces them. Any other second use, or a use of a token so replaced, signs the phone out, as one of the two was a copy. A phone stays signed in while it refreshes within the server's window, 30 days unless an admin set another.",
+                "operationId": "refreshDevice",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DeviceRefreshRequest",
+                                "summary": "body",
+                                "description": "The refresh token"
+                            }
+                        }
+                    },
+                    "description": "The refresh token",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DeviceTokens"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated: used, expired or signed out; sign in again"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "rate_limited: the refresh token is left unused; try again later"
+                    }
+                },
+                "summary": "Refresh a phone's tokens",
+                "tags": [
+                    "devices"
+                ]
+            }
+        },
         "/events": {
             "get": {
-                "description": "A text/event-stream. Every finished execution of the user's workflows arrives as an \"execution\" event, its data an ExecutionEvent without item samples. Comment lines keep the stream open. A user holds a few streams at most; opening another closes their oldest.",
+                "description": "A text/event-stream of what happens to the signed-in user's workflows and account, theirs alone. Each event is named for its kind, its data JSON: \"execution\", an execution that finished, an ExecutionEvent without item samples; \"confirmation\", a held action asked, decided, carried out or expired, a ConfirmationEvent; \"order\", an order placed or changed after, an OrderEvent; \"kill_switch\", the kill switch on or off, a KillSwitchEvent; \"workflow\", a workflow switched on or off, held off or released, a WorkflowEvent. LiveEvents lists them. Comment lines keep the stream open. A user holds a few streams at most; opening another closes their oldest.",
                 "operationId": "streamEvents",
                 "responses": {
                     "200": {
                         "content": {
                             "text/event-stream": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ExecutionEvent"
+                                    "$ref": "#/components/schemas/LiveEvents"
                                 }
                             }
                         },
@@ -14755,6 +15560,9 @@
                     },
                     {
                         "APIToken": []
+                    },
+                    {
+                        "DeviceToken": []
                     }
                 ],
                 "summary": "Live events",
@@ -15977,7 +16785,7 @@
                                 }
                             }
                         },
-                        "description": "forbidden: not from a browser session"
+                        "description": "forbidden: a token; step_up_required or step_up_invalid: a phone's request unsigned, or its signature refused"
                     },
                     "404": {
                         "content": {
@@ -16003,6 +16811,9 @@
                 "security": [
                     {
                         "SessionCookie": []
+                    },
+                    {
+                        "DeviceToken": []
                     }
                 ],
                 "summary": "Confirm a live action",
@@ -16054,7 +16865,7 @@
                                 }
                             }
                         },
-                        "description": "forbidden: not from a browser session"
+                        "description": "forbidden: a token"
                     },
                     "404": {
                         "content": {
@@ -16080,6 +16891,9 @@
                 "security": [
                     {
                         "SessionCookie": []
+                    },
+                    {
+                        "DeviceToken": []
                     }
                 ],
                 "summary": "Refuse a live action",
@@ -16140,6 +16954,381 @@
                 "summary": "Set your dashboard",
                 "tags": [
                     "me"
+                ]
+            }
+        },
+        "/me/devices": {
+            "get": {
+                "operationId": "listDevices",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DeviceList"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: a token"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "DeviceToken": []
+                    }
+                ],
+                "summary": "Your phones",
+                "tags": [
+                    "devices"
+                ]
+            }
+        },
+        "/me/devices/pairing": {
+            "post": {
+                "operationId": "createPairing",
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Pairing"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: not at a browser"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Connect a phone",
+                "tags": [
+                    "devices"
+                ]
+            }
+        },
+        "/me/devices/{id}": {
+            "delete": {
+                "operationId": "revokeDevice",
+                "parameters": [
+                    {
+                        "description": "Device ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: another phone, or a token"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "DeviceToken": []
+                    }
+                ],
+                "summary": "Sign a phone out",
+                "tags": [
+                    "devices"
+                ]
+            }
+        },
+        "/me/devices/{id}/push": {
+            "delete": {
+                "description": "Only the phone itself, with its own token. A phone that takes none already is no error.",
+                "operationId": "removeDevicePush",
+                "parameters": [
+                    {
+                        "description": "Device ID: the phone's own",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: not this phone"
+                    }
+                },
+                "security": [
+                    {
+                        "DeviceToken": []
+                    }
+                ],
+                "summary": "Turn alerts off for this phone",
+                "tags": [
+                    "devices"
+                ]
+            },
+            "put": {
+                "description": "Only the phone itself, with its own token: never a browser, an API token or another phone. One target for each phone: an FCM token, sent to through the push relay, or a UnifiedPush endpoint, sent to straight. Each alert is sealed with Web Push encryption (RFC 8291, aes128gcm) to p256dh and auth. Where an endpoint points is checked again as each alert goes. The phone registers again whenever its token or endpoint changes. Revoking the phone drops its target.",
+                "operationId": "setDevicePush",
+                "parameters": [
+                    {
+                        "description": "Device ID: the phone's own",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PushTargetRequest",
+                                "summary": "body",
+                                "description": "Where the phone takes alerts"
+                            }
+                        }
+                    },
+                    "description": "Where the phone takes alerts",
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: not this phone"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found: signed out"
+                    }
+                },
+                "security": [
+                    {
+                        "DeviceToken": []
+                    }
+                ],
+                "summary": "Turn alerts on for this phone",
+                "tags": [
+                    "devices"
+                ]
+            }
+        },
+        "/me/devices/{id}/push/test": {
+            "post": {
+                "description": "At a browser to any of your phones that take alerts, or from a phone to itself. It is sent at once and never tried again: 204 says the phone's push service took it, which FCM, the relay or the endpoint does before the phone has it. A phone takes 3 at once, then one a minute.",
+                "operationId": "testDevicePush",
+                "parameters": [
+                    {
+                        "description": "Device ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: another phone, or a token; push_off: an admin turned alerts to phones off"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "not_found: no phone of yours takes alerts by this ID"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "rate_limited"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "push_failed: the message says why"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    },
+                    {
+                        "DeviceToken": []
+                    }
+                ],
+                "summary": "Send a test alert to a phone",
+                "tags": [
+                    "devices"
                 ]
             }
         },
@@ -16292,6 +17481,16 @@
                         },
                         "description": "unauthenticated"
                     },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "step_up_required or step_up_invalid: a phone turning it off unsigned, or its signature refused"
+                    },
                     "409": {
                         "content": {
                             "application/json": {
@@ -16309,6 +17508,9 @@
                     },
                     {
                         "APIToken": []
+                    },
+                    {
+                        "DeviceToken": []
                     }
                 ],
                 "summary": "Stop or resume live trading",
@@ -17174,11 +18376,11 @@
                             "schema": {
                                 "$ref": "#/components/schemas/SetNotificationRequest",
                                 "summary": "body",
-                                "description": "On or off, on Telegram or by mail"
+                                "description": "On or off, on Telegram, by mail or on your phones"
                             }
                         }
                     },
-                    "description": "On or off, on Telegram or by mail",
+                    "description": "On or off, on Telegram, by mail or on your phones",
                     "required": true
                 },
                 "responses": {
@@ -18217,6 +19419,27 @@
                 "summary": "Revoke an API token",
                 "tags": [
                     "tokens"
+                ]
+            }
+        },
+        "/version": {
+            "get": {
+                "operationId": "getPublicVersion",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PublicVersion"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "summary": "The server's version, for apps",
+                "tags": [
+                    "meta"
                 ]
             }
         },
@@ -20146,6 +21369,16 @@
         "/workflows/stats": {
             "get": {
                 "operationId": "getWorkflowsStats",
+                "parameters": [
+                    {
+                        "description": "The time zone whose midnight starts today, by its IANA name, such as Europe/London; UTC unless given",
+                        "in": "query",
+                        "name": "tz",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "content": {
@@ -20156,6 +21389,16 @@
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input: no such time zone"
                     },
                     "401": {
                         "content": {
@@ -20437,6 +21680,16 @@
                         },
                         "description": "unauthenticated"
                     },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "step_up_required or step_up_invalid: a phone's request unsigned, or its signature refused"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -20464,6 +21717,9 @@
                     },
                     {
                         "APIToken": []
+                    },
+                    {
+                        "DeviceToken": []
                     }
                 ],
                 "summary": "Activate a workflow",
@@ -20812,6 +22068,9 @@
                     },
                     {
                         "APIToken": []
+                    },
+                    {
+                        "DeviceToken": []
                     }
                 ],
                 "summary": "Cancel a backtest",
@@ -21425,6 +22684,9 @@
                     },
                     {
                         "APIToken": []
+                    },
+                    {
+                        "DeviceToken": []
                     }
                 ],
                 "summary": "Deactivate a workflow",
@@ -21660,6 +22922,9 @@
                     },
                     {
                         "APIToken": []
+                    },
+                    {
+                        "DeviceToken": []
                     }
                 ],
                 "summary": "Cancel a waiting execution",
@@ -22496,6 +23761,9 @@
                     },
                     {
                         "APIToken": []
+                    },
+                    {
+                        "DeviceToken": []
                     }
                 ],
                 "summary": "Cancel a resting order",
@@ -22815,6 +24083,16 @@
                         },
                         "description": "unauthenticated"
                     },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "step_up_required or step_up_invalid: a phone's request unsigned, or its signature refused"
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -22842,6 +24120,9 @@
                     },
                     {
                         "APIToken": []
+                    },
+                    {
+                        "DeviceToken": []
                     }
                 ],
                 "summary": "Run a workflow now",

@@ -4,7 +4,7 @@ MOCKERY       ?= $(GO) run github.com/vektra/mockery/v3@v3.8.1 --config tools/mo
 SWAG          ?= $(GO) run github.com/swaggo/swag/v2/cmd/swag@v2.0.0-rc6
 GOVULNCHECK   ?= $(GO) run golang.org/x/vuln/cmd/govulncheck@v1.9.0
 # pnpm, installed itself (D423): Node no longer brings corepack. Whatever version is
-# installed, it runs the one web/package.json and docs/package.json pin, as their
+# installed, it runs the one web/, docs/ and mobile/ pin in package.json, as their
 # packageManager says, fetching it the first time.
 PNPM          ?= pnpm
 
@@ -110,10 +110,11 @@ examples: ## Vet, lint and test the example plugin, a module of its own (D360) t
 	cd examples/plugins/movers && $(GO) vet ./... && $(GOLANGCI_LINT) run ./... && $(GO) test -count=1 ./...
 
 .PHONY: vulncheck
-vulncheck: ## Known vulnerabilities the Go code reaches, and those of what the app and the docs ship (network)
+vulncheck: ## Known vulnerabilities the Go code reaches, and those of what the UI, the docs and the Android app ship (network)
 	$(GOVULNCHECK) ./...
 	$(PNPM) --dir web audit --prod
 	$(PNPM) --dir docs audit --prod
+	$(PNPM) --dir mobile audit --prod
 
 .PHONY: test-all
 test-all: test test-db test-integration ## Unit, database and live tests
@@ -173,7 +174,7 @@ api-spec: ## Regenerate api/openapi.json from the handler annotations
 	@tmp="$$(mktemp -d)"; \
 	$(SWAG_INIT) "$$tmp" && mkdir -p $(dir $(API_SPEC)) && mv "$$tmp/swagger.json" $(API_SPEC); \
 	status=$$?; rm -rf "$$tmp"; \
-	if [ $$status -eq 0 ]; then echo "updated $(API_SPEC); run make web-api to update the UI's types"; fi; \
+	if [ $$status -eq 0 ]; then echo "updated $(API_SPEC); run make web-api mobile-types to update the UI's and the Android app's types"; fi; \
 	exit $$status
 
 .PHONY: api-check
@@ -259,6 +260,63 @@ sdk-types-check: ## Fail if the code SDK or the node declarations do not type-ch
 .PHONY: web-build
 web-build: ## Build the UI into web/dist
 	$(PNPM) --dir web build
+
+## Android app (mobile/, needs Node 22.13 or newer and pnpm; mobile-build also JDK 17 and the Android SDK)
+
+# The processors the APK is built for; arm64-v8a alone builds faster, for a phone.
+MOBILE_ABIS ?= arm64-v8a,x86_64
+# What Gradle runs with: shrinking a release build takes more memory than the template gives.
+MOBILE_GRADLE := EXPO_NO_TELEMETRY=1 ./gradlew --console=plain -Dorg.gradle.jvmargs='-Xmx4g -XX:MaxMetaspaceSize=1g'
+MOBILE_APKS   := mobile/android/app/build/outputs/apk
+# Signed with the debug key, which anyone has: its name says so, so nobody takes it for a release.
+MOBILE_APK    := $(MOBILE_APKS)/polythought-debug-key.apk
+# A release's, before it is signed: nothing installs it.
+MOBILE_UNSIGNED := $(MOBILE_APKS)/polythought-unsigned.apk
+# As app.config.ts reads it: v1.2.3 is 1.2.3, and none is this checkout's own.
+MOBILE_VERSION = $(or $(patsubst v%,%,$(POLYTHOUGHT_APP_VERSION)),0.0.0-dev)
+MOBILE_SDK    := test -d "$$ANDROID_HOME" || { echo "ANDROID_HOME is not the Android SDK's directory: see mobile/README.md"; exit 1; }
+
+.PHONY: mobile-install
+mobile-install: ## Install the Android app's dependencies
+	$(PNPM) --dir mobile install --frozen-lockfile
+
+.PHONY: mobile-types
+mobile-types: ## Regenerate the Android app's API types from api/openapi.json
+	$(PNPM) --dir mobile gen:api
+
+.PHONY: mobile-check
+mobile-check: ## Android app typecheck, lint, format, API types up to date, tests
+	$(PNPM) --dir mobile check
+
+.PHONY: mobile-build
+mobile-build: ## Generate mobile/android, test the native modules and build an APK to try on a phone, signed with the debug key
+	@$(MOBILE_SDK)
+	CI=1 EXPO_NO_TELEMETRY=1 POLYTHOUGHT_APP_RELEASE= $(PNPM) --dir mobile native
+	cd mobile/android && POLYTHOUGHT_APP_RELEASE= $(MOBILE_GRADLE) -PreactNativeArchitectures=$(MOBILE_ABIS) \
+		:device-key:testDebugUnitTest :http-client:testDebugUnitTest :qr-scanner:testDebugUnitTest :app:assembleRelease
+	$(MAKE) --no-print-directory mobile-dependencies
+	mobile/scripts/check-apk.sh $(MOBILE_APKS)/release/app-release.apk "$(MOBILE_VERSION)-debug-key" debug
+	cp $(MOBILE_APKS)/release/app-release.apk $(MOBILE_APK)
+
+.PHONY: mobile-release
+mobile-release: ## Build the APK of a release (POLYTHOUGHT_APP_VERSION, such as v1.2.3), unsigned, for mobile/scripts/sign-apk.sh
+	@$(MOBILE_SDK)
+	CI=1 EXPO_NO_TELEMETRY=1 POLYTHOUGHT_APP_RELEASE=1 $(PNPM) --dir mobile native
+	cd mobile/android && POLYTHOUGHT_APP_RELEASE=1 $(MOBILE_GRADLE) -PreactNativeArchitectures=$(MOBILE_ABIS) :app:assembleRelease
+	$(MAKE) --no-print-directory mobile-dependencies
+	mobile/scripts/check-apk.sh $(MOBILE_APKS)/release/app-release-unsigned.apk "$(MOBILE_VERSION)" none
+	cp $(MOBILE_APKS)/release/app-release-unsigned.apk $(MOBILE_UNSIGNED)
+
+# Google's packages that report usage, or pull in ones that do.
+MOBILE_REFUSED := com\.google\.(mlkit|firebase|android\.(gms|play|datatransport))
+
+.PHONY: mobile-dependencies
+mobile-dependencies: ## Fail if the Android app would ship ML Kit, Play services or Firebase (after mobile-build)
+	cd mobile/android && $(MOBILE_GRADLE) -q :app:dependencies --configuration releaseRuntimeClasspath > build/dependencies.txt
+	@# The scanner's own library is there, so the list is not empty for another reason.
+	@grep -q 'com\.google\.zxing:core' mobile/android/build/dependencies.txt
+	@if grep -E '$(MOBILE_REFUSED)' mobile/android/build/dependencies.txt; then \
+		echo "the app would ship the packages above, which report to Google"; exit 1; fi
 
 ## Docs site (docs/, needs Node 26 and pnpm)
 

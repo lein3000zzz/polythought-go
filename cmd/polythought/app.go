@@ -32,6 +32,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/adapters/tscompiler"
 	weatheradapter "github.com/lein3000zzz/polythought-go/internal/adapters/weather"
 	"github.com/lein3000zzz/polythought-go/internal/adapters/webhook"
+	"github.com/lein3000zzz/polythought-go/internal/adapters/webpush"
 	"github.com/lein3000zzz/polythought-go/internal/buildinfo"
 	"github.com/lein3000zzz/polythought-go/internal/config"
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
@@ -279,9 +280,30 @@ func (a *app) init(ctx context.Context) error {
 	}, a.util.Logger), a.cfg.PublicURL, a.util.Logger,
 		mail.WithNotifications(postgres.NewUsers(a.db), func() bool { return a.settings.Current().Bool(config.KeyMailNotifications) }))
 
+	// Alerts for phones, each sealed for its phone: through the push relay to FCM, the
+	// server registering with it as it first sends, or to a UnifiedPush endpoint the phone
+	// gave, guarded as webhooks are.
+	pushSender, err := webpush.New(a.util, webpush.Config{
+		RelayURL:     func() string { return a.settings.Current().String(config.KeyPushRelayURL) },
+		Registration: func() string { return a.settings.Current().String(config.KeyPushRegistration) },
+		Save: func(ctx context.Context, saved string) error {
+			return a.settings.Keep(ctx, config.KeyPushRegistration, saved)
+		},
+		AllowPrivate: func() bool { return a.settings.Current().Bool(config.KeyWebhookAllowPrivate) },
+		Proxy:        func() string { return a.settings.Current().String(config.KeyOutboundProxy) },
+	})
+	if err != nil {
+		return err
+	}
+
 	a.notify = notify.New(a.telegram, postgres.NewNotificationPrefs(a.db), postgres.NewWorkflows(a.db), a.cfg.PublicURL, a.util.Logger,
 		notify.WithMail(a.mail), notify.WithMarkets(pmc.reader), notify.WithAdmins(postgres.NewUsers(a.db)),
-		notify.WithConfirmAsker(a.telegram))
+		notify.WithConfirmAsker(a.telegram),
+		notify.WithPhone(notify.PhoneDeps{
+			Targets: postgres.NewPushTargets(a.db, a.box), Sender: pushSender, Users: postgres.NewUsers(a.db),
+			On:    func() bool { return a.settings.Current().Bool(config.KeyPushEnabled) },
+			Tests: ratelimit.NewMemory(time.Minute, 3), // per phone: 3 test alerts, then one a minute
+		}))
 
 	// Whether Polymarket takes orders from here (D186); serve checks it every 6 hours.
 	a.geoblock = geoblock.New(pmc.geoblock, a.util.Logger)
@@ -352,6 +374,12 @@ func (a *app) init(ctx context.Context) error {
 	a.telegram.UseAnswers(a.waits)
 	a.telegram.UseConfirmations(a.confirmations)
 
+	// Phones name the server in what they sign to step a request up.
+	origin, err := auth.StepUpOrigin(a.cfg.PublicURL)
+	if err != nil {
+		return err
+	}
+
 	a.auth, err = auth.New(authConfig(a.settings.Current()), auth.Repositories{
 		Users:        postgres.NewUsers(a.db),
 		Sessions:     postgres.NewSessions(a.db),
@@ -359,6 +387,7 @@ func (a *app) init(ctx context.Context) error {
 		Invites:      postgres.NewInvites(a.db),
 		EmailTokens:  postgres.NewEmailTokens(a.db),
 		JoinRequests: postgres.NewJoinRequests(a.db),
+		Devices:      postgres.NewDevices(a.db),
 		Tx:           a.db,
 	},
 		crypto.NewArgon2id(crypto.DefaultArgon2Params),
@@ -386,6 +415,12 @@ func (a *app) init(ctx context.Context) error {
 				a.mcp.EndedToken(id)
 			}
 		}),
+		// Each new phone is told to its owner, and a phone signed out ends its event streams.
+		auth.WithDeviceNotifier(a.notify),
+		auth.WithDeviceEnded(func(_ context.Context, id domain.DeviceID) { a.events.EndDevice(id) }),
+		auth.WithStepUpOrigin(origin),
+		// A nonce per approval from a phone: 30 at once, then one every 2 s per phone.
+		auth.WithChallengeLimiter(ratelimit.NewMemory(2*time.Second, 30)),
 	)
 	if err != nil {
 		return err
@@ -550,6 +585,8 @@ func authConfig(s *settings.Snapshot) auth.Config {
 	cfg.Requests = s.Bool(config.KeyRequests)
 	cfg.RequestDeniedMail = s.Bool(config.KeyRequestDeniedMail)
 	cfg.AgentPasswords = s.Bool(config.KeyMCPAgentPasswords)
+	cfg.DeviceIdleTTL = s.Duration(config.KeyDeviceIdleTTL)
+	cfg.MaxDevices = s.Int(config.KeyMaxDevices)
 
 	return cfg
 }
@@ -1267,10 +1304,16 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 	}
 	a.nodeMemory = postgres.NewNodeMemory(a.db)
 
+	// The live event stream users' open apps listen to: executions, held actions, orders,
+	// kill switches and workflows switched.
+	if a.events, err = events.NewHub(a.util); err != nil {
+		return err
+	}
+
 	// Tokens' and agents' live actions wait for their users where they say so (D406).
 	a.confirmations = confirmations.New(postgres.NewConfirmations(a.db), postgres.NewUsers(a.db), a.util.Logger,
 		confirmations.WithExpiry(func() time.Duration { return a.settings.Current().Duration(config.KeyMCPConfirmFor) }),
-		confirmations.WithNotifier(a.notify))
+		confirmations.WithNotifier(a.notify), confirmations.WithEvents(a.events))
 	a.util.OnShutdown(a.confirmations.Wait)
 
 	// Who switched each workflow and why (D433).
@@ -1290,17 +1333,19 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		History:     a.history,
 		// Throttle and Only new may count an item once an order placed for it fills.
 		Claims: a.nodeMemory,
+		Events: a.events,
 	})
 
 	// How the workflows are doing together, for their cards, the dashboard and agents
 	// (D429), each its highest and lowest sampled (D430); every user's, for admins (D431).
 	a.stats = stats.New(stats.Deps{
 		Workflows: postgres.NewWorkflows(a.db), Runs: postgres.NewExecutions(a.db), Trading: a.trading,
-		Extremes: postgres.NewPnLExtremes(a.db), Owners: ledger, Users: postgres.NewUsers(a.db), Logger: a.util.Logger,
+		Extremes: postgres.NewPnLExtremes(a.db), Marks: postgres.NewPnLMarks(a.db), Owners: ledger, Users: postgres.NewUsers(a.db), Logger: a.util.Logger,
 		IsTrigger: func(nodeType string) bool {
 			_, ok := a.registry.Trigger(nodeType)
 			return ok
 		},
+		PlacesOrders: func(w domain.Workflow) bool { return nodes.PlacesOrders(a.registry, w) },
 	})
 
 	a.taskAgents = tasks.NewPresence(func() time.Duration { return a.settings.Current().Duration(config.KeyMCPTaskSeen) }, time.Now)
@@ -1402,10 +1447,6 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 
 	executions := postgres.NewExecutions(a.db)
 
-	if a.events, err = events.NewHub(a.util); err != nil {
-		return err
-	}
-
 	// A task kept wakes its owner's waiting agents (D386).
 	waitRecords := tasks.Announcing(postgres.NewWaits(a.db), a.taskAgents)
 	codeGate := auth.CodeGate{
@@ -1468,7 +1509,7 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 		workflows.WithCredentials(paramsWhere(a.registry, func(p engine.ParamSpec) bool { return p.Kind == engine.ParamCredential })),
 		// A workflow that places orders needs its mode's scope too (D399).
 		workflows.WithTradeScope(tradeScope),
-		workflows.WithConfirmations(a.confirmations), workflows.WithHistory(a.history),
+		workflows.WithConfirmations(a.confirmations), workflows.WithHistory(a.history), workflows.WithSwitchEvents(a.events),
 		// A workflow whose triggers start it too often is paused (D435).
 		workflows.WithRunCap(func() int { return a.settings.Current().Int(config.KeyMaxRunsPerHour) }),
 		// Test runs, which change nothing real: each in a sandbox of its own, its orders on

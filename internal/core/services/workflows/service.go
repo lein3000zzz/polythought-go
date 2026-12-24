@@ -93,12 +93,14 @@ type Service struct {
 	switchOn   []SwitchOnCheck     // optional: without them, a workflow naming a dataset or model gone fails as it runs
 	confirm    Confirmer           // optional: without it, tokens' and agents' live actions go ahead at once
 	history    History             // optional: without it, no switch is kept
-	runCap     *RunCap             // optional: without it, triggers run as often as they fire
-	tests      *TestRuns           // optional: without it, there are no test runs
-	testCap    *testCap
-	limits     func() Limits
-	log        logging.Logger
-	now        func() time.Time
+	// switchEvents tells open apps of each switch; optional.
+	switchEvents SwitchEvents
+	runCap       *RunCap   // optional: without it, triggers run as often as they fire
+	tests        *TestRuns // optional: without it, there are no test runs
+	testCap      *testCap
+	limits       func() Limits
+	log          logging.Logger
+	now          func() time.Time
 }
 
 type Option func(*Service)
@@ -481,9 +483,27 @@ func WithHistory(h History) Option {
 	return func(s *Service) { s.history = h }
 }
 
-func (s *Service) switched(ctx context.Context, sw domain.Switch) {
+// SwitchEvents tells the owner's open apps a workflow of theirs was switched on or off,
+// held off or released: the live event stream. It must not block.
+type SwitchEvents interface {
+	WorkflowSwitched(owner domain.UserID, workflow domain.WorkflowID, kind domain.SwitchKind, at time.Time)
+}
+
+// WithSwitchEvents tells the owners' open apps of each workflow switched on or off, held
+// off or released, as it happens.
+func WithSwitchEvents(e SwitchEvents) Option {
+	return func(s *Service) { s.switchEvents = e }
+}
+
+// switched keeps one of owner's workflows' switches in its history, and tells their open
+// apps.
+func (s *Service) switched(ctx context.Context, owner domain.UserID, sw domain.Switch) {
 	if s.history != nil {
 		s.history.Switched(ctx, sw)
+	}
+
+	if s.switchEvents != nil {
+		s.switchEvents.WorkflowSwitched(owner, sw.WorkflowID, sw.Kind, s.now())
 	}
 }
 
@@ -749,6 +769,10 @@ func (s *Service) Delete(ctx context.Context, p auth.Principal, id domain.Workfl
 		return err
 	}
 
+	// From here it goes through, though whoever asked stops waiting while its orders are
+	// cancelled: stopped but still there, it would show as on and never run.
+	ctx = context.WithoutCancel(ctx)
+
 	s.supervisor.Stop(id)
 
 	// Deleted, it leaves no live orders behind (D213); its live books stay (D199).
@@ -769,6 +793,11 @@ func (s *Service) Delete(ctx context.Context, p auth.Principal, id domain.Workfl
 
 // Activate starts the workflow's triggers and keeps them running across restarts.
 func (s *Service) Activate(ctx context.Context, p auth.Principal, id domain.WorkflowID) (domain.Workflow, error) {
+	// From a phone, switching on is signed with its key, whatever the workflow trades.
+	if err := p.NeedStepUp(); err != nil {
+		return domain.Workflow{}, err
+	}
+
 	w, err := s.repo.Get(ctx, p.User.ID, id)
 	if err != nil {
 		return domain.Workflow{}, err
@@ -830,7 +859,7 @@ func (s *Service) Activate(ctx context.Context, p auth.Principal, id domain.Work
 	}
 
 	if !w.Active {
-		s.switched(ctx, history.By(p, id, domain.SwitchOn))
+		s.switched(ctx, p.User.ID, history.By(p, id, domain.SwitchOn))
 
 		// Its runs in the last hour counted before it was off count no more (D435).
 		if s.runCap != nil {
@@ -855,7 +884,7 @@ func (s *Service) Deactivate(ctx context.Context, p auth.Principal, id domain.Wo
 	}
 
 	if w.Active {
-		s.switched(ctx, history.By(p, id, domain.SwitchOff))
+		s.switched(ctx, p.User.ID, history.By(p, id, domain.SwitchOff))
 	}
 
 	s.supervisor.Stop(id)
@@ -896,7 +925,7 @@ func (s *Service) StopAll(ctx context.Context, owner domain.UserID) error {
 	}
 
 	for _, id := range ids {
-		s.switched(ctx, history.Itself(id, domain.SwitchOff, "an admin disabled the account"))
+		s.switched(ctx, owner, history.Itself(id, domain.SwitchOff, "an admin disabled the account"))
 		s.supervisor.Stop(id)
 
 		if s.waits != nil {
@@ -958,7 +987,7 @@ func (s *Service) pause(ctx context.Context, w domain.Workflow, reason string) e
 		return err
 	}
 
-	s.switched(ctx, history.Itself(w.ID, domain.SwitchOff, reason))
+	s.switched(ctx, w.OwnerID, history.Itself(w.ID, domain.SwitchOff, reason))
 	s.supervisor.Stop(w.ID)
 
 	if s.waits != nil {
@@ -983,6 +1012,11 @@ func (s *Service) pause(ctx context.Context, w domain.Workflow, reason string) e
 // Market activity cannot be imitated, so those workflows run only when active. Run waits
 // for the execution to finish, which keeps samples of each node's output for inspection.
 func (s *Service) Run(ctx context.Context, p auth.Principal, id domain.WorkflowID, trigger domain.NodeID, call Call) (domain.Execution, error) {
+	// From a phone, running one now is signed with its key, whatever it trades.
+	if err := p.NeedStepUp(); err != nil {
+		return domain.Execution{}, err
+	}
+
 	call = call.normal()
 
 	w, err := s.repo.Get(ctx, p.User.ID, id)

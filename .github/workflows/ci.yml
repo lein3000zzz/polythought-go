@@ -14,8 +14,13 @@ on:
 permissions:
   contents: read
 
+# A label other than ci starts a run that does nothing: it gets a group of its own, so it
+# never cancels the checks of the same pull request. Dependabot opens its pull requests
+# with two labels at once, and the second used to cancel the run the first had started.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ci-${{ github.event.pull_request.number || github.ref }}-${{
+    github.event.action == 'labeled' && github.event.label.name != 'ci' && 'other-label' || 'checks' }}
   cancel-in-progress: true
 
 env:
@@ -136,7 +141,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           # Its newest release, not the runner's cached one: the docs' Astro wants a recent one.
@@ -170,7 +175,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           # Its newest release, not the runner's cached one: the docs' Astro wants a recent one.
@@ -195,6 +200,66 @@ jobs:
         working-directory: docs
       - name: Build, with the Content-Security-Policy
         run: make docs-build
+
+  # The Android app: its checks, then an APK to try on a phone. It is built as a release is,
+  # shrunk and with its JavaScript in it, but signed with the debug key: never one to publish.
+  mobile:
+    name: Mobile
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'ci') ||
+      (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+      - name: pnpm
+        run: npm install --global "pnpm@$(node -p "require('./mobile/package.json').packageManager.replace(/^pnpm@/, '')")"
+      - id: pnpm
+        name: The pnpm store
+        working-directory: mobile
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.path }}
+          key: pnpm-mobile-${{ hashFiles('mobile/pnpm-lock.yaml') }}
+          restore-keys: pnpm-mobile-
+      - run: make mobile-install
+      - name: Typecheck, lint, format, API types up to date, tests
+        run: make mobile-check
+      # What Gradle downloads, kept until the app's packages or native modules change:
+      # android/ itself is generated, so it is not there yet to key on.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            mobile/pnpm-lock.yaml
+            mobile/app.config.ts
+            mobile/modules/*/android/build.gradle
+      # The runner's image brings the Android SDK, at ANDROID_HOME.
+      - name: The native modules' tests and the APK
+        run: make mobile-build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: polythought-debug-key
+          path: mobile/android/app/build/outputs/apk/polythought-debug-key.apk
+          retention-days: 7
+      # As release.yml does it, so a tag is not the first to try: only the key is another,
+      # made here and thrown away. No secret comes near a pull request.
+      - name: The APK of a release, signed with a throwaway key
+        env:
+          POLYTHOUGHT_APP_VERSION: v1.2.3-rc.4
+        run: |
+          make mobile-release
+          mobile/scripts/sign-apk.test.sh mobile/android/app/build/outputs/apk/polythought-unsigned.apk 1.2.3-rc.4
 
   # What is generated and committed, generated again: a difference fails.
   python:
@@ -250,7 +315,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           # Its newest release, not the runner's cached one: the docs' Astro wants a recent one.
@@ -259,5 +324,5 @@ jobs:
       # corepack (D423).
       - name: pnpm
         run: npm install --global "pnpm@$(node -p "require('./web/package.json').packageManager.replace(/^pnpm@/, '')")"
-      - name: govulncheck, and pnpm audit of what the app and the docs ship
+      - name: govulncheck, and pnpm audit of what the UI, the docs and the Android app ship
         run: make vulncheck

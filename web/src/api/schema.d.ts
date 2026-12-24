@@ -1347,6 +1347,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/devices/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A nonce for a step-up signature
+         * @description Single use, for a minute. The phone signs, with the key it registered, six lines joined by a line feed (0x0A), with none after the last: polythought-step-up-v1; the server's origin, from the address the app reaches it at, as scheme://host with :port only when it is not the scheme's default, in lower case, with no path or slash at the end (such as https://polythought.example.com); the request's method in capitals; its path with its query exactly as sent; the SHA-256 of its body bytes in lower-case hex (of no bytes for no body); this nonce. ECDSA P-256 with SHA-256; the signature in ASN.1 DER, or as the 64 bytes of r and s, in standard base64. It sends the request with the headers Polythought-Nonce and Polythought-Signature. The nonce is burnt whether or not the signature verifies.
+         */
+        post: operations["deviceChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign a phone in
+         * @description The companion app's sign-in, by the rules and limits of the browser's: verified and enabled accounts only. It sets no cookie: the phone gets tokens of its own. A new phone is refused once the account has as many as the server allows. The owner is told of each new phone.
+         */
+        post: operations["deviceLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pair a phone */
+        post: operations["pairDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh a phone's tokens
+         * @description The refresh token works once: the answer has a new one. A phone that never had the answer may send the same token again within a minute of its first use, while none of the tokens it gave was used: the new answer replaces them. Any other second use, or a use of a token so replaced, signs the phone out, as one of the two was a copy. A phone stays signed in while it refreshes within the server's window, 30 days unless an admin set another.
+         */
+        post: operations["refreshDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -1356,7 +1433,7 @@ export interface paths {
         };
         /**
          * Live events
-         * @description A text/event-stream. Every finished execution of the user's workflows arrives as an "execution" event, its data an ExecutionEvent without item samples. Comment lines keep the stream open. A user holds a few streams at most; opening another closes their oldest.
+         * @description A text/event-stream of what happens to the signed-in user's workflows and account, theirs alone. Each event is named for its kind, its data JSON: "execution", an execution that finished, an ExecutionEvent without item samples; "confirmation", a held action asked, decided, carried out or expired, a ConfirmationEvent; "order", an order placed or changed after, an OrderEvent; "kill_switch", the kill switch on or off, a KillSwitchEvent; "workflow", a workflow switched on or off, held off or released, a WorkflowEvent. LiveEvents lists them. Comment lines keep the stream open. A user holds a few streams at most; opening another closes their oldest.
          */
         get: operations["streamEvents"];
         put?: never;
@@ -1705,6 +1782,101 @@ export interface paths {
         /** Set your dashboard */
         put: operations["setDashboard"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your phones */
+        get: operations["listDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/devices/pairing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect a phone */
+        post: operations["createPairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Sign a phone out */
+        delete: operations["revokeDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/devices/{id}/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn alerts on for this phone
+         * @description Only the phone itself, with its own token: never a browser, an API token or another phone. One target for each phone: an FCM token, sent to through the push relay, or a UnifiedPush endpoint, sent to straight. Each alert is sealed with Web Push encryption (RFC 8291, aes128gcm) to p256dh and auth. Where an endpoint points is checked again as each alert goes. The phone registers again whenever its token or endpoint changes. Revoking the phone drops its target.
+         */
+        put: operations["setDevicePush"];
+        post?: never;
+        /**
+         * Turn alerts off for this phone
+         * @description Only the phone itself, with its own token. A phone that takes none already is no error.
+         */
+        delete: operations["removeDevicePush"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/devices/{id}/push/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test alert to a phone
+         * @description At a browser to any of your phones that take alerts, or from a phone to itself. It is sent at once and never tried again: 204 says the phone's push service took it, which FCM, the relay or the endpoint does before the phone has it. A phone takes 3 at once, then one a minute.
+         */
+        post: operations["testDevicePush"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2256,6 +2428,23 @@ export interface paths {
         post?: never;
         /** Revoke an API token */
         delete: operations["revokeToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's version, for apps */
+        get: operations["getPublicVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3979,11 +4168,11 @@ export interface components {
             /** Format: date-time */
             decidedAt?: string;
             /**
-             * @description DecidedVia is where you decided it: in the app, on Telegram, or in the agent's own
-             *     window (D409).
+             * @description DecidedVia is where you decided it: in the app, on Telegram, in the agent's own
+             *     window, or on your phone.
              * @enum {string}
              */
-            decidedVia?: "app" | "telegram" | "agent";
+            decidedVia?: "app" | "telegram" | "agent" | "phone";
             /**
              * @description Detail is what it changes, a line each, such as a workflow's nodes and settings
              *     against the graph it has (A3).
@@ -4001,6 +4190,11 @@ export interface components {
             /** @description What says what it does, such as Run "Spread watch" by hand, which trades live. */
             what: string;
             workflowId?: string;
+        };
+        ConfirmationEvent: {
+            /** @enum {string} */
+            change: "asked" | "decided" | "finished" | "expired";
+            confirmation: components["schemas"]["Confirmation"];
         };
         ConfirmationList: {
             confirmations: components["schemas"]["Confirmation"][];
@@ -4300,6 +4494,64 @@ export interface components {
             /** @description Limit is what each may take. */
             limit: number;
         };
+        Device: {
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Current says it is the phone asking. */
+            current: boolean;
+            id: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            /** @description Name is what the phone calls itself, such as Pixel 9. */
+            name: string;
+            /** @enum {string} */
+            platform: "android" | "ios";
+            /**
+             * @description Push is how it takes alerts: off until the app turns them on; fcm through Firebase
+             *     Cloud Messaging and the push relay; unifiedpush through a distributor app, such as
+             *     ntfy. Its token or endpoint is never shown.
+             * @enum {string}
+             */
+            push: "off" | "fcm" | "unifiedpush";
+        };
+        DeviceList: {
+            devices: components["schemas"]["Device"][];
+        };
+        DeviceLoginRequest: {
+            email: string;
+            /** @description Name is what the phone calls itself, such as Pixel 9: at most 64 characters. */
+            name: string;
+            password: string;
+            /** @enum {string} */
+            platform: "android" | "ios";
+            /**
+             * @description SigningKey is the phone's ECDSA P-256 public key from its hardware keystore, SPKI
+             *     DER in standard base64: what its step-up signatures are verified against. The app
+             *     makes a key for each account it signs in to, and never registers one key twice.
+             */
+            signingKey: string;
+        };
+        DevicePairRequest: {
+            /** @description Code is the pairing code: any case, with or without its dashes. */
+            code: string;
+            name: string;
+            /** @enum {string} */
+            platform: "android" | "ios";
+            signingKey: string;
+        };
+        DeviceRefreshRequest: {
+            refreshToken: string;
+        };
+        DeviceTokens: {
+            /** @description AccessToken goes with each request: Authorization: Bearer pd_... */
+            accessToken: string;
+            device: components["schemas"]["Device"];
+            /** @description ExpiresIn is how many seconds the access token works. */
+            expiresIn: number;
+            refreshToken: string;
+            /** @enum {string} */
+            tokenType: "Bearer";
+        };
         Error: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -4503,9 +4755,16 @@ export interface components {
             /** Format: date-time */
             at: string;
             day: components["schemas"]["RunCounts"];
+            /**
+             * Format: date-time
+             * @description DayStart is when today started: midnight in TimeZone, the one asked for.
+             */
+            dayStart: string;
             live: components["schemas"]["StatsTotals"];
             /** @description Paper and Live add up every user's, never one into the other. */
             paper: components["schemas"]["StatsTotals"];
+            /** @example Europe/London */
+            timeZone: string;
             /** @description Users are those with workflows, each one's added up. */
             users: components["schemas"]["UserTotals"][];
             week: components["schemas"]["RunCounts"];
@@ -4625,6 +4884,11 @@ export interface components {
             /** Format: date-time */
             since?: string;
         };
+        KillSwitchEvent: {
+            on: boolean;
+            /** Format: date-time */
+            since?: string;
+        };
         KillSwitchRequest: {
             on: boolean;
         };
@@ -4697,6 +4961,13 @@ export interface components {
             restart?: boolean;
             role?: boolean;
             run?: boolean;
+        };
+        LiveEvents: {
+            confirmation: components["schemas"]["ConfirmationEvent"];
+            execution: components["schemas"]["ExecutionEvent"];
+            kill_switch: components["schemas"]["KillSwitchEvent"];
+            order: components["schemas"]["OrderEvent"];
+            workflow: components["schemas"]["WorkflowEvent"];
         };
         LogLine: {
             /** @enum {string} */
@@ -5065,6 +5336,8 @@ export interface components {
             group: string;
             key: string;
             label: string;
+            /** @description Phone is to the Polythought app on your phones, while PushOn. */
+            phone: boolean;
         };
         NotificationList: {
             /**
@@ -5073,6 +5346,8 @@ export interface components {
              */
             mailOn: boolean;
             notifications: components["schemas"]["Notification"][];
+            /** @description PushOn says notifications can go to phones now: an admin allows it. */
+            pushOn: boolean;
         };
         OAuthApproveRequest: {
             request: components["schemas"]["OAuthAuthRequest"];
@@ -5276,6 +5551,14 @@ export interface components {
              */
             state: "pending" | "counted" | "released";
         };
+        OrderEvent: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            kind: "filled" | "canceled" | "expired" | "failed" | "refused" | "unfilled" | "rested";
+            order: components["schemas"]["Order"];
+            workflowId: string;
+        };
         OrderFill: {
             dollars: string;
             /** @description in dollars, on top of a buy, out of a sell */
@@ -5291,6 +5574,16 @@ export interface components {
         OrderPage: {
             nextCursor?: string;
             orders: components["schemas"]["Order"][];
+        };
+        Pairing: {
+            /** @description Code is what to type in the app, in groups of four. */
+            code: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description QR is what the QR code says: polythought://pair?server=<address>&code=<code>. */
+            qr: string;
+            /** @description Server is this server's address, to type in the app with the code. */
+            server: string;
         };
         PaperAccount: {
             /** @example 989.65 */
@@ -5522,6 +5815,33 @@ export interface components {
             nodeId?: string;
             param?: string;
         };
+        PublicVersion: {
+            /** @description Compatibility is the level of the API apps are built against, from 1. */
+            compatibility: number;
+            /**
+             * @description Version is as its release was tagged, such as 0.1.2; dev for a build no release
+             *     stamped.
+             */
+            version: string;
+        };
+        PushTargetRequest: {
+            /** @description Auth is its auth secret, 16 bytes, in base64url. */
+            auth: string;
+            /**
+             * @description Endpoint is the UnifiedPush endpoint the distributor gave, for unifiedpush: an https
+             *     URL of at most 2048 characters, with no user or password in it.
+             */
+            endpoint?: string;
+            /** @enum {string} */
+            kind: "fcm" | "unifiedpush";
+            /**
+             * @description P256DH is the phone's public key for alerts, an uncompressed P-256 point of 65
+             *     bytes, in base64url, as Web Push gives it.
+             */
+            p256dh: string;
+            /** @description Token is the app's FCM registration token, for fcm. */
+            token?: string;
+        };
         RegisterRequest: {
             email: string;
             /** @description InviteCode is required when registration is by invite. */
@@ -5676,8 +5996,12 @@ export interface components {
         };
         SetNotificationRequest: {
             email?: boolean;
-            /** @description Enabled switches it on Telegram, Email by mail; at least one is given. */
+            /**
+             * @description Enabled switches it on Telegram, Email by mail, Phone on your phones; at least one is
+             *     given.
+             */
             enabled?: boolean;
+            phone?: boolean;
         };
         Setting: {
             /**
@@ -5765,12 +6089,20 @@ export interface components {
             positions: number;
             profit: string;
             realized: string;
+            /** @description Today adds up the workflows' profits today, since DayStart. */
+            today: components["schemas"]["TodayTotal"];
             unpriced: number;
             unrealized: string;
             volume: string;
             wins: number;
             /** @description that have traded in the mode */
             workflows: number;
+        };
+        StepUpChallenge: {
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description Nonce is signed into one request, once, before ExpiresAt. */
+            nonce: string;
         };
         SwitchWallet: {
             /** @description kept, though the wallet go */
@@ -5972,6 +6304,33 @@ export interface components {
             trigger?: string;
             /** @description Workflow is the graph, not saved, whose trigger to read; left out, the saved one's. */
             workflow?: components["schemas"]["WorkflowDefinition"];
+        };
+        TodayProfit: {
+            /**
+             * Format: date-time
+             * @description From is when it counts from: the check closest to midnight, or its first order or its
+             *     paper account's reset, if that was today.
+             */
+            from?: string;
+            /**
+             * @description Known is false where its profit as the day started was not kept, as on the first day
+             *     after an upgrade or with the server off at midnight, or a position has no price now.
+             *     Profit and From are absent then.
+             */
+            known: boolean;
+            /** @example 3.1 */
+            profit?: string;
+        };
+        TodayTotal: {
+            /**
+             * @description Known is false when that of any of the workflows added up is not known. Profit is
+             *     absent then.
+             */
+            known: boolean;
+            /** @example 3.1 */
+            profit?: string;
+            /** @description the workflows whose profit today is not known */
+            unknown: number;
         };
         TradeArchiveStatus: {
             /**
@@ -6456,6 +6815,13 @@ export interface components {
             name: string;
             nodes: components["schemas"]["Node"][];
         };
+        WorkflowEvent: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            switch: "on" | "off" | "hold" | "release";
+            workflowId: string;
+        };
         WorkflowHistoryPage: {
             nextCursor?: string;
             switches: components["schemas"]["WorkflowSwitch"][];
@@ -6483,8 +6849,16 @@ export interface components {
             high?: components["schemas"]["PnLExtreme"];
             id: string;
             low?: components["schemas"]["PnLExtreme"];
+            /**
+             * @description Mode is the mode it is set to trade in, before its first order too: live uses real
+             *     money. None where it has no node that places orders.
+             * @enum {string}
+             */
+            mode: "paper" | "live" | "none";
             name: string;
             runs: components["schemas"]["RunStats"];
+            /** @description Today is its profit now less its profit as the day started, in that mode. With Trading. */
+            today?: components["schemas"]["TodayProfit"];
             /** @description Trading is what it made in the mode it trades in now; absent until it has traded in it. */
             trading?: components["schemas"]["TradingResult"];
         };
@@ -6518,9 +6892,16 @@ export interface components {
             at: string;
             /** @description Day and Week are all their runs, started in the last day and the last week. */
             day: components["schemas"]["RunCounts"];
+            /**
+             * Format: date-time
+             * @description DayStart is when today started: midnight in TimeZone, the one asked for.
+             */
+            dayStart: string;
             live: components["schemas"]["StatsTotals"];
             /** @description Paper and Live add up the workflows trading in each mode, never one into the other. */
             paper: components["schemas"]["StatsTotals"];
+            /** @example Europe/London */
+            timeZone: string;
             /**
              * @description Traders are what copying each trader came to across the workflows, in each mode,
              *     the most profitable first, copied from no one last.
@@ -8203,7 +8584,10 @@ export interface operations {
     };
     getInstanceStats: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The time zone whose midnight starts today, by its IANA name; UTC unless given */
+                tz?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8217,6 +8601,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InstanceStats"];
+                };
+            };
+            /** @description invalid_input: no such time zone */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description unauthenticated */
@@ -8241,7 +8634,10 @@ export interface operations {
     };
     getUserStats: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The time zone whose midnight starts today, by its IANA name; UTC unless given */
+                tz?: string;
+            };
             header?: never;
             path: {
                 /** @description the user's ID */
@@ -8258,6 +8654,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserOverview"];
+                };
+            };
+            /** @description invalid_input: no such time zone */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description unauthenticated */
@@ -10935,6 +11340,236 @@ export interface operations {
             };
         };
     };
+    deviceChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepUpChallenge"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: not a phone */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Credentials and the phone */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTokens"];
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description invalid_credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description user_disabled, or email_not_verified */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description device_limit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    pairDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The code and the phone */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevicePairRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTokens"];
+                };
+            };
+            /** @description invalid_input, or invalid_pairing_code: wrong, used or expired */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description user_disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description device_limit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    refreshDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The refresh token */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceRefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTokens"];
+                };
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated: used, expired or signed out; sign in again */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited: the refresh token is left unused; try again later */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     streamEvents: {
         parameters: {
             query?: never;
@@ -10950,7 +11585,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": components["schemas"]["ExecutionEvent"];
+                    "text/event-stream": components["schemas"]["LiveEvents"];
                 };
             };
             /** @description unauthenticated */
@@ -11788,7 +12423,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: not from a browser session */
+            /** @description forbidden: a token; step_up_required or step_up_invalid: a phone's request unsigned, or its signature refused */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11847,7 +12482,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description forbidden: not from a browser session */
+            /** @description forbidden: a token */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11908,6 +12543,297 @@ export interface operations {
             };
             /** @description unauthenticated */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceList"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: a token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pairing"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: not at a browser */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    revokeDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: another phone, or a token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setDevicePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device ID: the phone's own */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Where the phone takes alerts */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTargetRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: not this phone */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found: signed out */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeDevicePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device ID: the phone's own */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: not this phone */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    testDevicePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: another phone, or a token; push_off: an admin turned alerts to phones off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description not_found: no phone of yours takes alerts by this ID */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description push_failed: the message says why */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12022,6 +12948,15 @@ export interface operations {
             };
             /** @description unauthenticated */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description step_up_required or step_up_invalid: a phone turning it off unsigned, or its signature refused */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12646,7 +13581,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description On or off, on Telegram or by mail */
+        /** @description On or off, on Telegram, by mail or on your phones */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SetNotificationRequest"];
@@ -13369,6 +14304,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicVersion"];
                 };
             };
         };
@@ -14767,7 +15722,10 @@ export interface operations {
     };
     getWorkflowsStats: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The time zone whose midnight starts today, by its IANA name, such as Europe/London; UTC unless given */
+                tz?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14781,6 +15739,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkflowsOverview"];
+                };
+            };
+            /** @description invalid_input: no such time zone */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description unauthenticated */
@@ -14973,6 +15940,15 @@ export interface operations {
             };
             /** @description unauthenticated */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description step_up_required or step_up_invalid: a phone's request unsigned, or its signature refused */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16490,6 +17466,15 @@ export interface operations {
             };
             /** @description unauthenticated */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description step_up_required or step_up_invalid: a phone's request unsigned, or its signature refused */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

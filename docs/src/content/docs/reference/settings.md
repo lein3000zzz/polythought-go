@@ -129,6 +129,30 @@ The fewest characters a new password may have. Existing passwords keep working.
 | Default | `12` |
 | Applies | at once |
 
+### Phone sign-out
+
+A phone signed in with the companion app stays signed in while it is used at least once in this long; unused longer, it signs out. Applies to every phone at once.
+
+| | |
+|---|---|
+| Key | `auth.device_idle_ttl` |
+| Environment variable | `POLYTHOUGHT_AUTH_DEVICE_IDLE_TTL` |
+| Kind | duration, e.g. `30s`, `5m`, `168h` |
+| Default | `720h` |
+| Applies | at once |
+
+### Phones per user
+
+The most phones one user may have signed in with the companion app at once. Past it, a new phone is refused until one is signed out. Lowering it signs none out.
+
+| | |
+|---|---|
+| Key | `auth.max_devices` |
+| Environment variable | `POLYTHOUGHT_AUTH_MAX_DEVICES` |
+| Kind | whole number |
+| Default | `10` |
+| Applies | at once |
+
 ## Workflows
 
 ### Workflows per user
@@ -265,7 +289,7 @@ The most outcome tokens one market trigger may watch.
 
 ### Highest and lowest P&L, checked every
 
-How often each trading workflow's profit and loss is checked, to keep its highest and lowest for the dashboard. A peak between checks is missed, and a workflow holding a position with no price is skipped until it has one. Applies from the next check.
+How often each trading workflow's profit and loss is checked, to keep its highest and lowest for the dashboard, and what it was at midnight for today's profit. A peak between checks is missed, and a workflow holding a position with no price is skipped until it has one. Checked less than once an hour, today's profit is not known in most time zones. Applies from the next check.
 
 | | |
 |---|---|
@@ -1601,4 +1625,42 @@ Users may get their notifications by email too: each chooses per kind in Setting
 | Environment variable | `POLYTHOUGHT_MAIL_NOTIFICATIONS` |
 | Kind | `true` or `false` |
 | Default | `false` |
+| Applies | at once |
+
+## Phone alerts
+
+### Phone alerts
+
+Send users' notifications to the Polythought app on their phones, each kind as they choose in Settings. Every alert is encrypted for the phone it goes to: phones with Google's push service get it through the push relay, which sees only ciphertext; phones with UnifiedPush, from this server straight. Off, nothing goes to phones.
+
+| | |
+|---|---|
+| Key | `push.enabled` |
+| Environment variable | `POLYTHOUGHT_PUSH_ENABLED` |
+| Kind | `true` or `false` |
+| Default | `true` |
+| Applies | at once |
+
+### Push relay
+
+The push relay alerts for phones with Google's push service go through: the official one, unless you run your own for an app built with your own Firebase project. The server registers with it as it first sends, and again when this changes. Reached through the outbound proxy; it may be inside the server's network.
+
+| | |
+|---|---|
+| Key | `push.relay_url` |
+| Environment variable | `POLYTHOUGHT_PUSH_RELAY_URL` |
+| Kind | text |
+| Default | `https://push.lein3000.dev` |
+| Applies | at once |
+
+### Relay registration
+
+The server's registration with the push relay: its installation ID and key, made as it first sends, and again when the relay changes. Clear it to register again.
+
+| | |
+|---|---|
+| Key | `push.relay_registration` |
+| Environment variable | `POLYTHOUGHT_PUSH_RELAY_REGISTRATION` |
+| Kind | text, secret: stored encrypted and never shown |
+| Default | empty |
 | Applies | at once |

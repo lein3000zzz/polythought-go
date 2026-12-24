@@ -1,0 +1,17 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.lein3000.polythought'
+version = '0.0.0'
+
+android {
+  namespace 'dev.lein3000.polythought.devicekey'
+}
+
+dependencies {
+  implementation 'androidx.biometric:biometric:1.4.0'
+
+  testImplementation 'junit:junit:4.13.2'
+}

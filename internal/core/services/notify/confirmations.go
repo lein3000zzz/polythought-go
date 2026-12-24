@@ -22,7 +22,7 @@ var ConfirmationAsked = Kind{
 	Description: "An agent or an API token asks to go live, switch on or run a workflow that trades live, change one " +
 		"that is on, or turn your kill switch off. Confirm or refuse it with the message's buttons on Telegram, or in " +
 		"the app under Settings → Connected agents.",
-	Default: true,
+	Default: true, PhoneDefault: true,
 }
 
 // WithConfirmAsker asks on Telegram with buttons, and says there how it was decided.
@@ -33,14 +33,25 @@ func WithConfirmAsker(a ports.ConfirmAsker) Option {
 // ConfirmationAsked tells the user of a live action waiting for them, each way they chose:
 // the Telegram message's ID comes back, 0 when none went.
 func (s *Service) ConfirmationAsked(ctx context.Context, c domain.Confirmation) (int, error) {
-	telegram, mail, err := s.channels(ctx, c.OwnerID, ConfirmationAsked)
+	to, err := s.channels(ctx, c.OwnerID, ConfirmationAsked)
 	if err != nil {
 		return 0, err
 	}
 
 	review := s.publicURL + "/settings/connected#confirmations"
 
-	if mail {
+	if to.phone {
+		// What it changes stays for the app to show, which can confirm or refuse it, by
+		// the ID the alert carries.
+		a := s.alert(ConfirmationAsked, c.Asker()+" asks you to confirm a live action",
+			c.Asker()+" asks you to confirm: "+c.What+aboutWhom(c)+". It waits until "+
+				c.ExpiresAt.UTC().Format("15:04 on 2 January")+" (UTC).", review)
+		a.Item = &AlertItem{Type: "confirmation", ID: string(c.ID)}
+
+		s.phoneAlert(c.OwnerID, a)
+	}
+
+	if to.mail {
 		said := []string{c.Asker() + " asks you to confirm: " + c.What + aboutWhom(c) + "."}
 		if c.Detail != "" {
 			said = append(said, "What it changes:\n"+c.Detail)
@@ -54,7 +65,7 @@ func (s *Service) ConfirmationAsked(ctx context.Context, c domain.Confirmation) 
 		})
 	}
 
-	if !telegram || s.confirmAsker == nil {
+	if !to.telegram || s.confirmAsker == nil {
 		return 0, nil
 	}
 

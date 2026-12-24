@@ -7,6 +7,8 @@ import { canvasNode, createWorkflow, expect, test, unique } from './fixtures'
 test('a throttle counting fills frees the places of items that placed no order', async ({
   page,
 }) => {
+  test.setTimeout(60_000)
+
   const id = await createWorkflow(page, unique('count fills'), [
     { id: 'manual', type: 'trigger.manual' },
     { id: 'markets', type: 'polymarket.markets', params: { limit: 5 } },
@@ -37,8 +39,11 @@ test('a throttle counting fills frees the places of items that placed no order',
     )
   }
 
+  // The markets are Polymarket's own, live: a slow answer is waited for, and asked again.
+  const live = { timeout: 20_000 }
+
   await page.getByRole('button', { name: 'Run', exact: true }).click()
-  await expect(canvasNode(page, 'log').getByLabel('Succeeded')).toBeVisible()
+  await expect(canvasNode(page, 'log').getByLabel('Succeeded')).toBeVisible(live)
   expect(await counts()).toEqual({ main: 2, limited: 3 })
   await expect(
     settings.getByText(
@@ -48,7 +53,7 @@ test('a throttle counting fills frees the places of items that placed no order',
 
   // No order was placed for them: nothing counted, so the same two go through again.
   await page.getByRole('button', { name: 'Run', exact: true }).click()
-  await expect(canvasNode(page, 'log').getByLabel('Skipped')).toBeVisible()
+  await expect(canvasNode(page, 'log').getByLabel('Skipped')).toBeVisible(live)
   expect(await counts()).toEqual({ main: 2, limited: 3 })
 
   await page.getByRole('tab', { name: 'Settings' }).click()

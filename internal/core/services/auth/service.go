@@ -48,6 +48,10 @@ type Config struct {
 	// AgentPasswords lets an admin's agents and tokens create accounts with a password they
 	// give (D410); otherwise they invite.
 	AgentPasswords bool
+	// DeviceIdleTTL signs out a phone that does not refresh its tokens for this long.
+	DeviceIdleTTL time.Duration
+	// MaxDevices is the most phones one user has signed in at once.
+	MaxDevices int
 }
 
 func DefaultConfig() Config {
@@ -62,6 +66,8 @@ func DefaultConfig() Config {
 		PasswordReset:      true,
 		InviteEmail:        true,
 		RequestDeniedMail:  true,
+		DeviceIdleTTL:      30 * 24 * time.Hour,
+		MaxDevices:         10,
 	}
 }
 
@@ -78,7 +84,9 @@ type Repositories struct {
 	EmailTokens ports.EmailTokenRepository
 	// JoinRequests keeps requests to join (D394); without it, nobody can ask.
 	JoinRequests ports.JoinRequestRepository
-	Tx           ports.Transactor
+	// Devices keeps the phones signed in with the companion app; without it, none sign in.
+	Devices ports.DeviceRepository
+	Tx      ports.Transactor
 }
 
 type Service struct {
@@ -99,6 +107,11 @@ type Service struct {
 	confirm   Confirmer                                       // optional; without it, an admin's agents' work on users goes ahead at once
 	revoked   func(ctx context.Context, id domain.APITokenID) // optional; told of each token revoked
 	dataLeave func(ctx context.Context)                       // optional; told when a user may have lost datasets
+	devices   DeviceNotifier                                  // optional; without it, nobody is told of a new phone
+	deviceEnd func(ctx context.Context, id domain.DeviceID)   // optional; told of each phone signed out
+	origin    string                                          // the server's, as step-up signatures name it; without it, none verifies
+
+	challenges ports.RateLimiter // optional: the nonces each phone asks for; without it, limiter
 
 	instanceCaps func() (domain.LiveCaps, domain.AgentCaps) // optional; without it, any cap left to the instance's is a raise
 
@@ -214,11 +227,21 @@ func New(cfg Config, repos Repositories, hasher ports.PasswordHasher, limiter po
 	return s, nil
 }
 
-// Principal is who a request acts as. Exactly one of SessionID and TokenID is set.
+// Principal is who a request acts as. At most one of SessionID, TokenID, GrantID and
+// DeviceID is set; none of them for the user in their Telegram chat.
 type Principal struct {
 	User      domain.User
 	SessionID domain.SessionID
 	TokenID   domain.APITokenID
+	// DeviceID is set for a phone signed in with the companion app, DeviceName to its name.
+	// A phone is not the user themself: it reads, and lowers risk, as the user, and the
+	// few actions that raise risk it may take need SteppedUp.
+	DeviceID   domain.DeviceID
+	DeviceName string
+	// SteppedUp says the phone signed this request with the key in its keystore, which
+	// VerifyStepUp checked. Only the routes that take a signature set it; for that request
+	// the phone acts as the user at a browser would (Itself).
+	SteppedUp bool
 	// GrantID is set for an agent signed in with OAuth (D397), Agent to its name; TokenName
 	// is a token's.
 	GrantID   domain.GrantID
@@ -238,14 +261,24 @@ type Principal struct {
 
 func (p Principal) ViaSession() bool { return p.SessionID != "" }
 
+// FromPhone says the principal is a phone signed in with the companion app.
+func (p Principal) FromPhone() bool { return p.DeviceID != "" }
+
+// deviceScopes are what a phone's requests may do without a signature: read, and cancel
+// orders, paper or live. Which routes a phone reaches at all, httpapi says.
+var deviceScopes = []domain.Scope{domain.ScopeRead, domain.ScopePaper, domain.ScopeLive}
+
 // Can says the principal's scopes allow scope (D398, D399). Scopes limit tokens and
 // agents: the user themself, at a browser or in their Telegram chat, has every scope, as
 // has a token made before scopes. Every scope brings read, so an agent with none left has
-// none. Whether the user's role allows it is the services' to say.
+// none. A phone has deviceScopes. Whether the user's role allows it is the services' to
+// say.
 func (p Principal) Can(scope domain.Scope) bool {
 	switch {
 	case p.Itself():
 		return true
+	case p.FromPhone():
+		return slices.Contains(deviceScopes, scope)
 	case p.TokenID != "" && p.Scopes == nil:
 		return true
 	case scope == domain.ScopeRead:
@@ -256,8 +289,23 @@ func (p Principal) Can(scope domain.Scope) bool {
 }
 
 // Itself says the principal is the user themself, at a browser or in their Telegram chat,
-// not a token or an agent.
-func (p Principal) Itself() bool { return p.TokenID == "" && p.GrantID == "" }
+// not a token or an agent. A phone is not, but for a request it signed with its key
+// (SteppedUp): then it acts as the user at a browser would, for that request.
+func (p Principal) Itself() bool {
+	return p.TokenID == "" && p.GrantID == "" && (p.DeviceID == "" || p.SteppedUp)
+}
+
+// NeedStepUp is nil but for a phone that did not sign the request with its key. The few
+// actions that raise risk a phone may take, it takes signed: approving a held action,
+// turning the kill switch off, switching a workflow on and running one now.
+func (p Principal) NeedStepUp() error {
+	if p.FromPhone() && !p.SteppedUp {
+		return fmt.Errorf("%w: ask POST /api/v1/devices/challenge for a nonce, sign the request with the device's key, "+
+			"and send it again with the Polythought-Nonce and Polythought-Signature headers", domain.ErrStepUpRequired)
+	}
+
+	return nil
+}
 
 // SeesPersonal says the principal may see personal settings, such as webhook URLs (D401,
 // D402): the user themself always, a token or an agent when the user lets them.
@@ -288,9 +336,10 @@ func (p Principal) NeedDelete() error {
 	return fmt.Errorf("%w: the user has not let agents and tokens delete: Settings, Connected agents", domain.ErrForbidden)
 }
 
-// Actor is who the principal is behind what it does, how (D407): zero for the user.
+// Actor is who the principal is behind what it does, how: zero for the user, on
+// their phone too.
 func (p Principal) Actor(how domain.ActorHow) domain.Actor {
-	if p.Itself() {
+	if p.Itself() || p.FromPhone() {
 		return domain.Actor{}
 	}
 

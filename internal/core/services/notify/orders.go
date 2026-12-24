@@ -34,12 +34,12 @@ var (
 	LiveOrderFilled = Kind{
 		Key: "live_order_filled", Group: groupLive, Label: "A live order fills",
 		Description: "A live order of one of your workflows filled, in part or wholly: as it matched, or later as it rested on the book." + capNote,
-		Default:     true,
+		Default:     true, PhoneDefault: true,
 	}
 	LiveOrderRefused = Kind{
 		Key: "live_order_refused", Group: groupLive, Label: "A live order is refused",
 		Description: "A live order was refused, before it was sent or by Polymarket: your kill switch, a cap, too few shares, Polymarket's reasons." + capNote,
-		Default:     true,
+		Default:     true, PhoneDefault: true,
 	}
 	LiveOrderUnfilled = Kind{
 		Key: "live_order_unfilled", Group: groupLive, Label: "A live order goes unfilled",
@@ -139,13 +139,13 @@ func (s *Service) orderHappened(ctx context.Context, e domain.OrderEvent) {
 
 	user := e.Order.OwnerID
 
-	telegram, mail, err := s.channels(ctx, user, k)
+	to, err := s.channels(ctx, user, k)
 	if err != nil {
 		s.log.Warn(ctx, "Order notification skipped", "order_id", e.Order.ID, logging.Err(err))
 		return
 	}
 
-	if !telegram && !mail {
+	if to.none() {
 		return
 	}
 
@@ -164,11 +164,15 @@ func (s *Service) orderHappened(ctx context.Context, e domain.OrderEvent) {
 		link, linkText = s.publicURL+"/orders", "Open live orders"
 	}
 
-	if mail {
+	if to.mail {
 		_ = s.mailUser(ctx, user, k, ports.UserMail{Subject: m.subject, Paragraphs: []string{m.plain}, LinkText: linkText, LinkURL: link})
 	}
 
-	if telegram {
+	if to.phone {
+		s.phoneUser(user, k, m.subject, m.plain, link)
+	}
+
+	if to.telegram {
 		var buttons [][]ports.TelegramButton
 		if strings.HasPrefix(s.publicURL, "https://") {
 			buttons = [][]ports.TelegramButton{{{Text: linkText, URL: link}}}
@@ -232,8 +236,8 @@ func (s *Service) summarise(ctx context.Context) {
 			continue
 		}
 
-		telegram, mail, err := s.channels(ctx, d.key.user, k)
-		if err != nil || (!telegram && !mail) {
+		to, err := s.channels(ctx, d.key.user, k)
+		if err != nil || to.none() {
 			continue
 		}
 
@@ -248,14 +252,19 @@ func (s *Service) summarise(ctx context.Context) {
 
 		text := fmt.Sprintf("%d more %s in the last hour, past the %d told one by one: %s.", total, held[k.Key], orderCap, strings.Join(parts, ", "))
 
-		if mail {
+		subject := fmt.Sprintf("%d more %s", total, held[k.Key])
+
+		if to.mail {
 			_ = s.mailUser(ctx, d.key.user, k, ports.UserMail{
-				Subject: fmt.Sprintf("%d more %s", total, held[k.Key]), Paragraphs: []string{text},
-				LinkText: "Open live orders", LinkURL: s.publicURL + "/orders",
+				Subject: subject, Paragraphs: []string{text}, LinkText: "Open live orders", LinkURL: s.publicURL + "/orders",
 			})
 		}
 
-		if telegram {
+		if to.phone {
+			s.phoneUser(d.key.user, k, subject, text, s.publicURL+"/orders")
+		}
+
+		if to.telegram {
 			s.message(ctx, d.key.user, ports.UserMessage{HTML: "🔔 " + escape(text)})
 		}
 	}

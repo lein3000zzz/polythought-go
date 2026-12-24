@@ -376,6 +376,51 @@ func (s *Service) Update(ctx context.Context, p auth.Principal, changes map[stri
 	return nil
 }
 
+// Keep saves a value the server makes for itself, such as its registration with the push
+// relay: no admin's change, so it is saved with no actor and no audit record. It is checked
+// as any change is. A setting the environment or the config file sets keeps that value,
+// and Keep says so.
+func (s *Service) Keep(ctx context.Context, key string, value any) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Errorf("settings: %s: %w", key, err)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	saved := maps.Clone(s.saved)
+
+	change, err := s.prepare(ctx, key, raw, s.Current(), saved)
+	if err != nil {
+		return fmt.Errorf("settings: %s: %w", key, err)
+	}
+
+	if change == nil {
+		return nil
+	}
+
+	next := s.buildFrom(saved)
+	for _, rule := range s.registry.Rules() {
+		if err := rule.Check(next); err != nil {
+			return fmt.Errorf("settings: %s: %w", rule.Key, err)
+		}
+	}
+
+	if err := s.repo.Apply(ctx, []ports.SettingChange{*change}, "", s.now()); err != nil {
+		return err
+	}
+
+	s.saved = saved
+	s.current.Store(next)
+
+	for _, fn := range s.subs {
+		fn(next)
+	}
+
+	return nil
+}
+
 // prepare checks one change and applies it to saved. It returns nil when the change
 // would not change what is saved.
 func (s *Service) prepare(ctx context.Context, key string, value json.RawMessage, cur *Snapshot, saved map[string]any) (*ports.SettingChange, error) {

@@ -195,6 +195,44 @@ func TestKillSwitch(t *testing.T) {
 		assert.Equal(t, []string{"0xabc"}, l.exchange.cancelledIDs())
 	})
 
+	t.Run("whoever asked stops waiting: every order is still cancelled", func(t *testing.T) {
+		for name, stop := range map[string]func(context.Context, live) (int, error){
+			"the kill switch": func(ctx context.Context, l live) (int, error) {
+				ks, err := l.svc.SetKillSwitch(ctx, owner, true)
+				return ks.Left, err
+			},
+			"a workflow switched off": func(ctx context.Context, l live) (int, error) {
+				return l.svc.CancelResting(ctx, "wf", "cancelled: the workflow was switched off")
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				l, _ := safeService(t, domain.LiveCaps{})
+				ids := []string{"0xa", "0xb", "0xc"}
+
+				for _, id := range ids {
+					require.NoError(t, l.ledger.Record(ctx, domain.PlacedOrder{
+						ID: domain.OrderID("o-" + id), ClobID: id, WalletID: "w-1", Status: domain.OrderOpen, CreatedAt: at, OrderRequest: domain.OrderRequest{
+							WorkflowID: "wf", OwnerID: "alice", Mode: domain.ModeLive, Side: domain.SideBuy, TokenID: "t-yes", MarketID: "0xm",
+							Type: domain.OrderGTC, Price: d("0.4"), Shares: d("10"),
+						},
+					}, nil))
+				}
+
+				asked, leave := context.WithCancel(ctx)
+				defer leave()
+
+				l.exchange.onCancel = leave // gone as the first order is cancelled
+				l.exchange.cancel = ports.LiveCancel{Canceled: true}
+				l.exchange.states = []ports.LiveOrderState{{State: ports.LiveDone}}
+
+				left, err := stop(asked, l)
+				require.NoError(t, err)
+				assert.Zero(t, left)
+				assert.ElementsMatch(t, ids, l.exchange.cancelledIDs())
+			})
+		}
+	})
+
 	t.Run("live trading off: all at once, as it goes off", func(t *testing.T) {
 		l, _ := safeService(t, domain.LiveCaps{})
 		l.exchange.placed = ports.LivePlacement{ID: "0xabc", State: ports.LiveResting}

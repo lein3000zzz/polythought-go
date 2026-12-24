@@ -16,6 +16,7 @@ const emptyTotals = {
   orders: 0,
   wins: 0,
   closed: 0,
+  today: { known: true, profit: '0', unknown: 0 },
 }
 
 export const server = setupServer(
@@ -33,6 +34,8 @@ export const server = setupServer(
       day: { runs: 0, failed: 0 },
       week: { runs: 0, failed: 0 },
       at: '2026-10-28T12:00:00Z',
+      dayStart: '2026-10-28T00:00:00Z',
+      timeZone: 'UTC',
     }),
   ),
   // The admin pages count the requests to join waiting: none, unless a test says.
@@ -41,9 +44,12 @@ export const server = setupServer(
   // unless a test says.
   http.get('/api/v1/tokens', () => HttpResponse.json({ tokens: [] })),
   http.get('/api/v1/me/grants', () => HttpResponse.json({ grants: [] })),
+  http.get('/api/v1/me/devices', () => HttpResponse.json({ devices: [] })),
   // Every page asks what waits for the user to confirm (D406): nothing, unless a test says.
   http.get('/api/v1/me/confirmations', () => HttpResponse.json({ confirmations: [] })),
-  http.get('/api/v1/notifications', () => HttpResponse.json({ notifications: [], mailOn: false })),
+  http.get('/api/v1/notifications', () =>
+    HttpResponse.json({ notifications: [], mailOn: false, pushOn: false }),
+  ),
   http.get('/api/v1/credentials', () => HttpResponse.json({ credentials: [] })),
   http.get('/api/v1/credential-types', () => HttpResponse.json({ credentialTypes: [] })),
   // Settings asks what the agents spent: nothing, and no caps, unless a test says.

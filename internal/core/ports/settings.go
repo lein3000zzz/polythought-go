@@ -43,7 +43,8 @@ type SettingAudit struct {
 
 type SettingsRepository interface {
 	All(ctx context.Context) ([]StoredSetting, error)
-	// Apply saves the changes and their audit records together.
+	// Apply saves the changes and their audit records together. With no actor, they are
+	// values the server keeps for itself, saved with no audit record.
 	Apply(ctx context.Context, changes []SettingChange, actor domain.UserID, at time.Time) error
 	// History lists changes, newest first.
 	History(ctx context.Context, f PageFilter) (Page[SettingAudit], error)

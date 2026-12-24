@@ -316,6 +316,11 @@ func pruneSessions(ctx context.Context, a *app, log logging.Logger) {
 			if _, err := a.oauth.Prune(ctx); err != nil {
 				log.Warn(ctx, "OAuth codes and tokens not pruned", logging.Err(err))
 			}
+
+			// Phones' ended tokens, pairing codes and nonces, and phones long signed out.
+			if _, err := a.auth.PruneDevices(ctx); err != nil {
+				log.Warn(ctx, "Device tokens not pruned", logging.Err(err))
+			}
 		}
 	}
 }

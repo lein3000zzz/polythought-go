@@ -112,6 +112,8 @@ func TestOwnerStats(t *testing.T) {
 		assert.Equal(t, "2", by[paper.ID].Volume.String())
 		assert.Equal(t, domain.ModePaper, by[paper.ID].Mode)
 		assert.Equal(t, 1, by[live.ID].Orders)
+		assert.True(t, by[live.ID].First.Equal(at), "its order's time, the fill having none")
+		assert.True(t, by[paper.ID].First.Equal(reset.Add(time.Minute)))
 		assert.Equal(t, domain.ModeLive, by[live.ID].Mode)
 	})
 

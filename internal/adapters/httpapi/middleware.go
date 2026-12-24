@@ -25,6 +25,8 @@ const (
 	// (R18).
 	secureCookie = "__Host-" + sessionCookie
 	principalKey = "principal"
+	// devicePrefix starts a phone's access token; any other bearer token is an API token.
+	devicePrefix = "pd_"
 )
 
 var errServer = errors.New("server error")
@@ -76,6 +78,17 @@ func (s *Server) observe(ctx context.Context, c *app.RequestContext) {
 	)
 }
 
+// noStore has clients keep no copy of the API's answers, which carry their users' accounts:
+// an HTTP cache would otherwise be free to write them to disk. A handler whose answer may be
+// kept says so itself, over this. It comes first, so that refusals have it too.
+func noStore(ctx context.Context, c *app.RequestContext) {
+	if strings.HasPrefix(string(c.Path()), "/api/v1/") {
+		c.Header("Cache-Control", "no-store")
+	}
+
+	c.Next(ctx)
+}
+
 // authenticate resolves the caller from a bearer token or the session cookie. A bearer
 // token that fails is rejected outright instead of falling back to the cookie.
 func (s *Server) authenticate(ctx context.Context, c *app.RequestContext) {
@@ -93,7 +106,14 @@ func (s *Server) authenticate(ctx context.Context, c *app.RequestContext) {
 			return
 		}
 
-		p, err := s.auth.AuthenticateToken(ctx, strings.TrimSpace(token))
+		token = strings.TrimSpace(token)
+
+		authenticate := s.auth.AuthenticateToken
+		if strings.HasPrefix(token, devicePrefix) {
+			authenticate = s.auth.AuthenticateDevice // a phone's (checkPhone)
+		}
+
+		p, err := authenticate(ctx, token)
 		if err != nil {
 			s.fail(ctx, c, err)
 			c.Abort()

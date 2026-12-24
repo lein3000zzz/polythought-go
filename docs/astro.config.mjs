@@ -47,6 +47,7 @@ export default defineConfig({
             'guides/agents',
             'guides/agents-over-mcp',
             'guides/telegram',
+            'guides/mobile-app',
             'guides/copy-traders',
           ],
         },
@@ -55,6 +56,7 @@ export default defineConfig({
           items: [
             'self-hosting/install',
             'self-hosting/configuration',
+            'self-hosting/push-relay',
             'self-hosting/plugins',
             'self-hosting/write-a-plugin',
           ],

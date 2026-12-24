@@ -6,14 +6,21 @@ import { keys } from './keys'
 export type Confirmation = Schemas['Confirmation']
 
 /**
- * Your tokens' and agents' live actions, waiting for you or ended (D406), looked at again
- * every 15 seconds, so one an agent asks for shows up while you are here.
+ * How often the list is looked at again without the event stream: it says at once when
+ * one is asked, decided or expires, and the list is looked at again each time it opens
+ * again after a drop (useLiveEvents). So this only covers a stream that stays down.
+ */
+export const confirmationsFallback = 5 * 60_000
+
+/**
+ * Your tokens' and agents' live actions, waiting for you or ended. The live event
+ * stream brings one an agent asks for while you are here.
  */
 export function useConfirmations() {
   return useQuery({
     queryKey: keys.confirmations,
     queryFn: async () => (await call(api.GET('/me/confirmations'))).confirmations,
-    refetchInterval: 15_000,
+    refetchInterval: confirmationsFallback,
   })
 }
 

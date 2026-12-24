@@ -7,6 +7,7 @@ package httpapimocks
 import (
 	"context"
 
+	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/auth"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/notify"
 	mock "github.com/stretchr/testify/mock"
@@ -160,6 +161,119 @@ func (_c *MockNotificationService_Prefs_Call) RunAndReturn(run func(ctx context.
 	return _c
 }
 
+// PushOn provides a mock function for the type MockNotificationService
+func (_mock *MockNotificationService) PushOn() bool {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for PushOn")
+	}
+
+	var r0 bool
+	if returnFunc, ok := ret.Get(0).(func() bool); ok {
+		r0 = returnFunc()
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	return r0
+}
+
+// MockNotificationService_PushOn_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PushOn'
+type MockNotificationService_PushOn_Call struct {
+	*mock.Call
+}
+
+// PushOn is a helper method to define mock.On call
+func (_e *MockNotificationService_Expecter) PushOn() *MockNotificationService_PushOn_Call {
+	return &MockNotificationService_PushOn_Call{Call: _e.mock.On("PushOn")}
+}
+
+func (_c *MockNotificationService_PushOn_Call) Run(run func()) *MockNotificationService_PushOn_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *MockNotificationService_PushOn_Call) Return(b bool) *MockNotificationService_PushOn_Call {
+	_c.Call.Return(b)
+	return _c
+}
+
+func (_c *MockNotificationService_PushOn_Call) RunAndReturn(run func() bool) *MockNotificationService_PushOn_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RegisterPush provides a mock function for the type MockNotificationService
+func (_mock *MockNotificationService) RegisterPush(ctx context.Context, p auth.Principal, id domain.DeviceID, t domain.PushTarget) error {
+	ret := _mock.Called(ctx, p, id, t)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RegisterPush")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.DeviceID, domain.PushTarget) error); ok {
+		r0 = returnFunc(ctx, p, id, t)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockNotificationService_RegisterPush_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RegisterPush'
+type MockNotificationService_RegisterPush_Call struct {
+	*mock.Call
+}
+
+// RegisterPush is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - id domain.DeviceID
+//   - t domain.PushTarget
+func (_e *MockNotificationService_Expecter) RegisterPush(ctx any, p any, id any, t any) *MockNotificationService_RegisterPush_Call {
+	return &MockNotificationService_RegisterPush_Call{Call: _e.mock.On("RegisterPush", ctx, p, id, t)}
+}
+
+func (_c *MockNotificationService_RegisterPush_Call) Run(run func(ctx context.Context, p auth.Principal, id domain.DeviceID, t domain.PushTarget)) *MockNotificationService_RegisterPush_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 domain.DeviceID
+		if args[2] != nil {
+			arg2 = args[2].(domain.DeviceID)
+		}
+		var arg3 domain.PushTarget
+		if args[3] != nil {
+			arg3 = args[3].(domain.PushTarget)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockNotificationService_RegisterPush_Call) Return(err error) *MockNotificationService_RegisterPush_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockNotificationService_RegisterPush_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, id domain.DeviceID, t domain.PushTarget) error) *MockNotificationService_RegisterPush_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SetEmailPref provides a mock function for the type MockNotificationService
 func (_mock *MockNotificationService) SetEmailPref(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error) {
 	ret := _mock.Called(ctx, p, key, enabled)
@@ -238,6 +352,84 @@ func (_c *MockNotificationService_SetEmailPref_Call) RunAndReturn(run func(ctx c
 	return _c
 }
 
+// SetPhonePref provides a mock function for the type MockNotificationService
+func (_mock *MockNotificationService) SetPhonePref(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error) {
+	ret := _mock.Called(ctx, p, key, enabled)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetPhonePref")
+	}
+
+	var r0 notify.Pref
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, string, bool) (notify.Pref, error)); ok {
+		return returnFunc(ctx, p, key, enabled)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, string, bool) notify.Pref); ok {
+		r0 = returnFunc(ctx, p, key, enabled)
+	} else {
+		r0 = ret.Get(0).(notify.Pref)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, string, bool) error); ok {
+		r1 = returnFunc(ctx, p, key, enabled)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockNotificationService_SetPhonePref_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetPhonePref'
+type MockNotificationService_SetPhonePref_Call struct {
+	*mock.Call
+}
+
+// SetPhonePref is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - key string
+//   - enabled bool
+func (_e *MockNotificationService_Expecter) SetPhonePref(ctx any, p any, key any, enabled any) *MockNotificationService_SetPhonePref_Call {
+	return &MockNotificationService_SetPhonePref_Call{Call: _e.mock.On("SetPhonePref", ctx, p, key, enabled)}
+}
+
+func (_c *MockNotificationService_SetPhonePref_Call) Run(run func(ctx context.Context, p auth.Principal, key string, enabled bool)) *MockNotificationService_SetPhonePref_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockNotificationService_SetPhonePref_Call) Return(pref notify.Pref, err error) *MockNotificationService_SetPhonePref_Call {
+	_c.Call.Return(pref, err)
+	return _c
+}
+
+func (_c *MockNotificationService_SetPhonePref_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error)) *MockNotificationService_SetPhonePref_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SetPref provides a mock function for the type MockNotificationService
 func (_mock *MockNotificationService) SetPref(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error) {
 	ret := _mock.Called(ctx, p, key, enabled)
@@ -312,6 +504,132 @@ func (_c *MockNotificationService_SetPref_Call) Return(pref notify.Pref, err err
 }
 
 func (_c *MockNotificationService_SetPref_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error)) *MockNotificationService_SetPref_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TestPush provides a mock function for the type MockNotificationService
+func (_mock *MockNotificationService) TestPush(ctx context.Context, p auth.Principal, id domain.DeviceID) error {
+	ret := _mock.Called(ctx, p, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TestPush")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.DeviceID) error); ok {
+		r0 = returnFunc(ctx, p, id)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockNotificationService_TestPush_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TestPush'
+type MockNotificationService_TestPush_Call struct {
+	*mock.Call
+}
+
+// TestPush is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - id domain.DeviceID
+func (_e *MockNotificationService_Expecter) TestPush(ctx any, p any, id any) *MockNotificationService_TestPush_Call {
+	return &MockNotificationService_TestPush_Call{Call: _e.mock.On("TestPush", ctx, p, id)}
+}
+
+func (_c *MockNotificationService_TestPush_Call) Run(run func(ctx context.Context, p auth.Principal, id domain.DeviceID)) *MockNotificationService_TestPush_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 domain.DeviceID
+		if args[2] != nil {
+			arg2 = args[2].(domain.DeviceID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockNotificationService_TestPush_Call) Return(err error) *MockNotificationService_TestPush_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockNotificationService_TestPush_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, id domain.DeviceID) error) *MockNotificationService_TestPush_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UnregisterPush provides a mock function for the type MockNotificationService
+func (_mock *MockNotificationService) UnregisterPush(ctx context.Context, p auth.Principal, id domain.DeviceID) error {
+	ret := _mock.Called(ctx, p, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UnregisterPush")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.DeviceID) error); ok {
+		r0 = returnFunc(ctx, p, id)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockNotificationService_UnregisterPush_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UnregisterPush'
+type MockNotificationService_UnregisterPush_Call struct {
+	*mock.Call
+}
+
+// UnregisterPush is a helper method to define mock.On call
+//   - ctx context.Context
+//   - p auth.Principal
+//   - id domain.DeviceID
+func (_e *MockNotificationService_Expecter) UnregisterPush(ctx any, p any, id any) *MockNotificationService_UnregisterPush_Call {
+	return &MockNotificationService_UnregisterPush_Call{Call: _e.mock.On("UnregisterPush", ctx, p, id)}
+}
+
+func (_c *MockNotificationService_UnregisterPush_Call) Run(run func(ctx context.Context, p auth.Principal, id domain.DeviceID)) *MockNotificationService_UnregisterPush_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 auth.Principal
+		if args[1] != nil {
+			arg1 = args[1].(auth.Principal)
+		}
+		var arg2 domain.DeviceID
+		if args[2] != nil {
+			arg2 = args[2].(domain.DeviceID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockNotificationService_UnregisterPush_Call) Return(err error) *MockNotificationService_UnregisterPush_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockNotificationService_UnregisterPush_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, id domain.DeviceID) error) *MockNotificationService_UnregisterPush_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -112,7 +112,7 @@ func (s *Service) AdminSwitchOff(ctx context.Context, p auth.Principal, owner do
 		w.Hold, kind = h, domain.SwitchHold
 	}
 
-	s.switched(ctx, domain.Switch{WorkflowID: id, Kind: kind, Admin: true, Reason: reason})
+	s.switched(ctx, owner, domain.Switch{WorkflowID: id, Kind: kind, Admin: true, Reason: reason})
 
 	if s.pauser != nil {
 		if hold {
@@ -154,7 +154,7 @@ func (s *Service) AdminRelease(ctx context.Context, p auth.Principal, owner doma
 	}
 
 	w.Hold = nil
-	s.switched(ctx, domain.Switch{WorkflowID: id, Kind: domain.SwitchRelease, Admin: true})
+	s.switched(ctx, owner, domain.Switch{WorkflowID: id, Kind: domain.SwitchRelease, Admin: true})
 
 	if s.pauser != nil {
 		s.pauser.WorkflowReleased(owner, w)

@@ -313,6 +313,7 @@ func TestTrading(t *testing.T) {
 		assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		assert.Equal(t, "text/csv; charset=utf-8", string(w.Header().ContentType()))
 		assert.Equal(t, `attachment; filename="live-orders.csv"`, w.Header().Get("Content-Disposition"))
+		assert.Equal(t, "no-store", w.Header().Get("Cache-Control"), "a download, kept by no cache")
 		assert.Equal(t, "at,workflow,workflow_deleted,wallet_id,market,outcome,token_id,side,type,post_only,price,shares,"+
 			"dollars,status,filled_shares,filled_dollars,fees,reason,trader,trader_label,clob_id,order_id,by_kind,by,by_how\n"+
 			`2026-10-17T12:00:00Z,"Copy, old",true,w-1,Will it?,Yes,'=t-yes,buy,GTC,false,0.4,10,0,canceled,4,1.6,0,`+

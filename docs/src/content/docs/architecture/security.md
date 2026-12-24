@@ -100,7 +100,50 @@ changes them.
 Every admin action checks the role in the service, not only in the page, and the last admin
 cannot be demoted or disabled. Disabling a user signs them out everywhere, stops their
 workflows and turns their kill switch on, cancelling their resting live orders; they are
-refused on their next request, by session, token, agent or Telegram.
+refused on their next request, by session, token, agent, phone or Telegram.
+
+### Phones
+
+A phone signs in with the companion app as a device, in one of two ways: with the account's
+email and password, under the same rules and limits as the browser's sign-in, or with a code
+that **Settings, Devices** shows at a browser, as a QR code or to type. The code works once,
+for ten minutes, and is kept only as its hash. A device gets tokens of its own, never a
+cookie: an access token (`pd_…`) that lasts an hour, and a refresh token that works once.
+Each refresh gives a new pair; a refresh token used twice means a copy is about, so the
+device is signed out. One exception is for a phone that loses its connection before the
+answer comes: within a minute it may send the token again, as long as nobody used the pair it
+gave. The new pair replaces that one, and a replaced token shown later signs the device out
+too, so two holders never both stay signed in. A device stays signed in while it is used at least once in 30 days, and
+a user has at most 10; an admin sets both under **Config, Accounts**. Every new phone is told
+to its owner, on Telegram and by mail. Settings lists the phones, and revoking one ends its
+tokens and its event streams at once. Changing or resetting the password signs every phone
+out, and ends a pairing code not used yet. A phone's token works on `/api/v1` only, never at
+`/mcp`.
+
+A phone turns its alerts on itself, in the app. It registers where it takes them with
+`PUT /api/v1/me/devices/{id}/push`, with its own token, and only for itself: never at a browser,
+with an API token, or for another phone. It gives an FCM token or a UnifiedPush endpoint, with
+the key and auth secret that each alert is encrypted to. An endpoint must be https, at most
+2048 characters, with no user or password in it. Where it points is checked again as each
+alert is sent, as for webhooks. The server keeps one target for each phone, the auth secret
+sealed, and a new registration replaces the last. **Settings, Devices** shows whether each
+phone takes alerts, and how, but never its token or endpoint. From there the user can send any
+phone a test alert, and a phone can send one to itself: three at once, then one a minute.
+Revoking a phone drops its target with its tokens, so no alert goes to it after. The
+[push relay](/docs/self-hosting/push-relay/) page says what carries the alerts.
+
+A phone reads what its user reads, with two exceptions: it never sees the admin's pages, and
+it sees personal settings, such as webhook addresses, only where the user lets agents and
+tokens see them. It does what lowers risk: switching a workflow off, turning the kill switch
+on, refusing a held action, cancelling a resting order, a run or a backtest. Of
+what raises risk it does four things only: approving a held action, turning the kill switch
+off, and switching on or running a workflow. Each needs the request signed by a key the phone
+made in its hardware keystore, which unlocks only after a fingerprint or the screen lock. The
+app makes a key for each account it signs in to. The phone asks for a nonce, which works once
+for a minute, and signs the server's address, the request's method, path and query, the hash
+of its body, and the nonce, so a signature fits one request to one server only. A
+request without one is refused, never held. Everything else stays at a browser: wallets and
+keys, API tokens, market caps, settings, Telegram, and the admin's pages.
 
 ## The browser
 
@@ -112,7 +155,9 @@ cookie.
 
 The app's Content-Security-Policy lets scripts come only from its own origin, frames from
 none, and connections only to its own API. The docs' policy is the same, plus their few
-inline scripts by hash, written when they build. Request bodies are capped at 1 MiB, except
+inline scripts by hash, written when they build. The API's answers carry accounts' data, so
+they say `Cache-Control: no-store`, and no browser's or app's HTTP cache keeps them on disk.
+The exceptions are the event stream and the Python SDK's files, which say `no-cache`. Request bodies are capped at 1 MiB, except
 plugin archives, which stream.
 
 Rate limits are per address and per action: signing in (per address, and per address and

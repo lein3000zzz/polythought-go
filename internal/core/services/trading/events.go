@@ -147,9 +147,16 @@ func placed(o domain.PlacedOrder, at time.Time) []domain.OrderEvent {
 	return out
 }
 
-// tell hands what happened to orders to whoever tells their owners; failed trades have a
-// notification of their own (D193).
+// tell hands what happened to orders, as they were placed or after, to whoever tells their
+// owners, failed trades having a notification of their own, and to the owners
+// open apps.
 func (s *Service) tell(events ...domain.OrderEvent) {
+	if s.d.Events != nil {
+		for _, e := range events {
+			s.d.Events.OrderChanged(e)
+		}
+	}
+
 	if s.d.Notices == nil {
 		return
 	}

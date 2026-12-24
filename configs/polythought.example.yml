@@ -106,6 +106,16 @@ auth:
   # Environment: POLYTHOUGHT_AUTH_MIN_PASSWORD_LENGTH.
   # min_password_length: 12
 
+  # A phone signed in with the companion app stays signed in while it is used at least
+  # once in this long; unused longer, it signs out. Applies to every phone at once.
+  # Environment: POLYTHOUGHT_AUTH_DEVICE_IDLE_TTL.
+  # device_idle_ttl: "720h"
+
+  # The most phones one user may have signed in with the companion app at once. Past it,
+  # a new phone is refused until one is signed out. Lowering it signs none out.
+  # Environment: POLYTHOUGHT_AUTH_MAX_DEVICES.
+  # max_devices: 10
+
 workflows:
 
   # The most workflows one user may have. Users above it keep theirs but cannot create
@@ -165,9 +175,10 @@ workflows:
   # feed_max_tokens: 100
 
   # How often each trading workflow's profit and loss is checked, to keep its highest
-  # and lowest for the dashboard. A peak between checks is missed, and a workflow
-  # holding a position with no price is skipped until it has one. Applies from the next
-  # check.
+  # and lowest for the dashboard, and what it was at midnight for today's profit. A peak
+  # between checks is missed, and a workflow holding a position with no price is skipped
+  # until it has one. Checked less than once an hour, today's profit is not known in
+  # most time zones. Applies from the next check.
   # Environment: POLYTHOUGHT_WORKFLOWS_PNL_SAMPLE_EVERY.
   # pnl_sample_every: "10m"
 
@@ -813,3 +824,24 @@ mail:
   # by email off until they turn it on. Works while mail is set up.
   # Environment: POLYTHOUGHT_MAIL_NOTIFICATIONS.
   # notifications: false
+
+push:
+
+  # Send users' notifications to the Polythought app on their phones, each kind as they
+  # choose in Settings. Every alert is encrypted for the phone it goes to: phones with
+  # Google's push service get it through the push relay, which sees only ciphertext;
+  # phones with UnifiedPush, from this server straight. Off, nothing goes to phones.
+  # Environment: POLYTHOUGHT_PUSH_ENABLED.
+  # enabled: true
+
+  # The push relay alerts for phones with Google's push service go through: the official
+  # one, unless you run your own for an app built with your own Firebase project. The
+  # server registers with it as it first sends, and again when this changes. Reached
+  # through the outbound proxy; it may be inside the server's network.
+  # Environment: POLYTHOUGHT_PUSH_RELAY_URL.
+  # relay_url: "https://push.lein3000.dev"
+
+  # The server's registration with the push relay: its installation ID and key, made as
+  # it first sends, and again when the relay changes. Clear it to register again.
+  # Environment: POLYTHOUGHT_PUSH_RELAY_REGISTRATION.
+  # relay_registration: ""

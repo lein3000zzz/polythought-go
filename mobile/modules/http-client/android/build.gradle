@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.lein3000.polythought'
+version = '0.0.0'
+
+android {
+  namespace 'dev.lein3000.polythought.httpclient'
+}
+
+dependencies {
+  // OkHttp comes with React Native, at the version it sets.
+  implementation 'com.facebook.react:react-android'
+
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'com.squareup.okhttp3:mockwebserver:4.9.2'
+}

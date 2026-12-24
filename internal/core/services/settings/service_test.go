@@ -531,3 +531,49 @@ func TestRules(t *testing.T) {
 	require.ErrorAs(t, err, &v)
 	assert.Equal(t, keyRegistration, v.Problems[0].Param)
 }
+
+func TestKeep(t *testing.T) {
+	t.Parallel()
+
+	t.Run("saves a secret of the server's own, with no actor, and tells subscribers", func(t *testing.T) {
+		t.Parallel()
+
+		repo := newRepo()
+		s := load(t, repo, nil)
+
+		var seen []string
+
+		s.Subscribe(func(snap *settings.Snapshot) { seen = append(seen, snap.String(keyToken)) })
+
+		require.NoError(t, s.Keep(context.Background(), keyToken, "123:abc"))
+		assert.Equal(t, "123:abc", s.Current().String(keyToken))
+		assert.Equal(t, []string{"123:abc"}, seen)
+		require.Len(t, repo.applied, 1)
+		assert.Empty(t, repo.actor, "no admin made it")
+		assert.Equal(t, []byte("setting:telegram.token|123:abc"), repo.applied[0][0].Sealed)
+
+		require.NoError(t, s.Keep(context.Background(), keyToken, "123:abc"))
+		assert.Len(t, repo.applied, 1, "the same value again changes nothing")
+	})
+
+	t.Run("checked as any change is", func(t *testing.T) {
+		t.Parallel()
+
+		repo := newRepo()
+		s := load(t, repo, nil)
+
+		require.ErrorContains(t, s.Keep(context.Background(), keyMaxWorkflows, 0), "must be at least 1")
+		require.ErrorContains(t, s.Keep(context.Background(), "no.such", "x"), "no such setting")
+		assert.Empty(t, repo.applied)
+	})
+
+	t.Run("not over the environment", func(t *testing.T) {
+		t.Parallel()
+
+		repo := newRepo()
+		s := load(t, repo, map[string]string{"POLYTHOUGHT_REGISTRATION": "open"})
+
+		require.ErrorContains(t, s.Keep(context.Background(), keyRegistration, "closed"), "set by the environment variable")
+		assert.Equal(t, "open", s.Current().String(keyRegistration))
+	})
+}
