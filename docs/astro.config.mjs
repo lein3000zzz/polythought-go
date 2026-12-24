@@ -47,6 +47,7 @@ export default defineConfig({
             'guides/agents',
             'guides/agents-over-mcp',
             'guides/telegram',
+            'guides/mobile-app',
             'guides/copy-traders',
           ],
         },
