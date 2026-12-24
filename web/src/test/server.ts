@@ -16,6 +16,7 @@ const emptyTotals = {
   orders: 0,
   wins: 0,
   closed: 0,
+  today: { known: true, profit: '0', unknown: 0 },
 }
 
 export const server = setupServer(
@@ -33,6 +34,8 @@ export const server = setupServer(
       day: { runs: 0, failed: 0 },
       week: { runs: 0, failed: 0 },
       at: '2026-10-28T12:00:00Z',
+      dayStart: '2026-10-28T00:00:00Z',
+      timeZone: 'UTC',
     }),
   ),
   // The admin pages count the requests to join waiting: none, unless a test says.

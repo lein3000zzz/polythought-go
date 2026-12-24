@@ -52,6 +52,7 @@ type Ledger interface {
 	// OwnerPaperAccounts are the paper accounts of an owner's workflows; OwnerHoldings
 	// their holdings, open and closed, in both modes; OwnerTraderTotals their filled orders
 	// by workflow, mode and trader, on paper since each account's reset (D429).
+	// Each says when the first of them filled.
 	OwnerPaperAccounts(ctx context.Context, owner domain.UserID) ([]domain.PaperAccount, error)
 	OwnerHoldings(ctx context.Context, owner domain.UserID) ([]domain.Holding, error)
 	OwnerTraderTotals(ctx context.Context, owner domain.UserID) ([]domain.TraderTotal, error)
@@ -211,6 +212,17 @@ type LoggedOrder struct {
 
 	Workflow string
 	Deleted  bool
+}
+
+// PnLMarks keeps each workflow's profit and loss now and then, for today's to count from.
+type PnLMarks interface {
+	// Record takes samples, keeping the first of each quarter of an hour.
+	Record(ctx context.Context, samples []domain.PnLSample) error
+	// Between gives those kept of an owner's workflows taken from from to to, oldest first
+	// for each workflow.
+	Between(ctx context.Context, owner domain.UserID, from, to time.Time) ([]domain.PnLSample, error)
+	// DeleteBefore deletes those of the quarters that started before then, every owner's.
+	DeleteBefore(ctx context.Context, before time.Time) error
 }
 
 // PnLExtremes keeps each workflow's highest and lowest profit and loss in a mode (D430).

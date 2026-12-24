@@ -263,6 +263,8 @@ __all__ = [
     "TestTrade",
     "TestTradeList",
     "TestTradesRequest",
+    "TodayProfit",
+    "TodayTotal",
     "TradeArchiveStatus",
     "TradePick",
     "TraderResult",
@@ -1462,9 +1464,12 @@ class InstalledPlugin(TypedDict):
 class InstanceStats(TypedDict):
     at: str
     day: RunCounts
+    # DayStart is when today started: midnight in TimeZone, the one asked for.
+    dayStart: str
     live: StatsTotals
     # Paper and Live add up every user's, never one into the other.
     paper: StatsTotals
+    timeZone: str
     # Users are those with workflows, each one's added up.
     users: list[UserTotals]
     week: RunCounts
@@ -2653,6 +2658,8 @@ class StatsTotals(TypedDict):
     positions: int
     profit: str
     realized: str
+    # Today adds up the workflows' profits today, since DayStart.
+    today: TodayTotal
     unpriced: int
     unrealized: str
     volume: str
@@ -2850,6 +2857,25 @@ class TestTradesRequest(TypedDict):
     trigger: NotRequired[str]
     # Workflow is the graph, not saved, whose trigger to read; left out, the saved one's.
     workflow: NotRequired[WorkflowDefinition]
+
+
+TodayProfit = TypedDict(
+    "TodayProfit",
+    {
+        "from": "NotRequired[str]",
+        "known": "bool",
+        "profit": "NotRequired[str]",
+    },
+)
+
+
+class TodayTotal(TypedDict):
+    # Known is false when that of any of the workflows added up is not known. Profit is absent
+    # then.
+    known: bool
+    profit: NotRequired[str]
+    # the workflows whose profit today is not known
+    unknown: int
 
 
 class TradeArchiveStatus(TypedDict):
@@ -3306,8 +3332,13 @@ class WorkflowStats(TypedDict):
     high: NotRequired[PnLExtreme]
     id: str
     low: NotRequired[PnLExtreme]
+    # Mode is the mode it is set to trade in, before its first order too: live uses real money.
+    # None where it has no node that places orders.
+    mode: Literal["paper", "live", "none"]
     name: str
     runs: RunStats
+    # Today is its profit now less its profit as the day started, in that mode. With Trading.
+    today: NotRequired[TodayProfit]
     # Trading is what it made in the mode it trades in now; absent until it has traded in it.
     trading: NotRequired[TradingResult]
 
@@ -3336,9 +3367,12 @@ class WorkflowsOverview(TypedDict):
     at: str
     # Day and Week are all their runs, started in the last day and the last week.
     day: RunCounts
+    # DayStart is when today started: midnight in TimeZone, the one asked for.
+    dayStart: str
     live: StatsTotals
     # Paper and Live add up the workflows trading in each mode, never one into the other.
     paper: StatsTotals
+    timeZone: str
     # Traders are what copying each trader came to across the workflows, in each mode, the most
     # profitable first, copied from no one last.
     traders: list[TraderResult]

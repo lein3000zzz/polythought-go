@@ -20,6 +20,7 @@ const totals = (more: Partial<Schemas['StatsTotals']> = {}): Schemas['StatsTotal
   orders: 0,
   wins: 0,
   closed: 0,
+  today: { known: true, profit: '0', unknown: 0 },
   ...more,
 })
 const counts = { runs: 0, failed: 0 }
@@ -74,6 +75,8 @@ const instance: Schemas['InstanceStats'] = {
   day: { runs: 4, failed: 1 },
   week: { runs: 30, failed: 2 },
   at: '2026-10-28T12:00:00Z',
+  dayStart: '2026-10-28T00:00:00Z',
+  timeZone: 'UTC',
 }
 
 const alices: Schemas['UserOverview'] = {
@@ -85,6 +88,7 @@ const alices: Schemas['UserOverview'] = {
         id: 'wf-1',
         name: 'Copy Alice',
         active: true,
+        mode: 'paper',
         trading: {
           mode: 'paper',
           profit: '9.9',
@@ -106,6 +110,8 @@ const alices: Schemas['UserOverview'] = {
     day: counts,
     week: { runs: 30, failed: 2 },
     at: '2026-10-28T12:00:00Z',
+    dayStart: '2026-10-28T00:00:00Z',
+    timeZone: 'UTC',
   },
 }
 

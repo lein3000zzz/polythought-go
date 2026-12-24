@@ -28,8 +28,8 @@ they cost. The cards ask again each minute. Agents read the same through
 
 **Dashboard**, at the top of Workflows, shows them all together, on paper or live, with
 **Paper** and **Live**: paper and live are never added together. It has three parts:
-- **Totals:** profit, realized and unrealized, open positions, volume, win rate, and the
-  runs of the last day and week.
+- **Totals:** profit, [today's](#profit-today), realized and unrealized, open positions,
+  volume, win rate, and the runs of the last day and week.
 - **Workflows:** a row each, sorted by the column you click, a second click the other way;
   one that trades links to its **Trading** view. **Highest** and **Lowest** are the best and
   worst its profit has been, with when. They are checked every 10 minutes, so a peak
@@ -57,6 +57,38 @@ drag wider or narrower by their inner edge: from 200 to 400 pixels for the list,
 double-click puts its panel back to its usual width. The editor keeps each panel's width,
 and whether it is folded, for the next time; on a narrow window the settings give way
 first, then the list, so the canvas keeps some room.
+
+### Profit today
+
+A workflow's profit today is its profit now less its profit at midnight, in your browser's
+time zone. Its profit never counts money you add or take out, so neither does today's: on
+paper it is the worth less what the account started with, and live it is what the holdings
+made, whatever is in the wallet. Test runs and backtests never count.
+
+The same check that finds the highest and lowest keeps what the profit was, once in each
+quarter of an hour, for a day and a half. Today's counts from the check closest to midnight.
+Checked every 10 minutes, one falls on midnight in every time zone a whole or half hour from
+UTC, and within 5 minutes of it in the few at a quarter, such as Nepal's.
+
+- A workflow that placed its first order today counts from then.
+- A paper account reset today counts from the reset: what it made before that is gone.
+- A workflow switched between paper and live counts only in the mode it trades in now, as in
+  the other totals.
+
+Today's profit is not known, and says so rather than show 0, when:
+- there was no check within an hour of midnight: on the first day after an upgrade from a
+  version without it, or with the server off;
+- a position has no price now, or had none around midnight;
+- the workflow traded in the other mode at midnight, and had traded in this one before.
+
+One workflow not known leaves the total not known, with how many there are.
+
+Over the API, `GET /api/v1/workflows/stats` gives it as `today`, for each workflow and in the
+`paper` and `live` totals: `known`, and with it `profit`, in dollars. `from` is when a
+workflow's counts from. `tz` is the time zone whose midnight starts the day, by its IANA name,
+such as `?tz=Europe/London`, and UTC without it; `dayStart` says when that was. Each workflow's
+`mode` says whether it is set to trade `paper` or `live`, before its first order too, or
+`none` when none of its nodes places orders. `get_workflow_stats` gives agents the same.
 
 ## Building
 

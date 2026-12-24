@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
+	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/trading"
 )
 
@@ -229,6 +230,31 @@ func TestResults(t *testing.T) {
 		assert.Equal(t, "2.4", r.Profit.String())
 		assert.Equal(t, 0, r.Orders, "no live orders in the ledger")
 	})
+}
+
+// Money moved into the wallet is no profit, so not today's either.
+func TestResultsLeaveMoneyMovedOut(t *testing.T) {
+	l := liveService(t, func(deps *trading.Deps) { deps.Books = books{book: twoSided} })
+	l.exchange.placed = ports.LivePlacement{ID: "0xabc", State: ports.LiveMatched, TradeIDs: []string{"trade-1"}}
+	l.exchange.setTrade(matched("trade-1", "10"))
+
+	o, err := l.svc.Place(context.Background(), liveBuy("10"))
+	require.NoError(t, err)
+	require.Equal(t, domain.OrderFilled, o.Status, o.Reason)
+
+	all, err := l.svc.Results(context.Background(), "alice")
+	require.NoError(t, err)
+
+	before := all.Workflows["wf"]
+	assert.Equal(t, at, before.First, "live, today may count from its first order")
+	assert.Equal(t, domain.ModeLive, all.Mode("wf"))
+	assert.Equal(t, domain.ModePaper, all.Mode("another"), "paper until it says otherwise")
+
+	l.exchange.cash = "100000"
+	assert.Equal(t, before.Profit.String(), results(t, l.svc)["wf"].Profit.String(), "no matter what is put in")
+
+	l.exchange.cash = "0"
+	assert.Equal(t, before.Profit.String(), results(t, l.svc)["wf"].Profit.String(), "nor taken out")
 }
 
 func results(t *testing.T, svc *trading.Service) map[domain.WorkflowID]trading.Result {

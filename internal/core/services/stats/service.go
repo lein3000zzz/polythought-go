@@ -50,11 +50,15 @@ type Workflow struct {
 	ID     domain.WorkflowID
 	Name   string
 	Active bool
+	// Mode is the mode it is set to trade in, whether or not it has traded; empty where
+	// none of its nodes places orders.
+	Mode domain.TradingMode
 	// Trading is what it made in the mode it trades in now; nil where it has not traded
 	// in it. High and Low are its highest and lowest since its results started, as the
 	// sampling found them and as it stands now; with Trading alone.
 	Trading   *trading.Result
 	High, Low *Extreme
+	Today     *Today // with Trading alone
 	Runs      domain.RunStats
 }
 
@@ -71,6 +75,7 @@ type Totals struct {
 	Orders     int
 	Wins       int
 	Closed     int
+	Today      TodayTotal
 }
 
 // Overview is how all of a user's workflows are doing.
@@ -83,22 +88,29 @@ type Overview struct {
 	// Day and Week are all their runs, started in the last day and the last week.
 	Day, Week domain.RunCounts
 	At        time.Time
+	// DayStart is when today started, midnight in Zone, the time zone asked for.
+	DayStart time.Time
+	Zone     string
 }
 
 // Deps are what the stats come from. Without Extremes and Owners, no workflow has a
-// highest or a lowest, and nothing is sampled.
+// highest or a lowest, and nothing is sampled. Without Marks, today's profit is known only
+// of the workflows that started today.
 type Deps struct {
 	Workflows Workflows
 	Runs      Runs
 	Trading   Trading
 	Extremes  ports.PnLExtremes
+	Marks     ports.PnLMarks
 	Owners    Owners
 	Users     Users // nil: no admin's view
 	// IsTrigger says a node type starts runs, to name each workflow's triggers for admins;
 	// nil: those named trigger.*.
 	IsTrigger func(nodeType string) bool
-	Logger    logging.Logger
-	Now       func() time.Time // nil: the clock
+	// PlacesOrders says a workflow has a node that places orders; nil: every one does.
+	PlacesOrders func(w domain.Workflow) bool
+	Logger       logging.Logger
+	Now          func() time.Time // nil: the clock
 }
 
 type Service struct {
@@ -119,13 +131,20 @@ func New(d Deps) *Service {
 	return &Service{d: d}
 }
 
-// Overview is how the principal's workflows are doing.
-func (s *Service) Overview(ctx context.Context, p auth.Principal) (Overview, error) {
-	return s.overview(ctx, p.User.ID)
+// Overview is how the principal's workflows are doing, today being the day in zone, a time
+// zone by its IANA name, UTC for none.
+func (s *Service) Overview(ctx context.Context, p auth.Principal, zone string) (Overview, error) {
+	loc, err := loadZone(zone)
+	if err != nil {
+		return Overview{}, err
+	}
+
+	return s.overview(ctx, p.User.ID, loc)
 }
 
-func (s *Service) overview(ctx context.Context, owner domain.UserID) (Overview, error) {
+func (s *Service) overview(ctx context.Context, owner domain.UserID, loc *time.Location) (Overview, error) {
 	now := s.d.Now()
+	midnight := dayStart(now, loc)
 
 	workflows, err := s.workflowsOf(ctx, owner)
 	if err != nil {
@@ -157,19 +176,32 @@ func (s *Service) overview(ctx context.Context, owner domain.UserID) (Overview, 
 		}
 	}
 
+	marks, err := s.marksAt(ctx, owner, midnight, results)
+	if err != nil {
+		return Overview{}, err
+	}
+
 	runsOf := make(map[domain.WorkflowID]domain.RunStats, len(runs))
 	for _, r := range runs {
 		runsOf[r.WorkflowID] = r
 	}
 
-	out := Overview{Workflows: make([]Workflow, 0, len(workflows)), Traders: results.Traders, At: now}
+	out := Overview{Workflows: make([]Workflow, 0, len(workflows)), Traders: results.Traders, At: now, DayStart: midnight, Zone: loc.String()}
 
 	for _, w := range workflows {
 		st := Workflow{ID: w.ID, Name: w.Name, Active: w.Active, Runs: runsOf[w.ID]}
 		st.Runs.WorkflowID = w.ID
 
+		if s.d.PlacesOrders == nil || s.d.PlacesOrders(w) {
+			st.Mode = results.Mode(w.ID)
+		}
+
 		if r, ok := results.Workflows[w.ID]; ok {
 			st.Trading = &r
+
+			mark, marked := marks[w.ID]
+			day := today(r, midnight, mark, marked)
+			st.Today = &day
 
 			if s.d.Extremes != nil {
 				e, found := kept[w.ID]
@@ -178,9 +210,9 @@ func (s *Service) overview(ctx context.Context, owner domain.UserID) (Overview, 
 
 			switch r.Mode {
 			case domain.ModePaper:
-				add(&out.Paper, r)
+				add(&out.Paper, r, day)
 			case domain.ModeLive:
-				add(&out.Live, r)
+				add(&out.Live, r, day)
 			}
 		}
 
@@ -216,7 +248,7 @@ func (s *Service) workflowsOf(ctx context.Context, owner domain.UserID) ([]domai
 	}
 }
 
-func add(t *Totals, r trading.Result) {
+func add(t *Totals, r trading.Result, day Today) {
 	t.Workflows++
 	t.Profit, t.Realized, t.Unrealized = t.Profit.Add(r.Profit), t.Realized.Add(r.Realized), t.Unrealized.Add(r.Unrealized)
 	t.Volume = t.Volume.Add(r.Volume)
@@ -225,6 +257,7 @@ func add(t *Totals, r trading.Result) {
 	t.Orders += r.Orders
 	t.Wins += r.Wins
 	t.Closed += r.Closed
+	t.Today.add(day)
 }
 
 // extremes are a workflow's highest and lowest, what was kept and where it stands now
@@ -250,7 +283,8 @@ func extremes(e domain.PnLExtremes, kept bool, r trading.Result, now time.Time) 
 
 // SampleEvery samples the profit and loss of every workflow that trades, keeping each its
 // highest and lowest (D430): at once, then after each wait every gives, asked again each
-// time, until ctx is done.
+// time, until ctx is done. It keeps where each stood too, for today's profit. It goes by the
+// clock, every 10 minutes being at :00, :10 and so on, so that one falls on midnight.
 func (s *Service) SampleEvery(ctx context.Context, every func() time.Duration) {
 	if s.d.Extremes == nil || s.d.Owners == nil {
 		return
@@ -262,7 +296,7 @@ func (s *Service) SampleEvery(ctx context.Context, every func() time.Duration) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(every()):
+		case <-time.After(untilNext(s.d.Now(), every())):
 		}
 	}
 }
@@ -301,5 +335,26 @@ func (s *Service) sample(ctx context.Context) {
 		if err := s.d.Extremes.Record(ctx, samples); err != nil && ctx.Err() == nil {
 			s.d.Logger.Warn(ctx, "P&L not kept", "user_id", owner, logging.Err(err))
 		}
+
+		if s.d.Marks == nil {
+			continue
+		}
+
+		if err := s.d.Marks.Record(ctx, samples); err != nil && ctx.Err() == nil {
+			s.d.Logger.Warn(ctx, "P&L not kept for today's", "user_id", owner, logging.Err(err))
+		}
 	}
+
+	if s.d.Marks == nil {
+		return
+	}
+
+	if err := s.d.Marks.DeleteBefore(ctx, s.d.Now().Add(-marksKept)); err != nil && ctx.Err() == nil {
+		s.d.Logger.Warn(ctx, "Old P&L not deleted", logging.Err(err))
+	}
+}
+
+// untilNext is how long until the clock is next at a multiple of every.
+func untilNext(now time.Time, every time.Duration) time.Duration {
+	return now.Truncate(every).Add(every).Sub(now)
 }

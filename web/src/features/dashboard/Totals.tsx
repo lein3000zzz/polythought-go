@@ -27,12 +27,22 @@ export function Totals({ mode, totals: t, day, week }: Props) {
           No workflow has traded {mode === 'live' ? 'live' : 'on paper'} yet.
         </p>
       )}
-      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Figure
           label="Profit"
           note={`${t.workflows} ${t.workflows === 1 ? 'workflow' : 'workflows'} ${mode === 'live' ? 'live' : 'on paper'}`}
         >
           <Profit text={t.profit} />
+        </Figure>
+        <Figure
+          label="Profit today"
+          note={
+            t.today.known
+              ? 'since midnight'
+              : `for ${t.today.unknown} ${t.today.unknown === 1 ? 'workflow' : 'workflows'}`
+          }
+        >
+          {t.today.profit === undefined ? 'Not known' : <Profit text={t.today.profit} />}
         </Figure>
         <Figure label="Realized" note="of positions sold, or settled">
           <Profit text={t.realized} />

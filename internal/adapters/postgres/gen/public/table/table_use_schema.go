@@ -47,6 +47,7 @@ func UseSchema(schema string) {
 	PluginVersions = PluginVersions.FromSchema(schema)
 	Plugins = Plugins.FromSchema(schema)
 	PnlExtremes = PnlExtremes.FromSchema(schema)
+	PnlMarks = PnlMarks.FromSchema(schema)
 	PolymarketCredentials = PolymarketCredentials.FromSchema(schema)
 	PushTargets = PushTargets.FromSchema(schema)
 	ReleaseNotices = ReleaseNotices.FromSchema(schema)

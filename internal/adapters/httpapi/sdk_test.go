@@ -27,6 +27,7 @@ func TestPythonSDK(t *testing.T) {
 
 		w = request{method: "GET", path: "/api/v1/sdk/python/" + name}.do(t, srv)
 		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, "no-cache", w.Header().Get("Cache-Control"), "no account's: pip may keep it")
 
 		return
 	}

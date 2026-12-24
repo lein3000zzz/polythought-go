@@ -370,8 +370,10 @@ func Settings() (*settings.Registry, error) {
 		},
 		settings.Spec{
 			Key: KeyPnLSampleEvery, Group: groupWorkflows, Label: "Highest and lowest P&L, checked every",
-			Description: "How often each trading workflow's profit and loss is checked, to keep its highest and lowest for the dashboard. " +
-				"A peak between checks is missed, and a workflow holding a position with no price is skipped until it has one. Applies from the next check.",
+			Description: "How often each trading workflow's profit and loss is checked, to keep its highest and lowest for the dashboard, " +
+				"and what it was at midnight for today's profit. A peak between checks is missed, and a workflow holding a position with no " +
+				"price is skipped until it has one. Checked less than once an hour, today's profit is not known in most time zones. " +
+				"Applies from the next check.",
 			Kind: settings.KindDuration, Default: 10 * time.Minute, Check: within(time.Minute, 24*time.Hour),
 		},
 		settings.Spec{
