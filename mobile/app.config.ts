@@ -48,6 +48,10 @@ export function appVersion(env: Record<string, string | undefined>): string {
 // The release workflow sets POLYTHOUGHT_APP_VERSION to the server's version it ships with.
 const version = appVersion(process.env)
 
+// Set by `make mobile-release`: the APK of a release, which is signed after it is built. Any
+// other build has the debug key, and says so.
+const release = process.env.POLYTHOUGHT_APP_RELEASE === '1'
+
 const geist = (weight: number, face: string) => ({
   path: `node_modules/@expo-google-fonts/geist/${face}/Geist_${face}.ttf`,
   weight,
@@ -99,7 +103,7 @@ const config: ExpoConfig = {
     ['expo-secure-store', { configureAndroidBackup: false }],
     'expo-local-authentication',
     './plugins/noDataTransfer.js',
-    './plugins/debugKey.js',
+    ['./plugins/signing.js', { release }],
     [
       'expo-splash-screen',
       {
@@ -128,8 +132,8 @@ const config: ExpoConfig = {
       },
     ],
   ],
-  // Shown at Settings, About. Every build is signed with the debug key until there is another.
-  extra: { signedWith: 'debug key' },
+  // Shown at Settings, About.
+  extra: release ? {} : { signedWith: 'debug key' },
   experiments: {
     typedRoutes: true,
   },

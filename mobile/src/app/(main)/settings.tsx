@@ -18,6 +18,7 @@ import { Card } from '@/components/Card'
 import { Row } from '@/components/Row'
 import { Screen } from '@/components/Screen'
 import { Text } from '@/components/Text'
+import { UpdateNotice } from '@/components/UpdateNotice'
 import { useLock } from '@/lock/LockProvider'
 import { lockAfterLabel, lockChoices } from '@/lock/timing'
 import { useColors } from '@/theme/colors'
@@ -29,6 +30,7 @@ export default perAccount(function SettingsScreen() {
       <AccountSection />
       <LockSection />
       <AboutSection />
+      <UpdateNotice />
     </Screen>
   )
 })

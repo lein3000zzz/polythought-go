@@ -3,7 +3,8 @@
 # linux/amd64 and arm64 on GHCR, with build provenance and an SBOM, signed once the
 # repository is public;
 # then a GitHub Release with the commits since the last tag, which the update check finds
-# (D424).
+# (D424). The Android app is built beside them, and signed and attached once the release is
+# there: whatever becomes of it, the release is made.
 name: Release
 
 on:
@@ -153,3 +154,77 @@ jobs:
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md $pre
+
+  # The Android app, with no secret in sight: what it installs and runs never meets the key.
+  # By hand from a branch, this is all that is done of it. No cache: a release is built from
+  # what its lockfile says.
+  android-build:
+    name: Android app, unsigned
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+      - name: pnpm
+        run: npm install --global "pnpm@$(node -p "require('./mobile/package.json').packageManager.replace(/^pnpm@/, '')")"
+      - run: make mobile-install
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      # v1.2.3 gives 1.2.3, by hand it stays 0.0.0-dev.
+      - run: make mobile-release
+        env:
+          POLYTHOUGHT_APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+      # Kept a month, to sign it again without building it again.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: polythought-unsigned
+          path: mobile/android/app/build/outputs/apk/polythought-unsigned.apk
+          retention-days: 30
+          if-no-files-found: error
+
+  # Signs it and attaches it, on a tag only. Failed, as with a secret missing, it can be run
+  # again by itself: the release stays as it is meanwhile.
+  android:
+    name: Android app, signed
+    needs: [release, android-build]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: polythought-unsigned
+          path: unsigned
+      # The secrets are this step's alone. The script deletes the keystore, and refuses to give
+      # an APK that is not signed with it, or is with the debug key.
+      - id: sign
+        name: Sign and check
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: mobile/scripts/sign-apk.sh unsigned/polythought-unsigned.apk "${TAG#v}" signed
+      - name: Attach it to the release, and say so in its notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CERTIFICATE: ${{ steps.sign.outputs.certificate }}
+          GUIDE: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/src/content/docs/guides/mobile-app.md
+        run: |
+          apk="polythought-${TAG#v}.apk"
+          gh release upload "$TAG" "signed/$apk" "signed/$apk.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > before.md
+          mobile/scripts/release-notes.sh "$apk" "$CERTIFICATE" "$GUIDE" < before.md > notes.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md

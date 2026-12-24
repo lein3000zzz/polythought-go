@@ -73,9 +73,43 @@ The debug variant, which `pnpm android` builds, has no JavaScript of its own and
 - **Nothing reports to third parties.** `make mobile-build` fails if the app would ship ML Kit, Play services or Firebase.
 - **Offline, actions are off.** Nothing is queued to be sent later.
 
+## A release
+
+A version tag builds the app in `.github/workflows/release.yml`, in two jobs:
+
+1. **Android app, unsigned** runs `make mobile-release` with no secret. The APK it leaves has no signature, so nothing installs it.
+2. **Android app, signed** runs `scripts/sign-apk.sh`, once the GitHub release is there, and attaches `polythought-<version>.apk` and its `.sha256`. If it fails, the release stays as it is. Fix the cause and run that job again by itself, within 30 days.
+
+The script aligns the APK, signs it (v2 and v3) and refuses to give one that has another certificate, the debug key, another version, no JavaScript, or can be debugged. `scripts/check-apk.sh` has those checks. The Mobile job in CI does all of this on every pull request, with a key it makes and throws away.
+
+The key is in two secrets of the repository:
+
+| Secret                      | What it holds                                                        |
+| --------------------------- | -------------------------------------------------------------------- |
+| `ANDROID_KEYSTORE_BASE64`   | The PKCS12 keystore in base64, its key under the alias `polythought` |
+| `ANDROID_KEYSTORE_PASSWORD` | The password of the keystore and of its key, the same                |
+
+The key is made once, with the password in `password.txt`:
+
+```sh
+openssl req -x509 -newkey rsa:4096 -sha256 -days 10000 -nodes -subj "/CN=Polythought" -keyout key.pem -out cert.pem
+openssl pkcs12 -export -name polythought -inkey key.pem -in cert.pem -out polythought-release.p12 -passout file:password.txt
+```
+
+Keep the keystore and its password somewhere safe besides GitHub, which never shows a secret again. Android takes an update only with the same key: without it, everyone has to uninstall the app and sign in anew.
+
+To sign one on your own machine, set `ANDROID_KEYSTORE_FILE` to the keystore and `ANDROID_KEYSTORE_PASSWORD`:
+
+```sh
+POLYTHOUGHT_APP_VERSION=v1.2.3 make mobile-release
+mobile/scripts/sign-apk.sh mobile/android/app/build/outputs/apk/polythought-unsigned.apk 1.2.3 signed
+```
+
 ## The version
 
-The app has its server's version. A release build sets `POLYTHOUGHT_APP_VERSION`, such as `1.2.3`; any other build is `0.0.0-dev`. Android's version code comes from it. A pre-release is `alpha`, `beta` or `rc` with a number below 33, such as `1.2.3-beta.4`; the build stops for any other.
+The app has its server's version. The release workflow sets `POLYTHOUGHT_APP_VERSION` to its tag, such as `v1.2.3`; any other build is `0.0.0-dev`. Android's version code comes from it. A pre-release is `alpha`, `beta` or `rc` with a number below 33, such as `1.2.3-beta.4`; the build stops for any other.
+
+When the server's version is newer than the app's, the app says so and links to that version's page on GitHub. It knows it from the server alone.
 
 An app and a server work together when their API levels match: `appCompatibility` in `src/api/version.ts`, and `AppCompatibility` in `internal/adapters/httpapi/version.go`.
 

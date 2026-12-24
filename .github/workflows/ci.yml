@@ -252,6 +252,14 @@ jobs:
           name: polythought-debug-key
           path: mobile/android/app/build/outputs/apk/polythought-debug-key.apk
           retention-days: 7
+      # As release.yml does it, so a tag is not the first to try: only the key is another,
+      # made here and thrown away. No secret comes near a pull request.
+      - name: The APK of a release, signed with a throwaway key
+        env:
+          POLYTHOUGHT_APP_VERSION: v1.2.3-rc.4
+        run: |
+          make mobile-release
+          mobile/scripts/sign-apk.test.sh mobile/android/app/build/outputs/apk/polythought-unsigned.apk 1.2.3-rc.4
 
   # What is generated and committed, generated again: a difference fails.
   python:

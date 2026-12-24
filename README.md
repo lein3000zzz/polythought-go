@@ -91,6 +91,8 @@ and agents such as Claude Code or Codex can build and run them with you over MCP
 - Admins hear when a new release is out, and can update to it from the Config page with
   the optional updater container.
 - A Telegram bot for your workflows, traders, positions and notifications.
+- An [Android app](docs/src/content/docs/guides/mobile-app.md) to watch your workflows and stop them,
+  attached to each release.
 - Secrets are encrypted at rest with AES-256-GCM, a key for each, and passwords are hashed
   with Argon2id.
 

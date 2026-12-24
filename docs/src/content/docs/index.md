@@ -20,6 +20,7 @@ hero:
 - **[The library](/docs/guides/library/)**: ready-made scenarios to start from, and sharing your own.
 - **[Credentials](/docs/guides/credentials/)**: keys and tokens your workflows use, kept encrypted.
 - **[Telegram](/docs/guides/telegram/)**: messages from Polythought in Telegram.
+- **[Mobile app](/docs/guides/mobile-app/)**: your workflows on an Android phone.
 
 ## Running an instance
 

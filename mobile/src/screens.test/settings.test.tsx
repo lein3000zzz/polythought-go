@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react-native'
+import Constants from 'expo-constants'
 
 import { mockKeystore, mockRouter, mockSecureValues } from '@/test/mocks'
 import { press, renderSignedIn } from '@/test/render'
@@ -20,6 +21,19 @@ describe('Settings', () => {
     expect(screen.getByText('This phone is Pixel 9 on the server.')).toBeOnTheScreen()
     expect(await screen.findByText('0.2.0')).toBeOnTheScreen()
     expect(screen.getByText('1.2.3-beta.4, signed with a debug key')).toBeOnTheScreen()
+  })
+
+  it('says only the version of a release', async () => {
+    const config = Constants.expoConfig as { extra: object }
+    const { extra } = config
+    config.extra = {}
+    try {
+      await renderSignedIn(<SettingsScreen />, fakeServer())
+      expect(screen.getByText('1.2.3-beta.4')).toBeOnTheScreen()
+      expect(screen.queryByText(/debug key/)).toBeNull()
+    } finally {
+      config.extra = extra
+    }
   })
 
   it('keeps the time before the app locks, 5 minutes until chosen', async () => {
