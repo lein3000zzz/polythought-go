@@ -1,0 +1,49 @@
+# Temporary, and gone before this branch is merged: does Web Push through Google Play services
+# work with a key for each server and no Firebase project?
+name: Push proof
+
+on:
+  push:
+    branches: [feat/app-alerts]
+    paths: ['mobile/proof/**', '.github/workflows/push-proof.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-proof
+  cancel-in-progress: true
+
+jobs:
+  proof:
+    name: Push proof (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - system-images;android-34;google_apis;x86_64
+          - system-images;android-35;google_apis_playstore;x86_64
+    defaults:
+      run:
+        working-directory: mobile/proof
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Let the emulator use the processor's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build
+        run: gradle --version && gradle --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Emulator
+        run: ./emulator.sh "${{ matrix.image }}"
+      - name: Proof
+        run: ./proof.sh
