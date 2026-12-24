@@ -666,8 +666,12 @@ func (s *Service) cancelOne(ctx context.Context, o domain.PlacedOrder, why strin
 
 // CancelResting cancels a workflow's live resting orders (D213, D217): when it goes back
 // to paper, is deleted, is switched off and its owner asks, or its wallet is unlinked.
-// It says how many still rest: those Polymarket would not or could not cancel.
+// It says how many still rest: those Polymarket would not or could not cancel. It goes on
+// though whoever asked stops waiting.
 func (s *Service) CancelResting(ctx context.Context, w domain.WorkflowID, why string) (int, error) {
+	ctx, done := outlasting(ctx)
+	defer done()
+
 	open, err := s.d.Ledger.WorkflowOpenOrders(ctx, w, domain.ModeLive)
 	if err != nil {
 		return 0, err

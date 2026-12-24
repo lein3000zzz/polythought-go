@@ -769,6 +769,10 @@ func (s *Service) Delete(ctx context.Context, p auth.Principal, id domain.Workfl
 		return err
 	}
 
+	// From here it goes through, though whoever asked stops waiting while its orders are
+	// cancelled: stopped but still there, it would show as on and never run.
+	ctx = context.WithoutCancel(ctx)
+
 	s.supervisor.Stop(id)
 
 	// Deleted, it leaves no live orders behind (D213); its live books stay (D199).
