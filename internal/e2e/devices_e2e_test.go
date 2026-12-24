@@ -22,15 +22,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// phone is the companion app on a phone: its access token, and the key in its keystore,
-// here a software P-256 key.
+// phone is the companion app on a phone: its tokens, and the key in its keystore, here a
+// software P-256 key.
 type phone struct {
-	t      *testing.T
-	base   string
-	origin string // the server's, as the app reaches it
-	token  string
-	key    *ecdsa.PrivateKey
-	client *http.Client
+	t       *testing.T
+	base    string
+	origin  string // the server's, as the app reaches it
+	token   string // access
+	refresh string
+	key     *ecdsa.PrivateKey
+	client  *http.Client
 }
 
 // answer is what the API said: its status, its error's code, and its body.
@@ -147,9 +148,49 @@ func pairPhone(t *testing.T, b *browser) (*phone, string) {
 	require.NoError(t, json.Unmarshal(a.body, &tokens))
 	require.True(t, strings.HasPrefix(tokens.AccessToken, "pd_"))
 
-	p.token = tokens.AccessToken
+	p.token, p.refresh = tokens.AccessToken, tokens.RefreshToken
 
 	return p, tokens.Device.ID
+}
+
+// A phone that lost the answer to a refresh asks again and stays signed in; once the new
+// tokens were used, the old one shown again signs it out.
+func TestPhoneRefreshesAgain(t *testing.T) {
+	b := signIn(t, env("E2E_BASE_URL", "http://localhost:3100"))
+	p, _ := pairPhone(t, b)
+	first := p.refresh
+
+	refresh := func() (int, string) {
+		body, err := json.Marshal(map[string]string{"refreshToken": first})
+		require.NoError(t, err)
+
+		req, err := http.NewRequest(http.MethodPost, b.base+"/api/v1/devices/refresh", bytes.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+
+		a := p.do(req)
+
+		var tokens struct{ AccessToken string }
+		_ = json.Unmarshal(a.body, &tokens)
+
+		return a.status, tokens.AccessToken
+	}
+
+	status, lost := refresh()
+	require.Equal(t, http.StatusOK, status)
+
+	status, got := refresh()
+	require.Equal(t, http.StatusOK, status, "asked again")
+
+	p.token = lost
+	assert.Equal(t, http.StatusUnauthorized, p.call(http.MethodGet, "/api/v1/me", "", false).status, "replaced")
+
+	p.token = got
+	require.Equal(t, http.StatusOK, p.call(http.MethodGet, "/api/v1/me", "", false).status)
+
+	status, _ = refresh()
+	assert.Equal(t, http.StatusUnauthorized, status, "a copy")
+	assert.Equal(t, http.StatusUnauthorized, p.call(http.MethodGet, "/api/v1/me", "", false).status, "signed out")
 }
 
 // A phone approves a held action only with a request signed by its key: unsigned, it is

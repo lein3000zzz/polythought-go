@@ -110,7 +110,10 @@ that **Settings, Devices** shows at a browser, as a QR code or to type. The code
 for ten minutes, and is kept only as its hash. A device gets tokens of its own, never a
 cookie: an access token (`pd_…`) that lasts an hour, and a refresh token that works once.
 Each refresh gives a new pair; a refresh token used twice means a copy is about, so the
-device is signed out. A device stays signed in while it is used at least once in 30 days, and
+device is signed out. One exception is for a phone that loses its connection before the
+answer comes: within a minute it may send the token again, as long as nobody used the pair it
+gave. The new pair replaces that one, and a replaced token shown later signs the device out
+too, so two holders never both stay signed in. A device stays signed in while it is used at least once in 30 days, and
 a user has at most 10; an admin sets both under **Config, Accounts**. Every new phone is told
 to its owner, on Telegram and by mail. Settings lists the phones, and revoking one ends its
 tokens and its event streams at once. Changing or resetting the password signs every phone

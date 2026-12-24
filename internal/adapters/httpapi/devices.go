@@ -151,7 +151,8 @@ type deviceRefreshRequest struct {
 } // @name DeviceRefreshRequest
 
 // deviceTokensDTO is a phone and its tokens. The refresh token works once: each refresh
-// gives a new one, and one used twice signs the phone out.
+// gives a new one, and one used twice signs the phone out, but for a phone that lost the
+// answer and asks again soon (refreshDevice).
 type deviceTokensDTO struct {
 	Device deviceDTO `json:"device"`
 	// AccessToken goes with each request: Authorization: Bearer pd_...
@@ -255,7 +256,7 @@ func (s *Server) pairDevice(ctx context.Context, c *app.RequestContext) {
 // refreshDevice gives a phone new tokens for its refresh token, which works once.
 //
 //	@Summary		Refresh a phone's tokens
-//	@Description	The refresh token works once: the answer has a new one. One used a second time signs the phone out, as one of the two uses was a copy. A phone stays signed in while it refreshes within the server's window, 30 days unless an admin set another.
+//	@Description	The refresh token works once: the answer has a new one. A phone that never had the answer may send the same token again within a minute of its first use, while none of the tokens it gave was used: the new answer replaces them. Any other second use, or a use of a token so replaced, signs the phone out, as one of the two was a copy. A phone stays signed in while it refreshes within the server's window, 30 days unless an admin set another.
 //	@ID				refreshDevice
 //	@Tags			devices
 //	@Param			body	body		deviceRefreshRequest	true	"The refresh token"

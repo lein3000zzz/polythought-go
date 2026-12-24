@@ -15465,7 +15465,7 @@
         },
         "/devices/refresh": {
             "post": {
-                "description": "The refresh token works once: the answer has a new one. One used a second time signs the phone out, as one of the two uses was a copy. A phone stays signed in while it refreshes within the server's window, 30 days unless an admin set another.",
+                "description": "The refresh token works once: the answer has a new one. A phone that never had the answer may send the same token again within a minute of its first use, while none of the tokens it gave was used: the new answer replaces them. Any other second use, or a use of a token so replaced, signs the phone out, as one of the two was a copy. A phone stays signed in while it refreshes within the server's window, 30 days unless an admin set another.",
                 "operationId": "refreshDevice",
                 "requestBody": {
                     "content": {

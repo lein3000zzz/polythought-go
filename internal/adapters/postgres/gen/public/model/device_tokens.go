@@ -13,10 +13,12 @@ import (
 )
 
 type DeviceTokens struct {
-	Hash      []byte `sql:"primary_key"`
-	DeviceID  uuid.UUID
-	Kind      string
-	CreatedAt time.Time
-	ExpiresAt time.Time
-	UsedAt    *time.Time
+	Hash       []byte `sql:"primary_key"`
+	DeviceID   uuid.UUID
+	Kind       string
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	UsedAt     *time.Time
+	Parent     *[]byte
+	Superseded bool
 }
