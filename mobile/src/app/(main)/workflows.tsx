@@ -39,6 +39,7 @@ export default perAccount(function WorkflowsScreen() {
     <Screen onRefresh={() => void stats.refetch()} refreshing={stats.isRefetching}>
       <Freshness queries={[stats]} />
       {switchOff.error && <Banner tone="danger" text={switchOff.error} />}
+      {switchOff.notice && <Banner tone="warning" text={switchOff.notice} />}
 
       {!list ? (
         <Text color="mutedForeground">

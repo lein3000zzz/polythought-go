@@ -1,5 +1,5 @@
 import { ApiError, NetworkError, SignedOutError, type SignedOutReason } from './errors'
-import { appFetch, openStream, send, type FetchLike, type OpenStream } from './http'
+import { appFetch, openStream, requestTimeout, send, type FetchLike, type OpenStream } from './http'
 import type { components } from './schema'
 
 type DeviceTokens = components['schemas']['DeviceTokens']
@@ -94,9 +94,9 @@ export class Session {
   }
 
   /** A request with the bearer token, its answer read whole. */
-  request(url: string, init: RequestInit = {}): Promise<Response> {
+  request(url: string, init: RequestInit = {}, timeout = requestTimeout): Promise<Response> {
     return this.withToken(
-      (token) => send(this.fetchImpl, url, withBearer(init, token)),
+      (token) => send(this.fetchImpl, url, withBearer(init, token), timeout),
       (response) => response.status,
     )
   }
@@ -136,18 +136,29 @@ export class Session {
     return result
   }
 
-  /** As fetch takes it, for openapi-fetch: the Request's parts, sent through request(). */
-  readonly fetch = async (input: Request): Promise<Response> => {
-    const method = input.method.toUpperCase()
-    const body = method === 'GET' || method === 'HEAD' ? undefined : await input.text()
+  /**
+   * As fetch takes it, for openapi-fetch: the Request's parts, sent through request(), its
+   * answer waited for no longer than `timeout`.
+   */
+  readonly fetchWithin =
+    (timeout: number) =>
+    async (input: Request): Promise<Response> => {
+      const method = input.method.toUpperCase()
+      const body = method === 'GET' || method === 'HEAD' ? undefined : await input.text()
 
-    return this.request(input.url, {
-      method,
-      headers: input.headers,
-      body: body === '' ? undefined : body,
-      signal: input.signal,
-    })
-  }
+      return this.request(
+        input.url,
+        {
+          method,
+          headers: input.headers,
+          body: body === '' ? undefined : body,
+          signal: input.signal,
+        },
+        timeout,
+      )
+    }
+
+  readonly fetch = this.fetchWithin(requestTimeout)
 
   private async current(): Promise<Tokens> {
     if (this.signedOut) throw new SignedOutError(this.signedOut)

@@ -84,6 +84,70 @@ describe('Workflows', () => {
     await waitFor(() => expect(server.off).toHaveLength(1))
   })
 
+  it('says orders may still be being cancelled when no answer comes, and looks again', async () => {
+    const server = workflowsServer(2)
+    server.on('POST /workflows/:id/deactivate', () =>
+      Promise.reject(new TypeError('Network request failed')),
+    )
+    await renderSignedIn(<WorkflowsScreen />, server)
+    await flip('Spread watch is on')
+    await screen.findByText(/It has 2 live orders resting/)
+    const before = server.log.filter((l) => l.path === '/workflows/stats').length
+
+    await press('Switch off, cancel orders')
+    expect(await screen.findByText(/may still be cancelling its orders/)).toBeOnTheScreen()
+    expect(screen.queryByText(/Could not reach/)).toBeNull()
+    await waitFor(() =>
+      expect(server.log.filter((l) => l.path === '/workflows/stats').length).toBeGreaterThan(
+        before,
+      ),
+    )
+  })
+
+  it.each([
+    [
+      'that some are left',
+      () => json({ mode: 'live', resting: 1 }),
+      /1 live order is still resting/,
+    ],
+    [
+      'that it is not known',
+      () => apiError(502, 'upstream_unavailable'),
+      /all cancelled is not known/,
+    ],
+  ])('says %s once it is off, as the answer alone does not', async (_, setup, text) => {
+    const server = workflowsServer(2)
+    await renderSignedIn(<WorkflowsScreen />, server)
+    await flip('Spread watch is on')
+    await screen.findByText(/It has 2 live orders resting/)
+    server.on('GET /workflows/:id/trading/setup', setup)
+    await press('Switch off, cancel orders')
+    expect(await screen.findByText(text)).toBeOnTheScreen()
+  })
+
+  it('says nothing more once none is left', async () => {
+    const server = workflowsServer(2)
+    await renderSignedIn(<WorkflowsScreen />, server)
+    await flip('Spread watch is on')
+    await screen.findByText(/It has 2 live orders resting/)
+    server.on('GET /workflows/:id/trading/setup', () => json({ mode: 'live', resting: 0 }))
+    await press('Switch off, cancel orders')
+    await waitFor(() => expect(server.off).toHaveLength(1))
+    await waitFor(() => expect(screen.getByLabelText('Spread watch is on')).toBeEnabled())
+    expect(screen.queryByText(/The workflow is off/)).toBeNull()
+  })
+
+  it('says it could not reach the server when no orders were to be cancelled', async () => {
+    const server = workflowsServer(2)
+    server.on('POST /workflows/:id/deactivate', () =>
+      Promise.reject(new TypeError('Network request failed')),
+    )
+    await renderSignedIn(<WorkflowsScreen />, server)
+    await flip('Spread watch is on')
+    await press('Switch off, keep orders')
+    expect(await screen.findByText(/^Could not reach the server/)).toBeOnTheScreen()
+  })
+
   it('says so when it could not switch one off', async () => {
     const server = workflowsServer()
     server.on('POST /workflows/:id/deactivate', () => apiError(403, 'browser_only'))

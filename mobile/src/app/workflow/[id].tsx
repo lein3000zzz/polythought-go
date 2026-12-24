@@ -70,6 +70,7 @@ export default perAccount(function WorkflowScreen() {
               </Text>
             )}
             {switchOff.error && <Banner tone="danger" text={switchOff.error} />}
+            {switchOff.notice && <Banner tone="warning" text={switchOff.notice} />}
           </>
         ) : (
           <Text color="mutedForeground">

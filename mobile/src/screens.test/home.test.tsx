@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { act, screen, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
 
 import { keys } from '@/api/keys'
 import { phoneZone } from '@/lib/zone'
@@ -135,6 +135,51 @@ describe('Home', () => {
     const account = { ...testAccount, email: undefined, userId: undefined }
     const { manager } = await renderSignedIn(<HomeScreen />, homeServer(), { account })
     await waitFor(() => expect(manager.getState().active?.email).toBe('ada@example.com'))
+  })
+
+  it.each([
+    ['no answer', () => Promise.reject(new TypeError('Network request failed'))],
+    ['a proxy’s answer', () => new Response('<html>Gateway timeout</html>', { status: 504 })],
+  ])('says orders may still be being cancelled after %s, and asks how it is', async (_, answer) => {
+    const server = homeServer()
+    server.on('PUT /me/kill-switch', answer)
+    await renderSignedIn(<HomeScreen />, server)
+    await press('Turn the kill switch on')
+    // The server took it, and goes on.
+    server.on('GET /me', () => json(me(true)))
+    await press('Turn on')
+
+    expect(
+      await screen.findByText(/may be on, and the server may still be cancelling orders/),
+    ).toBeOnTheScreen()
+    expect(await screen.findByText(/^On since/)).toBeOnTheScreen()
+    expect(screen.queryByText(/Could not reach|orders? cancelled/)).toBeNull()
+  })
+
+  it('gives the server two minutes to cancel orders', async () => {
+    const server = homeServer()
+    await renderSignedIn(<HomeScreen />, server)
+    await press('Turn the kill switch on')
+    let asked = false
+    server.on('PUT /me/kill-switch', () => {
+      asked = true
+      return new Promise<Response>(() => undefined)
+    })
+    const button = screen.getByRole('button', { name: 'Turn on' })
+    jest.useFakeTimers()
+    try {
+      await fireEvent.press(button)
+      await act(() => jest.advanceTimersByTimeAsync(119_000))
+      expect(asked).toBe(true)
+      expect(screen.queryByText(/The server has not answered/)).toBeNull()
+      await act(() => jest.advanceTimersByTimeAsync(2000))
+      expect(screen.getByText(/The server has not answered/)).toBeOnTheScreen()
+    } finally {
+      // What it left due goes off now, on the timers it was set on.
+      await screen.unmount()
+      await jest.runOnlyPendingTimersAsync()
+      jest.useRealTimers()
+    }
   })
 
   it('leaves the kill switch as it is when the user cancels', async () => {

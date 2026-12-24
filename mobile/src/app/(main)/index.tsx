@@ -63,7 +63,8 @@ function KillSwitchCard() {
     ask({
       title: 'Turn the kill switch on?',
       message:
-        'Your workflows stop placing live orders, and their resting live orders are cancelled.',
+        'Your workflows stop placing live orders, and the server cancels those resting, one at a ' +
+        'time.',
       choices: [{ label: 'Turn on', destructive: true, onPress: () => turnOn.mutate() }],
     })
 

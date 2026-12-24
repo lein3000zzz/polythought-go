@@ -69,5 +69,17 @@ export function useSwitchOffFlow() {
     start: (id: string, name: string) => void start(id, name),
     busyWith: checking ?? (switchOff.isPending ? switchOff.variables.id : null),
     error: switchOff.isError ? errorMessage(switchOff.error) : undefined,
+    notice: leftNotice(switchOff.data?.left),
   }
+}
+
+/** What to say of the orders it was to cancel, unless none is left. */
+function leftNotice(left: number | 'unknown' | undefined): string | undefined {
+  if (!left) return undefined
+  if (left === 'unknown') {
+    return 'The workflow is off. Whether its live orders were all cancelled is not known: look at its page.'
+  }
+  return left === 1
+    ? 'The workflow is off, but 1 live order is still resting: Polymarket did not cancel it.'
+    : `The workflow is off, but ${left} live orders are still resting: Polymarket did not cancel them.`
 }

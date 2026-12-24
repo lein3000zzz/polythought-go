@@ -5,7 +5,7 @@ import { phoneZone } from '@/lib/zone'
 
 import { useAccountData, useApi } from './AccountData'
 import { call, type Api, type Schemas } from './client'
-import { ApiError } from './errors'
+import { ApiError, isUnanswered, UnansweredError } from './errors'
 import { keys } from './keys'
 import { checkServer, IncompatibleServerError } from './version'
 
@@ -132,34 +132,89 @@ export function useOrders(id: string) {
   })
 }
 
+/**
+ * How long the server gets to cancel live orders, which it does one at a time. It goes on
+ * after the phone stops waiting.
+ */
+export const cancelTimeout = 120_000
+
+/** Sends what cancels live orders: with no answer, `unanswered` says what may be so. */
+async function cancelling<T>(request: Promise<T>, unanswered: string): Promise<T> {
+  try {
+    return await request
+  } catch (e) {
+    throw isUnanswered(e) ? new UnansweredError(unanswered, e) : e
+  }
+}
+
 /** Turns the kill switch on: no live orders, resting ones cancelled. It lowers risk, so it needs no signature. */
 export function useKillSwitchOn() {
-  const api = useApi()
+  const { api, session } = useAccountData()
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: () => call(api.PUT('/me/kill-switch', { body: { on: true } })),
+    mutationFn: () =>
+      cancelling(
+        call(
+          api.PUT('/me/kill-switch', {
+            body: { on: true },
+            fetch: session.fetchWithin(cancelTimeout),
+          }),
+        ),
+        'The server has not answered. The kill switch may be on, and the server may still be ' +
+          'cancelling orders. Until this page says it is on, take it as off, and check in a ' +
+          'browser which orders are left.',
+      ),
     onSuccess: (state: Schemas['KillSwitch']) => {
       queryClient.setQueryData<Schemas['User']>(keys.me, (me) =>
         me ? { ...me, liveStopped: state.on, liveStoppedAt: state.since } : me,
       )
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.me }),
+    onSettled: () => {
+      // The orders it cancelled show on each workflow's page.
+      void queryClient.invalidateQueries({ queryKey: keys.workflows })
+      void queryClient.invalidateQueries({ queryKey: keys.stats })
+      return queryClient.invalidateQueries({ queryKey: keys.me })
+    },
   })
 }
 
-/** Switches a workflow off, its resting live orders cancelled too if asked. It lowers risk. */
+/**
+ * Switches a workflow off, its resting live orders cancelled too if asked: `left` is then how
+ * many still rest. It lowers risk.
+ */
 export function useSwitchOff() {
-  const api = useApi()
+  const { api, session } = useAccountData()
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ id, cancelOrders }: { id: string; cancelOrders: boolean }) =>
-      call(
-        api.POST('/workflows/{id}/deactivate', {
-          params: { path: { id }, query: cancelOrders ? { cancelOrders } : {} },
-        }),
-      ),
+    mutationFn: async ({ id, cancelOrders }: { id: string; cancelOrders: boolean }) => {
+      const params = { path: { id }, query: cancelOrders ? { cancelOrders } : {} }
+      if (!cancelOrders) {
+        await call(api.POST('/workflows/{id}/deactivate', { params }))
+        return {}
+      }
+
+      await cancelling(
+        call(
+          api.POST('/workflows/{id}/deactivate', {
+            params,
+            fetch: session.fetchWithin(cancelTimeout),
+          }),
+        ),
+        'The server has not answered. The workflow may be off, and the server may still be ' +
+          'cancelling its orders. Its page shows which are still resting.',
+      )
+
+      // The answer says only that it is off: Polymarket may not have cancelled them all.
+      const left = await call(
+        api.GET('/workflows/{id}/trading/setup', { params: { path: { id } } }),
+      ).then(
+        (setup) => setup.resting,
+        () => 'unknown' as const,
+      )
+      return { left }
+    },
     onSettled: (_data, _error, { id }) => {
       void queryClient.invalidateQueries({ queryKey: keys.stats })
       void queryClient.invalidateQueries({ queryKey: keys.workflow(id) })

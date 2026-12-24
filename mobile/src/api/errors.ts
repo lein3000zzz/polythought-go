@@ -56,6 +56,22 @@ export class RedirectError extends Error {
   }
 }
 
+/**
+ * No answer came to a request the server may have taken, and may still be at work on: its
+ * message says what may be so, and never that it is done, or that it is not.
+ */
+export class UnansweredError extends Error {
+  constructor(message: string, cause: unknown) {
+    super(message, { cause })
+    this.name = 'UnansweredError'
+  }
+}
+
+/** Whether an error leaves open what became of the request: no answer, or only a proxy's. */
+export function isUnanswered(e: unknown): boolean {
+  return e instanceof NetworkError || (e instanceof ApiError && /^http_5/.test(e.code))
+}
+
 /** A request ended by whoever asked for it. */
 export class AbortedError extends Error {
   constructor() {
@@ -132,6 +148,7 @@ const appWorded = new Set([
   'NotStoredError',
   'RedirectError',
   'RevokeFailedError',
+  'UnansweredError',
 ])
 
 /** A message for people: the app's own for what a phone meets, else the server's. */
