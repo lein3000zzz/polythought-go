@@ -33,6 +33,7 @@ async function draw(svg, file, pixels) {
     .resize(pixels, pixels)
     .png({ compressionLevel: 9 })
     .toFile(`${root}assets/${file}`)
+  // oxlint-disable-next-line no-console -- a script says what it did
   console.log(`wrote assets/${file}`)
 }
 

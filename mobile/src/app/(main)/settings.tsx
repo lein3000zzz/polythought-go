@@ -133,6 +133,12 @@ function LockSection() {
 function AboutSection() {
   const server = useServerVersion()
 
+  const version = Constants.expoConfig?.version ?? 'unknown'
+  const signedWith: unknown = Constants.expoConfig?.extra?.signedWith
+  // One to try, not a release.
+  const appText =
+    typeof signedWith === 'string' ? `${version}, signed with a ${signedWith}` : version
+
   const serverText = server.data
     ? server.data.version === 'dev'
       ? 'Development build'
@@ -145,7 +151,7 @@ function AboutSection() {
     <Card title="About">
       <View style={styles.pairs}>
         <Text color="mutedForeground">App</Text>
-        <Text>{Constants.expoConfig?.version ?? 'unknown'}</Text>
+        <Text>{appText}</Text>
         <Text color="mutedForeground">Server</Text>
         <Text>{serverText}</Text>
         <Text color="mutedForeground">API level</Text>

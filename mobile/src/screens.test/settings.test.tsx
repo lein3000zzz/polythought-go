@@ -6,6 +6,12 @@ import { fakeServer } from '@/test/server'
 
 import SettingsScreen from '@/app/(main)/settings'
 
+// The app's config, as a build embeds it.
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: { version: '1.2.3-beta.4', extra: { signedWith: 'debug key' } } },
+}))
+
 describe('Settings', () => {
   it('shows the account, and the versions of the app and the server', async () => {
     await renderSignedIn(<SettingsScreen />, fakeServer())
@@ -13,6 +19,7 @@ describe('Settings', () => {
     expect(screen.getByText('ada@example.com at polythought.example.com')).toBeOnTheScreen()
     expect(screen.getByText('This phone is Pixel 9 on the server.')).toBeOnTheScreen()
     expect(await screen.findByText('0.2.0')).toBeOnTheScreen()
+    expect(screen.getByText('1.2.3-beta.4, signed with a debug key')).toBeOnTheScreen()
   })
 
   it('keeps the time before the app locks, 5 minutes until chosen', async () => {

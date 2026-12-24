@@ -18,7 +18,7 @@ Run these from the repository's root:
 make mobile-install   # the dependencies
 make mobile-check     # types, lint, format, API types up to date, tests
 make mobile-types     # after api/openapi.json changed
-make mobile-build     # android/, the native modules' tests, and the debug APK
+make mobile-build     # android/, the native modules' tests, and an APK to try on a phone
 ```
 
 `mobile/android/` is generated from `app.config.ts` by `expo prebuild` and is not committed. Change `app.config.ts` or a module in `modules/`, never `android/`: `make mobile-build` makes it anew.
@@ -30,9 +30,17 @@ make mobile-build     # android/, the native modules' tests, and the debug APK
 3. From `mobile/`, run `pnpm android`. It builds and installs the app, and starts Metro, which gives the app its JavaScript.
 4. In the app, type `http://10.0.2.2:<port>`: that is your computer, as the emulator sees it.
 
-A debug APK has no JavaScript of its own. If you install one with `adb`, run `pnpm start` and `adb reverse tcp:8081 tcp:8081` too.
-
 `FLAG_SECURE` keeps the app out of the app switcher, screenshots and recordings, so `adb exec-out screencap` gives a black picture. To take one, build without the `modules/secure-window` module, and do not commit that.
+
+## Try it on a phone
+
+`make mobile-build` leaves `android/app/build/outputs/apk/polythought-debug-key.apk`, and the Mobile job in CI keeps the same as the artifact `polythought-debug-key`. It is built as a release is, shrunk and with its JavaScript in it, so it runs by itself, without Metro. Install it with `adb install`, or copy it to the phone and open it.
+
+It is not a release. It is signed with the debug key, which anyone has, so anyone could make an update to it that Android takes. Its file name, its version in Android's settings, and Settings, About in the app all say so. Android will not install the app over it once it is signed with another key: sign out in the app, then uninstall it first.
+
+The build fails if the APK has no JavaScript, can be debugged, or is signed with another key than its name says.
+
+The debug variant, which `pnpm android` builds, has no JavaScript of its own and needs Metro.
 
 ## Where things are
 
@@ -54,6 +62,7 @@ A debug APK has no JavaScript of its own. If you install one with `adb`, run `pn
 
 ## Rules to keep
 
+- **Nothing is logged.** The linter refuses `console` in the app. In Kotlin, never log a request, a token, a body or a scanned code.
 - **Tokens** are kept in SecureStore only. Never put them in a query, a log or an error.
 - **A refresh token is sent once.** `src/api/session.ts` marks it as sent, in storage, before it goes, and stores the new tokens before it uses them. A token used twice signs the phone out on the server.
 - **Every request goes through `src/api/http.ts`,** which limits its time and refuses redirects. Below it, `modules/http-client` never sends a body twice and keeps no cache. Do not make an OkHttp client of your own.

@@ -99,6 +99,7 @@ const config: ExpoConfig = {
     ['expo-secure-store', { configureAndroidBackup: false }],
     'expo-local-authentication',
     './plugins/noDataTransfer.js',
+    './plugins/debugKey.js',
     [
       'expo-splash-screen',
       {
@@ -127,6 +128,8 @@ const config: ExpoConfig = {
       },
     ],
   ],
+  // Shown at Settings, About. Every build is signed with the debug key until there is another.
+  extra: { signedWith: 'debug key' },
   experiments: {
     typedRoutes: true,
   },

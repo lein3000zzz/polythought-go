@@ -263,8 +263,13 @@ web-build: ## Build the UI into web/dist
 
 ## Android app (mobile/, needs Node 22.13 or newer and pnpm; mobile-build also JDK 17 and the Android SDK)
 
-# The processors the debug APK is built for; arm64-v8a alone builds faster, for a phone.
+# The processors the APK is built for; arm64-v8a alone builds faster, for a phone.
 MOBILE_ABIS ?= arm64-v8a,x86_64
+# What Gradle runs with: shrinking a release build takes more memory than the template gives.
+MOBILE_GRADLE := EXPO_NO_TELEMETRY=1 ./gradlew --console=plain -Dorg.gradle.jvmargs='-Xmx4g -XX:MaxMetaspaceSize=1g'
+MOBILE_APKS   := mobile/android/app/build/outputs/apk
+# Signed with the debug key, which anyone has: its name says so, so nobody takes it for a release.
+MOBILE_APK    := $(MOBILE_APKS)/polythought-debug-key.apk
 
 .PHONY: mobile-install
 mobile-install: ## Install the Android app's dependencies
@@ -279,24 +284,37 @@ mobile-check: ## Android app typecheck, lint, format, API types up to date, test
 	$(PNPM) --dir mobile check
 
 .PHONY: mobile-build
-mobile-build: ## Generate mobile/android, test the native modules and build the debug APK
+mobile-build: ## Generate mobile/android, test the native modules and build an APK to try on a phone, signed with the debug key
 	@test -d "$$ANDROID_HOME" || { echo "ANDROID_HOME is not the Android SDK's directory: see mobile/README.md"; exit 1; }
 	CI=1 EXPO_NO_TELEMETRY=1 $(PNPM) --dir mobile native
-	cd mobile/android && EXPO_NO_TELEMETRY=1 ./gradlew --console=plain -PreactNativeArchitectures=$(MOBILE_ABIS) \
-		:device-key:testDebugUnitTest :http-client:testDebugUnitTest :qr-scanner:testDebugUnitTest :app:assembleDebug
-	$(MAKE) --no-print-directory mobile-dependencies
-	@echo "built mobile/android/app/build/outputs/apk/debug/app-debug.apk"
+	cd mobile/android && $(MOBILE_GRADLE) -PreactNativeArchitectures=$(MOBILE_ABIS) \
+		:device-key:testDebugUnitTest :http-client:testDebugUnitTest :qr-scanner:testDebugUnitTest :app:assembleRelease
+	$(MAKE) --no-print-directory mobile-dependencies mobile-apk
 
 # Google's packages that report usage, or pull in ones that do.
 MOBILE_REFUSED := com\.google\.(mlkit|firebase|android\.(gms|play|datatransport))
 
 .PHONY: mobile-dependencies
 mobile-dependencies: ## Fail if the Android app would ship ML Kit, Play services or Firebase (after mobile-build)
-	cd mobile/android && ./gradlew -q --console=plain :app:dependencies --configuration releaseRuntimeClasspath > build/dependencies.txt
+	cd mobile/android && $(MOBILE_GRADLE) -q :app:dependencies --configuration releaseRuntimeClasspath > build/dependencies.txt
 	@# The scanner's own library is there, so the list is not empty for another reason.
 	@grep -q 'com\.google\.zxing:core' mobile/android/build/dependencies.txt
 	@if grep -E '$(MOBILE_REFUSED)' mobile/android/build/dependencies.txt; then \
 		echo "the app would ship the packages above, which report to Google"; exit 1; fi
+
+.PHONY: mobile-apk
+mobile-apk: ## Fail if the APK cannot run by itself, can be debugged, or is not signed with the debug key; then name it (after mobile-build)
+	@apk=$(MOBILE_APKS)/release/app-release.apk; tools="$$(ls -d "$$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"; \
+	unzip -l "$$apk" | grep -q ' assets/index\.android\.bundle$$' \
+		|| { echo "$$apk has no JavaScript in it: it would run only next to Metro"; exit 1; }; \
+	badging="$$("$${tools}aapt2" dump badging "$$apk")" || exit 1; \
+	if echo "$$badging" | grep -q '^application-debuggable'; then \
+		echo "$$apk can be debugged: anyone with a cable could read its requests"; exit 1; fi; \
+	echo "$$badging" | grep -q "versionName='[^']*-debug-key'" \
+		|| { echo "$$apk does not say in its version that it is signed with the debug key"; exit 1; }; \
+	"$${tools}apksigner" verify --print-certs "$$apk" | grep -q 'CN=Android Debug' \
+		|| { echo "$$apk is not signed with the debug key, as its name says"; exit 1; }; \
+	cp "$$apk" $(MOBILE_APK) && echo "built $(MOBILE_APK)"
 
 ## Docs site (docs/, needs Node 26 and pnpm)
 
