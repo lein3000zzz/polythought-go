@@ -1,0 +1,28 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.lein3000.polythought'
+version = '0.0.0'
+
+android {
+  namespace 'dev.lein3000.polythought.qrscanner'
+}
+
+// React Native's Gradle plugin brings Guava, which swaps this for an empty jar: CameraX
+// needs the real one to compile against.
+configurations.configureEach {
+  resolutionStrategy.force 'com.google.guava:listenablefuture:1.0'
+}
+
+dependencies {
+  def camerax = '1.6.0'
+  implementation "androidx.camera:camera-core:${camerax}"
+  implementation "androidx.camera:camera-camera2:${camerax}"
+  implementation "androidx.camera:camera-lifecycle:${camerax}"
+  implementation "androidx.camera:camera-view:${camerax}"
+  implementation 'com.google.zxing:core:3.5.4'
+
+  testImplementation 'junit:junit:4.13.2'
+}

@@ -1,0 +1,17 @@
+# pnpm settings for the Android app.
+
+# React Native's Gradle build and Expo's autolinking look for packages in a flat
+# node_modules, as npm lays it out.
+nodeLinker: hoisted
+
+# Jest's file watcher builds from source only when asked to, and uses its prebuilt
+# binary otherwise.
+allowBuilds:
+  '@parcel/watcher': false
+
+overrides:
+  # minimatch before 11.0.8 has two advisories: slow matching of crafted patterns, and an
+  # escape() that matches more or less than its input. Expo's fingerprint, which hashes
+  # the native project's files at build time, takes 10.x. It calls only the Minimatch
+  # class, which 11 keeps.
+  '@expo/fingerprint>minimatch': ^11.0.8

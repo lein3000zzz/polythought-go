@@ -4,6 +4,7 @@ api
 deployments
 web
 docs
+mobile
 coverage.out
 .env
 # The Python SDK's local tooling, and any wheel built by hand: the image builds its own.
