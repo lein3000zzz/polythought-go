@@ -20,6 +20,7 @@ export function Screen({ children, onRefresh, refreshing = false, edges = ['bott
   return (
     <SafeAreaView style={[styles.fill, { backgroundColor: colors.background }]} edges={edges}>
       <ScrollView
+        testID="page"
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         refreshControl={

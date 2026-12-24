@@ -13,15 +13,10 @@ import { Profit } from '@/components/Profit'
 import { Row } from '@/components/Row'
 import { Screen } from '@/components/Screen'
 import { Text } from '@/components/Text'
-import { lastRunLabel, modeLabel, orderStatusLabels, runStatusLabels } from '@/features/labels'
+import { lastRunLabel, modeLabel, runStatusLabels } from '@/features/labels'
+import { orderText, resultText } from '@/features/orderText'
 import { useSwitchOffFlow } from '@/features/useSwitchOffFlow'
-import {
-  formatDateTime,
-  formatDollars,
-  formatDuration,
-  formatShares,
-  spokenProfit,
-} from '@/lib/format'
+import { formatDateTime, formatDollars, formatDuration, spokenProfit } from '@/lib/format'
 import { useNow } from '@/lib/useNow'
 import { useOnline } from '@/offline/online'
 
@@ -143,12 +138,23 @@ function TradingFigures({ account: a }: { account: Schemas['AccountSummary'] }) 
         </Text>
         <Profit text={a.profit} />
       </View>
-      <View style={styles.figure} accessible accessibilityLabel={`Worth ${formatDollars(a.worth)}`}>
+      <View
+        style={styles.figure}
+        accessible
+        accessibilityLabel={
+          a.cashKnown ? `Worth ${formatDollars(a.worth)}` : 'Worth: not known just now'
+        }
+      >
         <Text variant="small" color="mutedForeground">
           Worth
         </Text>
-        <Text variant="figure">{formatDollars(a.worth)}</Text>
+        <Text variant="figure">{a.cashKnown ? formatDollars(a.worth) : '–'}</Text>
       </View>
+      {!a.cashKnown && (
+        <Text variant="small" color="mutedForeground">
+          Its wallet’s cash could not be read just now.
+        </Text>
+      )}
       {a.mode === 'paper' && !a.open && (
         <Text variant="small" color="mutedForeground">
           Its paper account opens with its first order.
@@ -159,7 +165,11 @@ function TradingFigures({ account: a }: { account: Schemas['AccountSummary'] }) 
 }
 
 function RunRow({ run }: { run: Schemas['Execution'] }) {
-  const detail = [formatDateTime(run.startedAt), formatDuration(run.durationMs)]
+  const detail = [formatDateTime(run.startedAt)]
+  // One still going has no length yet.
+  if (run.status !== 'running' && run.status !== 'waiting') {
+    detail.push(formatDuration(run.durationMs))
+  }
   if (run.test) detail.push('a test run')
 
   return (
@@ -175,20 +185,8 @@ function RunRow({ run }: { run: Schemas['Execution'] }) {
 }
 
 function OrderRow({ order: o }: { order: Schemas['Order'] }) {
-  const side = o.side === 'buy' ? 'Buy' : 'Sell'
-  const size = o.shares
-    ? `${formatShares(o.shares)} shares`
-    : o.dollars
-      ? formatDollars(o.dollars)
-      : ''
-  const title = `${side} ${size} at ${formatDollars(o.price)}`.replace(/\s+/g, ' ')
-
-  return (
-    <Row
-      title={title}
-      detail={`${orderStatusLabels[o.status]}, ${o.mode === 'live' ? 'live' : 'paper'}, ${formatDateTime(o.at)}`}
-    />
-  )
+  const mode = o.mode === 'live' ? 'Live' : 'Paper'
+  return <Row title={orderText(o)} detail={`${resultText(o)}. ${mode}, ${formatDateTime(o.at)}`} />
 }
 
 const styles = StyleSheet.create({

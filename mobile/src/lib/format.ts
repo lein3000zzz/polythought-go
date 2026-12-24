@@ -32,10 +32,12 @@ export function formatShares(text: string): string {
 /** 850 ms, 1.2 s, 2 min 5 s. */
 export function formatDuration(ms: number): string {
   if (ms < 1000) return `${ms} ms`
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`
+  // Rounded first, so neither shows as 60 seconds.
+  if (Math.round(ms / 100) < 600) return `${(ms / 1000).toFixed(1)} s`
 
-  const minutes = Math.floor(ms / 60_000)
-  const seconds = Math.round((ms % 60_000) / 1000)
+  const whole = Math.round(ms / 1000)
+  const minutes = Math.floor(whole / 60)
+  const seconds = whole % 60
 
   return seconds > 0 ? `${minutes} min ${seconds} s` : `${minutes} min`
 }

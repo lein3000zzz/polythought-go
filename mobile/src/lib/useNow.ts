@@ -1,13 +1,26 @@
 import { useEffect, useState } from 'react'
 
-/** The time now, moving on every `every` milliseconds, so "5 min ago" stays true. */
+import { useAppActive } from './appState'
+
+/**
+ * The time now, moving on every `every` milliseconds while the app is in front, and as it
+ * comes back, so "5 min ago" stays true.
+ */
 export function useNow(every = 30_000): number {
   const [now, setNow] = useState(() => Date.now())
+  const active = useAppActive()
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), every)
-    return () => clearInterval(timer)
-  }, [every])
+    if (!active) return
+
+    const tick = () => setNow(Date.now())
+    const first = setTimeout(tick, 0)
+    const timer = setInterval(tick, every)
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+    }
+  }, [active, every])
 
   return now
 }

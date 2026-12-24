@@ -1,12 +1,25 @@
-import { formatAsOf, freshness } from './freshness'
+import { formatAsOf, freshFor, freshness } from './freshness'
 
 const now = new Date(2026, 11, 12, 18, 30).getTime()
 const earlier = new Date(2026, 11, 12, 14, 5).getTime()
 
 describe('freshness', () => {
   it('says nothing of live data', () => {
-    expect(freshness({ online: true, updatedAt: earlier, failed: false, now })).toEqual({
+    const recent = now - freshFor
+    expect(freshness({ online: true, updatedAt: recent, failed: false, now })).toEqual({
       kind: 'live',
+    })
+    // Nothing fetched yet, and nothing wrong: the page says it is loading.
+    expect(freshness({ online: true, updatedAt: 0, failed: false, now }).kind).toBe('live')
+  })
+
+  it('marks old data by its age, though a request may be under way', () => {
+    expect(
+      freshness({ online: true, updatedAt: now - freshFor - 1, failed: false, now }),
+    ).toMatchObject({ kind: 'stale' })
+    expect(freshness({ online: true, updatedAt: earlier, failed: false, now })).toEqual({
+      kind: 'stale',
+      text: `Showing data as of ${formatAsOf(earlier, now)}.`,
     })
   })
 

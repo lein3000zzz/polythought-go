@@ -17,8 +17,14 @@ export function formatAsOf(at: number, now: number): string {
 }
 
 /**
- * How current a screen's data is. Offline, or when the last try to fetch it failed, it
- * shows what it had, marked with when it was fetched; with nothing kept, it says so.
+ * How old data may be and still pass for live, in milliseconds. A page fetches its data
+ * again each minute: two missed and it says so.
+ */
+export const freshFor = 150_000
+
+/**
+ * How current a screen's data is. Offline, after the last try to fetch it failed, or once
+ * it is old, whether or not a request is under way, it is marked with when it was fetched.
  */
 export function freshness({
   online,
@@ -33,11 +39,12 @@ export function freshness({
   failed: boolean
   now: number
 }): Freshness {
-  if (online && !failed) return { kind: 'live' }
+  const old = updatedAt > 0 && now - updatedAt > freshFor
+  if (online && !failed && !old) return { kind: 'live' }
 
-  const why = online ? 'The last update failed.' : 'You are offline.'
+  const why = !online ? 'You are offline. ' : failed ? 'The last update failed. ' : ''
 
-  if (updatedAt === 0) return { kind: 'none', text: `${why} Nothing is saved to show yet.` }
+  if (updatedAt === 0) return { kind: 'none', text: `${why}Nothing is saved to show yet.` }
 
-  return { kind: 'stale', text: `${why} Showing data as of ${formatAsOf(updatedAt, now)}.` }
+  return { kind: 'stale', text: `${why}Showing data as of ${formatAsOf(updatedAt, now)}.` }
 }

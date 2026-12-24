@@ -9,15 +9,16 @@ import WorkflowScreen from '@/app/workflow/[id]'
 
 const at = '2026-12-12T10:00:00Z'
 
-function workflowServer() {
+function workflowServer({ cashKnown = true } = {}) {
   const server = fakeServer()
   server.on('GET /workflows/stats', () => json(stats))
   server.on('GET /workflows/w-spread/trading', () =>
-    json({ account: { mode: 'live', profit: '-3.2', worth: '36.8', open: true } }),
+    json({ account: { mode: 'live', profit: '-3.2', worth: '36.8', cashKnown, open: true } }),
   )
   server.on('GET /workflows/w-spread/executions', () =>
     json({
       executions: [
+        { id: 'e0', status: 'running', startedAt: at, durationMs: 0 },
         { id: 'e1', status: 'succeeded', startedAt: at, durationMs: 850 },
         {
           id: 'e2',
@@ -32,7 +33,17 @@ function workflowServer() {
   server.on('GET /workflows/w-spread/orders', () =>
     json({
       orders: [
-        { id: 'o1', side: 'buy', shares: '20', price: '0.45', status: 'open', mode: 'live', at },
+        {
+          id: 'o1',
+          type: 'GTC',
+          side: 'buy',
+          shares: '20',
+          price: '0.535',
+          status: 'partial',
+          mode: 'live',
+          fills: [{ shares: '5', dollars: '2.65', fee: '0' }],
+          at,
+        },
       ],
     }),
   )
@@ -53,8 +64,19 @@ describe('A workflow', () => {
     expect(await screen.findByLabelText('Live profit: down $3.20')).toBeOnTheScreen()
     expect(screen.getByLabelText('Worth $36.80')).toBeOnTheScreen()
     expect(await screen.findByText('the book was empty')).toBeOnTheScreen()
-    expect(await screen.findByText('Buy 20 shares at $0.45')).toBeOnTheScreen()
-    expect(screen.getByText(/^Resting, live, /)).toBeOnTheScreen()
+    expect(await screen.findByText('Buy 20 shares at up to 0.535, GTC')).toBeOnTheScreen()
+    expect(screen.getByText(/^Partly filled: 5 shares for \$2\.65\. Live, /)).toBeOnTheScreen()
+    // A run still going has no length yet.
+    expect(screen.getByText(/850 ms/)).toBeOnTheScreen()
+    expect(screen.queryByText(/ 0 ms/)).toBeNull()
+  })
+
+  it('shows no worth when the wallet’s cash is not known', async () => {
+    await renderSignedIn(<WorkflowScreen />, workflowServer({ cashKnown: false }))
+
+    expect(await screen.findByLabelText('Worth: not known just now')).toBeOnTheScreen()
+    expect(screen.queryByText('$36.80')).toBeNull()
+    expect(screen.getByText(/cash could not be read/)).toBeOnTheScreen()
   })
 
   it('switches off after asking', async () => {
