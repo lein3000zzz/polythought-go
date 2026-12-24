@@ -16,6 +16,7 @@ const pixel: Schemas['Device'] = {
   createdAt: '2026-12-01T10:00:00Z',
   lastSeenAt: '2026-12-12T09:00:00Z',
   current: false,
+  push: 'off',
 }
 
 const iphone: Schemas['Device'] = {
@@ -25,9 +26,58 @@ const iphone: Schemas['Device'] = {
   createdAt: '2026-12-02T10:00:00Z',
   lastSeenAt: '2026-12-02T10:00:00Z',
   current: false,
+  push: 'off',
 }
 
 describe('devices', () => {
+  it('shows how each phone takes alerts, and sends a test to one that does', async () => {
+    const fcmPhone = { ...pixel, push: 'fcm' as const }
+    const upPhone = { ...iphone, push: 'unifiedpush' as const }
+    const quiet = { ...pixel, id: 'd-3', name: 'Old Pixel' }
+    const tested: string[] = []
+
+    server.use(
+      signedIn,
+      http.get('/api/v1/me/devices', () =>
+        HttpResponse.json({ devices: [fcmPhone, upPhone, quiet] }),
+      ),
+      http.post('/api/v1/me/devices/:id/push/test', ({ params }) => {
+        tested.push(params.id as string)
+        return params.id === 'd-2'
+          ? HttpResponse.json(
+              {
+                error: {
+                  code: 'push_failed',
+                  message:
+                    "the test alert did not reach the phone's push service: the endpoint at ntfy.example answered 400",
+                },
+              },
+              { status: 502 },
+            )
+          : new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const { user } = renderApp('/settings/devices')
+
+    const row = (name: string) => screen.getByText(name).closest('tr') as HTMLElement
+
+    expect(await screen.findByRole('columnheader', { name: 'Alerts' })).toBeInTheDocument()
+    expect(row('Pixel 9')).toHaveTextContent('Firebase')
+    expect(row('iPhone')).toHaveTextContent('UnifiedPush')
+    expect(row('Old Pixel')).toHaveTextContent('Off')
+    expect(
+      screen.queryByRole('button', { name: 'Send a test alert to Old Pixel' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Send a test alert to Pixel 9' }))
+    expect(await screen.findByText('Test alert sent to Pixel 9')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Send a test alert to iPhone' }))
+    expect(await screen.findByText(/answered 400/)).toBeInTheDocument()
+
+    expect(tested).toEqual(['d-1', 'd-2'])
+  })
+
   it('lists the phones and signs one out', async () => {
     let devices = [pixel]
     let revoked = ''

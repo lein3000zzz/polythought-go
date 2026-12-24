@@ -117,6 +117,18 @@ tokens and its event streams at once. Changing or resetting the password signs e
 out, and ends a pairing code not used yet. A phone's token works on `/api/v1` only, never at
 `/mcp`.
 
+A phone turns its alerts on itself, in the app. It registers where it takes them with
+`PUT /api/v1/me/devices/{id}/push`, with its own token, and only for itself: never at a browser,
+with an API token, or for another phone. It gives an FCM token or a UnifiedPush endpoint, with
+the key and auth secret that each alert is encrypted to. An endpoint must be https, at most
+2048 characters, with no user or password in it. Where it points is checked again as each
+alert is sent, as for webhooks. The server keeps one target for each phone, the auth secret
+sealed, and a new registration replaces the last. **Settings, Devices** shows whether each
+phone takes alerts, and how, but never its token or endpoint. From there the user can send any
+phone a test alert, and a phone can send one to itself: three at once, then one a minute.
+Revoking a phone drops its target with its tokens, so no alert goes to it after. The
+[push relay](/docs/self-hosting/push-relay/) page says what carries the alerts.
+
 A phone reads what its user reads, with two exceptions: it never sees the admin's pages, and
 it sees personal settings, such as webhook addresses, only where the user lets agents and
 tokens see them. It does what lowers risk: switching a workflow off, turning the kill switch

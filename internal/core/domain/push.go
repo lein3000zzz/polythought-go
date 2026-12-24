@@ -23,17 +23,20 @@ func (k PushKind) Valid() bool {
 }
 
 // The most a push target's address may be: FCM tokens run to a few hundred characters,
-// endpoints to a URL's length.
-const maxPushAddress = 2048
+// endpoints to a URL's length. No FCM token is as short as minFCMToken.
+const (
+	maxPushAddress = 2048
+	minFCMToken    = 32
+)
 
 // PushTarget is where one of a user's phones takes alerts, one for each signed-in device.
 // Every alert is sealed to its key and auth secret, so whatever carries it reads nothing.
 type PushTarget struct {
-	DeviceID string
+	DeviceID DeviceID
 	UserID   UserID
 	Kind     PushKind
-	// Address is the FCM registration token, or the UnifiedPush endpoint, an http or
-	// https URL.
+	// Address is the FCM registration token, or the UnifiedPush endpoint, an https URL as
+	// the phone registers it.
 	Address string
 	// P256DH is the phone's public key, an uncompressed P-256 point of 65 octets; Auth its
 	// auth secret, 16 octets.
@@ -44,9 +47,15 @@ type PushTarget struct {
 	UpdatedAt time.Time
 }
 
-// ErrPushGone is a push target its service no longer knows: the app was removed, or its
-// registration renewed. It is dropped.
-var ErrPushGone = errors.New("the phone's push address is gone")
+var (
+	// ErrPushGone is a push target its service no longer knows: the app was removed, or
+	// its registration renewed. It is dropped.
+	ErrPushGone = errors.New("the phone's push address is gone")
+	// ErrPushOff means an admin turned alerts to phones off.
+	ErrPushOff = errors.New("alerts to phones are off on this server: an admin turns them on under Config, Phone alerts")
+	// ErrPushFailed means a test alert did not reach the phone's push service.
+	ErrPushFailed = errors.New("the test alert did not reach the phone's push service")
+)
 
 // PushLater is a push that failed for now: the relay or the endpoint was busy, down, or
 // unreachable. It is tried again, after After where the far end said how long.
@@ -63,23 +72,26 @@ func (e *PushLater) Unwrap() error {
 	return e.Err
 }
 
-// Validate checks a target as a phone gives it: a kind, an address of that kind, and a
-// key and auth secret Web Push encryption can use.
+// Validate checks a target as a phone registers it: a kind, an address of that kind, and a
+// key and auth secret Web Push encryption can use. An endpoint must be https here; where it
+// points is checked as each alert is sent. No message repeats the address: an endpoint is
+// what lets anyone push to the phone.
 func (t PushTarget) Validate() error {
 	problems := ValidationError{Base: ErrInvalidInput}
 
-	if strings.TrimSpace(t.DeviceID) == "" || len(t.DeviceID) > 128 {
+	if strings.TrimSpace(string(t.DeviceID)) == "" || len(t.DeviceID) > 128 {
 		problems.Add(Problem{Param: "deviceId", Message: "is not a device"})
 	}
 
 	switch t.Kind {
 	case PushFCM:
 		if !fcmToken(t.Address) {
-			problems.Add(Problem{Param: "address", Message: "is not an FCM registration token"})
+			problems.Add(Problem{Param: "token", Message: "is not an FCM registration token"})
 		}
 	case PushUnifiedPush:
-		if err := PushEndpoint(t.Address); err != nil {
-			problems.Add(Problem{Param: "address", Message: err.Error()})
+		if u, err := url.Parse(t.Address); err != nil || u.Scheme != "https" || PushEndpoint(t.Address) != nil {
+			problems.Add(Problem{Param: "endpoint", Message: fmt.Sprintf(
+				"is not an https URL of at most %d characters, with no user, password or fragment", maxPushAddress)})
 		}
 	default:
 		problems.Add(Problem{Param: "kind", Message: fmt.Sprintf("%q is not one of fcm, unifiedpush", t.Kind)})
@@ -96,10 +108,10 @@ func (t PushTarget) Validate() error {
 	return problems.Err()
 }
 
-// fcmToken reports whether s looks like an FCM registration token: letters, digits, and
-// : _ - only.
+// fcmToken reports whether s looks like an FCM registration token: of a sane length, and
+// letters, digits, and : _ - only.
 func fcmToken(s string) bool {
-	if s == "" || len(s) > maxPushAddress {
+	if len(s) < minFCMToken || len(s) > maxPushAddress {
 		return false
 	}
 

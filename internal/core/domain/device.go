@@ -39,6 +39,9 @@ type Device struct {
 	// refreshes them within the instance's inactivity window.
 	RefreshedAt time.Time
 	RevokedAt   time.Time
+	// Push is how it takes alerts, as it registered: empty while it takes none. Lists of
+	// a user's devices give it; a device found alone does not.
+	Push PushKind
 }
 
 func (d Device) Revoked() bool { return !d.RevokedAt.IsZero() }
