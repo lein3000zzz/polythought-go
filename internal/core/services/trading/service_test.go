@@ -28,6 +28,7 @@ type ledger struct {
 	accounts map[domain.WorkflowID]domain.PaperAccount
 	holdings map[domain.HoldingKey]domain.Holding
 	orders   []domain.PlacedOrder
+	read     map[domain.OrderID]bool // the orders a read of all open paper orders found
 
 	failRecord error // when set, recording fails
 }
@@ -41,7 +42,10 @@ func (l *ledger) all() []domain.PlacedOrder {
 }
 
 func newLedger() *ledger {
-	return &ledger{accounts: map[domain.WorkflowID]domain.PaperAccount{}, holdings: map[domain.HoldingKey]domain.Holding{}}
+	return &ledger{
+		accounts: map[domain.WorkflowID]domain.PaperAccount{}, holdings: map[domain.HoldingKey]domain.Holding{},
+		read: map[domain.OrderID]bool{},
+	}
 }
 
 func (l *ledger) PaperAccount(_ context.Context, w domain.WorkflowID) (domain.PaperAccount, error) {
@@ -496,7 +500,32 @@ func (l *ledger) SetClaims(_ context.Context, id domain.OrderID, claims []domain
 }
 
 func (l *ledger) OpenOrders(_ context.Context, mode domain.TradingMode) ([]domain.PlacedOrder, error) {
-	return l.open("", mode), nil
+	open := l.open("", mode)
+
+	if mode == domain.ModePaper {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+
+		for _, o := range open {
+			l.read[o.ID] = true
+		}
+	}
+
+	return open, nil
+}
+
+// wasRead is whether a read of all open paper orders found each of the orders.
+func (l *ledger) wasRead(ids ...domain.OrderID) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	for _, id := range ids {
+		if !l.read[id] {
+			return false
+		}
+	}
+
+	return true
 }
 
 func (l *ledger) WorkflowOpenOrders(_ context.Context, w domain.WorkflowID, mode domain.TradingMode) ([]domain.PlacedOrder, error) {

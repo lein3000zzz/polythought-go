@@ -313,8 +313,11 @@ func TestPaperRestingOrdersFillAndEnd(t *testing.T) {
 		require.NoError(t, err)
 		eager, err := svc.Place(ctx, rest(domain.OrderGTC, domain.SideBuy, "0.42", "10"))
 		require.NoError(t, err)
+		heldSoon(t, l, cheap.ID, eager.ID)
 
-		f.trade(t, "0.40", "50") // at its price: 60 shares were ahead of it there
+		// The trade at 0.40 goes through 0.42 and fills eager first. Then it is at cheap's
+		// price, where 60 shares were ahead of it.
+		f.trade(t, "0.40", "50")
 		f.trade(t, "0.41", "12") // through 0.42 only
 
 		require.Eventually(t, func() bool {
@@ -328,11 +331,14 @@ func TestPaperRestingOrdersFillAndEnd(t *testing.T) {
 		assert.Equal(t, "0.42", o.Fills[0].Price.String(), "its own price")
 		assert.True(t, o.Fills[0].Fee.IsZero(), "a maker pays no fee")
 
+		// The trade used up 50 of the 60 ahead of cheap. That is recorded just after eager's
+		// fill, so it is waited for.
+		aheadSoon(t, l, cheap.ID, "10")
+
 		c, err := l.Order(ctx, cheap.ID)
 		require.NoError(t, err)
 		assert.Equal(t, domain.OrderOpen, c.Status, "a trade at 0.40 and one at 0.41 do not go through 0.40")
 		assert.Empty(t, c.Fills)
-		assert.Equal(t, "10", c.QueueAhead.Decimal.String(), "the trade at 0.40 used up 50 of the 60 ahead")
 
 		assert.Equal(t, "95.8", l.accounts["wf"].Cash.String(), "10 at 0.42 spent")
 		assert.Equal(t, "10", l.holdings[domain.HoldingKey{WorkflowID: "wf", Mode: domain.ModePaper, Trader: alice, TokenID: "t-yes"}].Shares.String())
