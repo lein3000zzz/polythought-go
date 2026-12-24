@@ -314,6 +314,76 @@ describe('AccountManager', () => {
     })
   })
 
+  it.each([
+    ['the new one in use', undefined],
+    ['the user back at the old one', 'old'],
+  ])(
+    'keeps one account when the old one hears who it is as it is signed out, %s',
+    async (_, to) => {
+      const server = fakeServer('https://one.example.com')
+      let answer = () => {}
+      let sent = () => {}
+      const asked = new Promise<void>((r) => {
+        sent = r
+      })
+      server.on('DELETE /me/devices/:id', async () => {
+        sent()
+        await new Promise<void>((r) => {
+          answer = r
+        })
+        return new Response(null, { status: 204 })
+      })
+      const { manager } = setup(server.fetch)
+      await manager.add(account('old', server.origin, { userId: 'u1' }), tokens(1))
+
+      const adding = manager.add(account('new', server.origin, { userId: 'u1' }), tokens(2))
+      await asked
+      if (to) await manager.switchTo(to)
+      const heard = manager.identify('old', { id: 'u1', email: 'old@example.com' })
+      answer()
+      await Promise.all([adding, heard])
+
+      expect(manager.getState().accounts.map((x) => x.id)).toEqual(['new'])
+      expect(manager.getState().active?.id).toBe('new')
+      expect(mockSecureValues.has('account.new.tokens')).toBe(true)
+      // Only the old one was signed out on the server.
+      expect(server.log.map((l) => l.path)).toEqual(['/me/devices/device-old'])
+    },
+  )
+
+  it('keeps the new account when the old one hears who it is before it is signed out', async () => {
+    const server = fakeServer('https://one.example.com')
+    let answer = () => {}
+    let sent = () => {}
+    const asked = new Promise<void>((r) => {
+      sent = r
+    })
+    server.on('GET /me', async () => {
+      sent()
+      await new Promise<void>((r) => {
+        answer = r
+      })
+      return json({ id: 'u1', email: 'ada@example.com' })
+    })
+    server.on('DELETE /me/devices/:id', () => new Response(null, { status: 204 }))
+    const { manager } = setup(server.fetch)
+    const nameless = { email: undefined, userId: undefined }
+    await manager.add(account('old', server.origin, nameless), tokens(1))
+
+    // The new one asks who the old one is, as a page of the old one gets its own answer.
+    const adding = manager.add(account('new', server.origin, { userId: 'u1' }), tokens(2))
+    await asked
+    await manager.identify('old', { id: 'u1', email: 'ada@example.com' })
+    expect(manager.getState().accounts.map((x) => x.id)).toEqual(['old', 'new'])
+    answer()
+    await adding
+
+    expect(manager.getState().accounts.map((x) => x.id)).toEqual(['new'])
+    expect(server.log.filter((l) => l.method === 'DELETE').map((l) => l.path)).toEqual([
+      '/me/devices/device-old',
+    ])
+  })
+
   it('does not take storage it cannot read for a phone with no accounts', async () => {
     const { manager } = setup()
     await manager.add(account('a', 'https://one.example.com'), tokens(1))

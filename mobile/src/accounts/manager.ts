@@ -76,6 +76,8 @@ export class AccountManager {
     accounts: [],
     active: undefined,
   }
+  // Accounts on their way out, their server being told: none of them replaces another.
+  private readonly leaving = new Set<string>()
   // Changes one after another, so two never save over each other.
   private queue: Promise<unknown> = Promise.resolve()
 
@@ -175,7 +177,8 @@ export class AccountManager {
 
   /**
    * Who an account is, as its server says: a sign-in whose first question failed leaves it
-   * without a name. Another of the same user on the same server is signed out, as add does.
+   * without a name. If it is the one in use, another of the same user on the same server is
+   * signed out, as add does.
    */
   async identify(id: string, user: Who): Promise<void> {
     await this.name(id, user)
@@ -216,8 +219,14 @@ export class AccountManager {
     }
   }
 
+  /**
+   * Signs out the other accounts of the same user on the same server. Only the one in use
+   * may do so: two at it at once, as when a page of the old account hears who it is while
+   * the new one signs it out, would leave none.
+   */
   private async dropTwins(account: Account) {
     if (!account.userId) return
+    if (this.state.active?.id !== account.id || this.leaving.has(account.id)) return
 
     const twins = this.state.accounts.filter(
       (a) => a.id !== account.id && a.server === account.server && a.userId === account.userId,
@@ -243,16 +252,21 @@ export class AccountManager {
     const account = this.state.accounts.find((a) => a.id === id)
     if (!account) return
 
-    if (!account.signedOut) {
-      try {
-        const revoked = this.revoke(account)
-        await (force ? atMost(shortTimeout, revoked) : revoked)
-      } catch (e) {
-        if (!force) throw new RevokeFailedError(e)
+    this.leaving.add(id)
+    try {
+      if (!account.signedOut) {
+        try {
+          const revoked = this.revoke(account)
+          await (force ? atMost(shortTimeout, revoked) : revoked)
+        } catch (e) {
+          if (!force) throw new RevokeFailedError(e)
+        }
       }
-    }
 
-    await this.forget(id)
+      await this.forget(id)
+    } finally {
+      this.leaving.delete(id)
+    }
   }
 
   private async revoke(account: Account): Promise<void> {
