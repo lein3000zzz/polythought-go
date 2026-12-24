@@ -13,6 +13,10 @@ import androidx.biometric.BiometricPrompt
  * that. One without gets a key that works for [CREDENTIAL_WINDOW_SECONDS] after the
  * screen lock or a biometric, asked for just before each signature, as Android 10 has no
  * other way to take the screen lock for a key.
+ *
+ * Android ends a key as the phone's biometrics change only when a biometric alone unlocks
+ * it. One the screen lock unlocks too stays: whoever adds a fingerprint knew the screen
+ * lock, which the key takes anyway.
  */
 object KeyPolicy {
   /**

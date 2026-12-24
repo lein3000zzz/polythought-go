@@ -93,7 +93,6 @@ class DeviceKeyModule : Module() {
       .setDigests(KeyProperties.DIGEST_SHA256)
       .setUserAuthenticationRequired(true)
       .setInvalidatedByBiometricEnrollment(true)
-      .setUnlockedDeviceRequired(true)
       .setIsStrongBoxBacked(strongBox)
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
