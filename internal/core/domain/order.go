@@ -200,6 +200,8 @@ type TraderTotal struct {
 	// together (D429).
 	WorkflowID WorkflowID
 	Mode       TradingMode
+	// First is when the first of the orders filled, likewise.
+	First time.Time
 }
 
 // Holding is a workflow's position in one outcome, copied from one trader or from no one

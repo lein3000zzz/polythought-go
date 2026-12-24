@@ -1,5 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { browserZone } from '@/lib/zone'
+
 import { api, call, type Schemas, type Workflow } from './client'
 import { keys } from './keys'
 
@@ -39,12 +41,12 @@ export type WorkflowStats = Schemas['WorkflowStats']
 /**
  * How all your workflows are doing (D429): what each made trading, in the mode it trades
  * in now, and its runs lately, with paper and live totals apart. Asked again each minute,
- * so "ran 5 min ago" stays so.
+ * so "ran 5 min ago" stays so. Today is the browser's day.
  */
 export function useWorkflowStats() {
   return useQuery({
     queryKey: keys.workflowStats,
-    queryFn: () => call(api.GET('/workflows/stats')),
+    queryFn: () => call(api.GET('/workflows/stats', { params: { query: { tz: browserZone() } } })),
     refetchInterval: 60_000,
   })
 }

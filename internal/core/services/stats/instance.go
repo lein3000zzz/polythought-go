@@ -41,19 +41,28 @@ type Instance struct {
 	// Day and Week are all the runs, started in the last day and the last week.
 	Day, Week domain.RunCounts
 	At        time.Time
+	// DayStart is when today started, midnight in Zone, the time zone asked for.
+	DayStart time.Time
+	Zone     string
 }
 
 // summed is how many users are summed at once.
 const summed = 4
 
-// Instance is how every user's workflows are doing, for an admin.
-func (s *Service) Instance(ctx context.Context, p auth.Principal) (Instance, error) {
+// Instance is how every user's workflows are doing, for an admin, today being the day in
+// zone, as Overview has it.
+func (s *Service) Instance(ctx context.Context, p auth.Principal, zone string) (Instance, error) {
 	if !p.User.IsAdmin() {
 		return Instance{}, domain.ErrForbidden
 	}
 
 	if s.d.Users == nil {
 		return Instance{}, domain.ErrNotFound
+	}
+
+	loc, err := loadZone(zone)
+	if err != nil {
+		return Instance{}, err
 	}
 
 	users, err := s.users(ctx)
@@ -67,7 +76,7 @@ func (s *Service) Instance(ctx context.Context, p auth.Principal) (Instance, err
 
 	for i, u := range users {
 		g.Go(func() error {
-			o, err := s.overview(gctx, u.ID)
+			o, err := s.overview(gctx, u.ID, loc)
 			if err != nil {
 				return err
 			}
@@ -82,7 +91,8 @@ func (s *Service) Instance(ctx context.Context, p auth.Principal) (Instance, err
 		return Instance{}, err
 	}
 
-	out := Instance{Users: []UserTotals{}, At: s.d.Now()}
+	now := s.d.Now()
+	out := Instance{Users: []UserTotals{}, At: now, DayStart: dayStart(now, loc), Zone: loc.String()}
 
 	for _, t := range each {
 		if t.Workflows == 0 {
@@ -100,8 +110,8 @@ func (s *Service) Instance(ctx context.Context, p auth.Principal) (Instance, err
 }
 
 // OverviewOf is how one user's workflows are doing, as their dashboard has it, for an
-// admin.
-func (s *Service) OverviewOf(ctx context.Context, p auth.Principal, id domain.UserID) (domain.User, Overview, error) {
+// admin, today being the day in zone.
+func (s *Service) OverviewOf(ctx context.Context, p auth.Principal, id domain.UserID, zone string) (domain.User, Overview, error) {
 	if !p.User.IsAdmin() {
 		return domain.User{}, Overview{}, domain.ErrForbidden
 	}
@@ -110,12 +120,17 @@ func (s *Service) OverviewOf(ctx context.Context, p auth.Principal, id domain.Us
 		return domain.User{}, Overview{}, domain.ErrNotFound
 	}
 
+	loc, err := loadZone(zone)
+	if err != nil {
+		return domain.User{}, Overview{}, err
+	}
+
 	u, err := s.d.Users.ByID(ctx, id)
 	if err != nil {
 		return domain.User{}, Overview{}, err
 	}
 
-	o, err := s.overview(ctx, u.ID)
+	o, err := s.overview(ctx, u.ID, loc)
 	if err != nil {
 		return domain.User{}, Overview{}, err
 	}
@@ -144,6 +159,7 @@ func sum(t *Totals, more Totals) {
 	t.Orders += more.Orders
 	t.Wins += more.Wins
 	t.Closed += more.Closed
+	t.Today.sum(more.Today)
 }
 
 // AdminWorkflow is one of a user's workflows, for an admin's oversight (D435).

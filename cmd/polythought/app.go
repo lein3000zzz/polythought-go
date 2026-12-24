@@ -1340,11 +1340,12 @@ func (a *app) initEngine(ctx context.Context, pmc polymarket) error {
 	// (D429), each its highest and lowest sampled (D430); every user's, for admins (D431).
 	a.stats = stats.New(stats.Deps{
 		Workflows: postgres.NewWorkflows(a.db), Runs: postgres.NewExecutions(a.db), Trading: a.trading,
-		Extremes: postgres.NewPnLExtremes(a.db), Owners: ledger, Users: postgres.NewUsers(a.db), Logger: a.util.Logger,
+		Extremes: postgres.NewPnLExtremes(a.db), Marks: postgres.NewPnLMarks(a.db), Owners: ledger, Users: postgres.NewUsers(a.db), Logger: a.util.Logger,
 		IsTrigger: func(nodeType string) bool {
 			_, ok := a.registry.Trigger(nodeType)
 			return ok
 		},
+		PlacesOrders: func(w domain.Workflow) bool { return nodes.PlacesOrders(a.registry, w) },
 	})
 
 	a.taskAgents = tasks.NewPresence(func() time.Duration { return a.settings.Current().Duration(config.KeyMCPTaskSeen) }, time.Now)

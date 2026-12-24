@@ -297,6 +297,12 @@ func (l *ledger) OwnerTraderTotals(_ context.Context, owner domain.UserID) ([]do
 		_, dollars, _ := o.Totals()
 		t.Orders++
 		t.Volume = t.Volume.Add(dollars)
+
+		for _, f := range o.Fills {
+			if at := cmp.Or(f.At, o.CreatedAt); t.First.IsZero() || at.Before(t.First) {
+				t.First = at
+			}
+		}
 	}
 
 	var out []domain.TraderTotal

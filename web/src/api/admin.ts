@@ -1,5 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { browserZone } from '@/lib/zone'
+
 import { api, call, type Schemas } from './client'
 import { keys } from './keys'
 
@@ -126,7 +128,7 @@ export function useDenyJoin() {
 export function useInstanceStats() {
   return useQuery({
     queryKey: keys.instanceStats,
-    queryFn: () => call(api.GET('/admin/stats')),
+    queryFn: () => call(api.GET('/admin/stats', { params: { query: { tz: browserZone() } } })),
     refetchInterval: 60_000,
   })
 }
@@ -135,7 +137,12 @@ export function useInstanceStats() {
 export function useUserStats(id: string) {
   return useQuery({
     queryKey: keys.userStats(id),
-    queryFn: () => call(api.GET('/admin/stats/users/{id}', { params: { path: { id } } })),
+    queryFn: () =>
+      call(
+        api.GET('/admin/stats/users/{id}', {
+          params: { path: { id }, query: { tz: browserZone() } },
+        }),
+      ),
     refetchInterval: 60_000,
     retry: false,
   })

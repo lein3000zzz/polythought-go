@@ -36,7 +36,9 @@ type Result struct {
 	Mode domain.TradingMode
 	// Since is what it counts from: on paper its account's start or last reset; live, the
 	// zero time, its results never starting over (D430).
-	Since      time.Time
+	Since time.Time
+	// First is when its first order counted here filled, the zero time when none did.
+	First      time.Time
 	Profit     decimal.Decimal
 	Realized   decimal.Decimal
 	Unrealized decimal.Decimal
@@ -70,6 +72,18 @@ type TraderResult struct {
 type Results struct {
 	Workflows map[domain.WorkflowID]Result
 	Traders   []TraderResult // the most profitable first; copied from no one last
+	// Modes are the modes the workflows are set to trade in, whether or not they have
+	// traded; one not there trades on paper (Mode).
+	Modes map[domain.WorkflowID]domain.TradingMode
+}
+
+// Mode is the mode a workflow is set to trade in: paper until it says otherwise.
+func (r Results) Mode(id domain.WorkflowID) domain.TradingMode {
+	if m := r.Modes[id]; m != "" {
+		return m
+	}
+
+	return domain.ModePaper
 }
 
 // Results are how each of owner's workflows went that has traded in the mode it trades
@@ -91,13 +105,7 @@ func (s *Service) Results(ctx context.Context, owner domain.UserID) (Results, er
 		}
 	}
 
-	mode := func(id domain.WorkflowID) domain.TradingMode {
-		if m := modes[id]; m != "" {
-			return m
-		}
-
-		return domain.ModePaper
-	}
+	mode := Results{Modes: modes}.Mode
 
 	accounts, err := s.d.Ledger.OwnerPaperAccounts(ctx, owner)
 	if err != nil {
@@ -213,6 +221,11 @@ func (s *Service) Results(ctx context.Context, owner domain.UserID) (Results, er
 		t.Orders += tt.Orders
 		r.Volume = r.Volume.Add(tt.Volume)
 		t.Volume = t.Volume.Add(tt.Volume)
+
+		if r.First.IsZero() || tt.First.Before(r.First) {
+			r.First = tt.First
+		}
+
 		out[tt.WorkflowID] = r
 	}
 
@@ -227,7 +240,7 @@ func (s *Service) Results(ctx context.Context, owner domain.UserID) (Results, er
 		out[id] = r
 	}
 
-	return Results{Workflows: out, Traders: traders.list()}, nil
+	return Results{Workflows: out, Traders: traders.list(), Modes: modes}, nil
 }
 
 // traderKey is a trader copied in a mode.

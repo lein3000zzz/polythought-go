@@ -32,6 +32,7 @@ const totals = (more: Partial<Schemas['StatsTotals']>): Schemas['StatsTotals'] =
   orders: 0,
   wins: 0,
   closed: 0,
+  today: { known: true, profit: '0', unknown: 0 },
   ...more,
 })
 
@@ -41,6 +42,7 @@ const overview: Schemas['WorkflowsOverview'] = {
       id: 'wf-1',
       name: 'Copy Alice',
       active: true,
+      mode: 'paper',
       trading: result({
         profit: '12.4',
         realized: '10',
@@ -58,6 +60,7 @@ const overview: Schemas['WorkflowsOverview'] = {
       id: 'wf-2',
       name: 'Backtest',
       active: false,
+      mode: 'paper',
       trading: result({ profit: '-2.5', realized: '-2.5', volume: '10', closed: 1 }),
       high: { profit: '1', at: '2026-10-28T11:00:00Z' },
       low: { profit: '-2.5', at: '2026-10-28T12:00:00Z' },
@@ -67,6 +70,7 @@ const overview: Schemas['WorkflowsOverview'] = {
       id: 'wf-3',
       name: 'Live one',
       active: true,
+      mode: 'live',
       trading: result({ mode: 'live', profit: '1.25', unrealized: '1.25', positions: 1 }),
       runs: { day: counts, week: counts },
     },
@@ -74,6 +78,7 @@ const overview: Schemas['WorkflowsOverview'] = {
       id: 'wf-4',
       name: 'Alerts',
       active: true,
+      mode: 'none',
       runs: { day: { runs: 9, failed: 0 }, week: { runs: 50, failed: 0 } },
     },
   ],
@@ -129,6 +134,7 @@ const overview: Schemas['WorkflowsOverview'] = {
     orders: 9,
     wins: 3,
     closed: 5,
+    today: { known: true, profit: '3.1', unknown: 0 },
   }),
   live: totals({
     workflows: 1,
@@ -137,10 +143,13 @@ const overview: Schemas['WorkflowsOverview'] = {
     positions: 1,
     volume: '5',
     orders: 1,
+    today: { known: false, unknown: 1 },
   }),
   day: { runs: 13, failed: 1 },
   week: { runs: 83, failed: 2 },
   at: '2026-10-28T12:00:00Z',
+  dayStart: '2026-10-28T00:00:00Z',
+  timeZone: 'UTC',
 }
 
 // dashboard serves the overview, and alice with the parts she hid, keeping what she sets.
@@ -201,6 +210,27 @@ describe('dashboard', () => {
 
     const traders = screen.getByRole('table', { name: 'Traders' })
     expect(rowNames(traders), 'live ones alone').toEqual(['Bob'])
+  })
+
+  it("shows today's profit, and says where it is not known", async () => {
+    dashboard()
+    const asked: (string | null)[] = []
+    server.use(
+      http.get('/api/v1/workflows/stats', ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get('tz'))
+        return HttpResponse.json(overview)
+      }),
+    )
+    const { user } = renderApp('/workflows/dashboard')
+
+    const totals = await screen.findByRole('region', { name: 'Totals' })
+    expect(asked[0], "the browser's own day").toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
+    expect(figure(totals, 'Profit today')).toHaveTextContent('Not known')
+    expect(within(totals).getByText('for 1 workflow')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Paper' }))
+    expect(figure(totals, 'Profit today')).toHaveTextContent('+$3.10')
+    expect(within(totals).getByText('since midnight')).toBeInTheDocument()
   })
 
   it('switches to paper, and the URL says so', async () => {

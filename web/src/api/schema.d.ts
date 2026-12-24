@@ -4755,9 +4755,16 @@ export interface components {
             /** Format: date-time */
             at: string;
             day: components["schemas"]["RunCounts"];
+            /**
+             * Format: date-time
+             * @description DayStart is when today started: midnight in TimeZone, the one asked for.
+             */
+            dayStart: string;
             live: components["schemas"]["StatsTotals"];
             /** @description Paper and Live add up every user's, never one into the other. */
             paper: components["schemas"]["StatsTotals"];
+            /** @example Europe/London */
+            timeZone: string;
             /** @description Users are those with workflows, each one's added up. */
             users: components["schemas"]["UserTotals"][];
             week: components["schemas"]["RunCounts"];
@@ -6082,6 +6089,8 @@ export interface components {
             positions: number;
             profit: string;
             realized: string;
+            /** @description Today adds up the workflows' profits today, since DayStart. */
+            today: components["schemas"]["TodayTotal"];
             unpriced: number;
             unrealized: string;
             volume: string;
@@ -6295,6 +6304,33 @@ export interface components {
             trigger?: string;
             /** @description Workflow is the graph, not saved, whose trigger to read; left out, the saved one's. */
             workflow?: components["schemas"]["WorkflowDefinition"];
+        };
+        TodayProfit: {
+            /**
+             * Format: date-time
+             * @description From is when it counts from: the check closest to midnight, or its first order or its
+             *     paper account's reset, if that was today.
+             */
+            from?: string;
+            /**
+             * @description Known is false where its profit as the day started was not kept, as on the first day
+             *     after an upgrade or with the server off at midnight, or a position has no price now.
+             *     Profit and From are absent then.
+             */
+            known: boolean;
+            /** @example 3.1 */
+            profit?: string;
+        };
+        TodayTotal: {
+            /**
+             * @description Known is false when that of any of the workflows added up is not known. Profit is
+             *     absent then.
+             */
+            known: boolean;
+            /** @example 3.1 */
+            profit?: string;
+            /** @description the workflows whose profit today is not known */
+            unknown: number;
         };
         TradeArchiveStatus: {
             /**
@@ -6813,8 +6849,16 @@ export interface components {
             high?: components["schemas"]["PnLExtreme"];
             id: string;
             low?: components["schemas"]["PnLExtreme"];
+            /**
+             * @description Mode is the mode it is set to trade in, before its first order too: live uses real
+             *     money. None where it has no node that places orders.
+             * @enum {string}
+             */
+            mode: "paper" | "live" | "none";
             name: string;
             runs: components["schemas"]["RunStats"];
+            /** @description Today is its profit now less its profit as the day started, in that mode. With Trading. */
+            today?: components["schemas"]["TodayProfit"];
             /** @description Trading is what it made in the mode it trades in now; absent until it has traded in it. */
             trading?: components["schemas"]["TradingResult"];
         };
@@ -6848,9 +6892,16 @@ export interface components {
             at: string;
             /** @description Day and Week are all their runs, started in the last day and the last week. */
             day: components["schemas"]["RunCounts"];
+            /**
+             * Format: date-time
+             * @description DayStart is when today started: midnight in TimeZone, the one asked for.
+             */
+            dayStart: string;
             live: components["schemas"]["StatsTotals"];
             /** @description Paper and Live add up the workflows trading in each mode, never one into the other. */
             paper: components["schemas"]["StatsTotals"];
+            /** @example Europe/London */
+            timeZone: string;
             /**
              * @description Traders are what copying each trader came to across the workflows, in each mode,
              *     the most profitable first, copied from no one last.
@@ -8533,7 +8584,10 @@ export interface operations {
     };
     getInstanceStats: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The time zone whose midnight starts today, by its IANA name; UTC unless given */
+                tz?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8547,6 +8601,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InstanceStats"];
+                };
+            };
+            /** @description invalid_input: no such time zone */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description unauthenticated */
@@ -8571,7 +8634,10 @@ export interface operations {
     };
     getUserStats: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The time zone whose midnight starts today, by its IANA name; UTC unless given */
+                tz?: string;
+            };
             header?: never;
             path: {
                 /** @description the user's ID */
@@ -8588,6 +8654,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserOverview"];
+                };
+            };
+            /** @description invalid_input: no such time zone */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description unauthenticated */
@@ -15647,7 +15722,10 @@ export interface operations {
     };
     getWorkflowsStats: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The time zone whose midnight starts today, by its IANA name, such as Europe/London; UTC unless given */
+                tz?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -15661,6 +15739,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkflowsOverview"];
+                };
+            };
+            /** @description invalid_input: no such time zone */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description unauthenticated */
