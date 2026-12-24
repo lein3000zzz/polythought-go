@@ -1,0 +1,109 @@
+import type { components } from './schema'
+
+type ErrorDetail = components['schemas']['ErrorDetail']
+
+/**
+ * A failed API call. `code` is the server's stable error code, or `http_<status>` when
+ * the answer was not one of its JSON errors, such as a proxy's error page.
+ */
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+
+  constructor(status: number, body: unknown) {
+    const detail = errorDetail(body)
+
+    super(detail?.message ?? `The server answered ${status}`)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = detail?.code ?? `http_${status}`
+  }
+}
+
+function errorDetail(body: unknown): ErrorDetail | undefined {
+  if (typeof body !== 'object' || body === null || !('error' in body)) return undefined
+
+  const detail = body.error
+  if (typeof detail !== 'object' || detail === null) return undefined
+  if (!('code' in detail) || typeof detail.code !== 'string') return undefined
+  if (!('message' in detail) || typeof detail.message !== 'string') return undefined
+
+  return detail as ErrorDetail
+}
+
+/** The server was not reached, or its answer was lost on the way. */
+export class NetworkError extends Error {
+  constructor(cause?: unknown) {
+    super('Could not reach the server.', { cause })
+    this.name = 'NetworkError'
+  }
+}
+
+/** Why an account is signed out on this phone. */
+export type SignedOutReason = 'ended' | 'copied' | 'revoked'
+
+/** The account's phone was signed out: its tokens no longer work. */
+export class SignedOutError extends Error {
+  readonly reason: SignedOutReason
+
+  constructor(reason: SignedOutReason) {
+    super(signedOutMessages[reason])
+    this.name = 'SignedOutError'
+    this.reason = reason
+  }
+}
+
+export const signedOutMessages: Record<SignedOutReason, string> = {
+  ended:
+    'This phone was signed out of the account: it was not used for a while, the password ' +
+    'changed, or someone signed it out. Sign in again to go on.',
+  copied:
+    'This phone was signed out to keep the account safe: its sign-in was used twice, as if ' +
+    'copied. Sign in again to go on.',
+  revoked: 'This phone was signed out of the account. Sign in again to go on.',
+}
+
+// Messages of the app's own for the codes people meet on a phone. Others keep the
+// server's words, which say what was wrong.
+const codeMessages: Record<string, string> = {
+  step_up_required:
+    'This needs to be confirmed on this phone with your fingerprint or screen lock, which ' +
+    'this version of the app cannot do yet. Do it in a browser.',
+  step_up_invalid:
+    'The server did not take this phone’s confirmation. Try again, or do it in a browser.',
+  browser_only: 'This can only be done in a browser, signed in to Polythought.',
+  unauthenticated: 'This phone was signed out of the account. Sign in again to go on.',
+  rate_limited: 'Too many tries. Wait a minute, then try again.',
+  device_limit:
+    'This account has as many phones as the server allows. Sign one out at Settings, ' +
+    'Devices in a browser, then try again.',
+  invalid_pairing_code:
+    'That pairing code is wrong, used or expired. Make a new one at Settings, Devices in a ' +
+    'browser.',
+  user_disabled: 'This account is disabled. Ask the server’s admin.',
+  email_not_verified: 'Verify your email address first, from the link the server sent you.',
+}
+
+const appWorded = new Set(['IncompatibleServerError', 'NoScreenLockError', 'RevokeFailedError'])
+
+/** A message for people: the app's own for what a phone meets, else the server's. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof SignedOutError) return error.message
+  // The app's own errors that say what to do in their message.
+  if (error instanceof Error && appWorded.has(error.name)) return error.message
+  if (error instanceof NetworkError) {
+    return 'Could not reach the server. Check your connection and try again.'
+  }
+  if (!(error instanceof ApiError)) return 'Something went wrong. Try again.'
+
+  const own = codeMessages[error.code]
+  if (own) return own
+
+  if (error.code.startsWith('http_')) {
+    return error.status >= 500
+      ? 'The server had a problem. Try again in a moment.'
+      : `The server answered ${error.status}.`
+  }
+
+  return error.message.charAt(0).toUpperCase() + error.message.slice(1)
+}

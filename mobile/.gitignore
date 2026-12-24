@@ -1,0 +1,32 @@
+node_modules/
+
+# Expo's own, and what it generates: android/ comes from app.config.ts on each
+# `expo prebuild` (make mobile-build).
+.expo/
+expo-env.d.ts
+/android/
+/ios/
+# The local modules' own Gradle output
+modules/*/android/build/
+modules/*/android/.cxx/
+modules/*/android/.gradle/
+dist/
+web-build/
+
+# Native builds and their keys
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p8
+*.p12
+*.pem
+
+# Debugging and editors
+npm-debug.*
+*.log
+.DS_Store
+.idea/
+.vscode/
+*.local
+coverage/

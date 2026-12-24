@@ -1,0 +1,6 @@
+android
+ios
+.expo
+coverage
+pnpm-lock.yaml
+src/api/schema.d.ts
