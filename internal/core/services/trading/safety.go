@@ -148,6 +148,9 @@ func (s *Service) stopLive(ctx context.Context, owner domain.UserID, why string,
 		return KillSwitch{}, err
 	}
 
+	ctx, done := outlasting(ctx)
+	defer done()
+
 	ks := KillSwitch{On: true, Since: u.LiveStoppedAt}
 
 	if !u.LiveStopped() {
@@ -231,6 +234,17 @@ func (s *Service) ownerResting(ctx context.Context, owner domain.UserID) ([]doma
 	}
 
 	return open, nil
+}
+
+// cancelFor is how long cancelling a user's or a workflow's orders may take: one at a time,
+// each several requests to Polymarket.
+const cancelFor = 10 * time.Minute
+
+// outlasting is ctx without its end, for cancelFor: orders asked to be cancelled all are,
+// though whoever asked stopped waiting, as a phone out of reach or a closed tab does.
+// Otherwise those not reached yet would stay on the book, able to fill.
+func outlasting(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), cancelFor)
 }
 
 // cancelEach cancels the live orders, saying how many went and how many still rest.
