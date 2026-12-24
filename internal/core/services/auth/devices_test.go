@@ -347,6 +347,8 @@ func TestDeviceRefresh(t *testing.T) {
 		second, err := p.svc.RefreshDevice(ctx, first.Refresh, "1.2.3.4")
 		require.NoError(t, err)
 
+		p.clock.add(time.Minute + time.Second)
+
 		_, err = p.svc.RefreshDevice(ctx, first.Refresh, "1.2.3.4")
 		require.ErrorIs(t, err, domain.ErrUnauthenticated)
 		assert.Contains(t, err.Error(), "used already")
@@ -358,6 +360,80 @@ func TestDeviceRefresh(t *testing.T) {
 		require.ErrorIs(t, err, domain.ErrUnauthenticated, "the copy's too")
 
 		assert.Equal(t, []domain.DeviceID{first.Device.ID}, p.told.ended, "its streams end")
+	})
+
+	refresh := func(t *testing.T, p phones, token string) auth.DeviceTokens {
+		t.Helper()
+
+		got, err := p.svc.RefreshDevice(ctx, token, "1.2.3.4")
+		require.NoError(t, err)
+
+		return got
+	}
+
+	signedOut := func(t *testing.T, p phones, token string) {
+		t.Helper()
+
+		_, err := p.svc.RefreshDevice(ctx, token, "1.2.3.4")
+		require.ErrorIs(t, err, domain.ErrUnauthenticated)
+		assert.Contains(t, err.Error(), "used already")
+		assert.Len(t, p.told.ended, 1, "the phone is signed out")
+	}
+
+	t.Run("sent again within a minute, its answer lost, it gives new tokens in their place", func(t *testing.T) {
+		p := newPhones(t, nil)
+		first := p.login(t)
+		lost := refresh(t, p, first.Refresh)
+
+		// The access token from before still serves meanwhile, and is no use of the new one.
+		_, err := p.svc.AuthenticateDevice(ctx, first.Access)
+		require.NoError(t, err)
+
+		p.clock.add(20 * time.Second)
+		lostToo := refresh(t, p, first.Refresh)
+		p.clock.add(40 * time.Second)
+		got := refresh(t, p, first.Refresh)
+
+		for _, tokens := range []auth.DeviceTokens{lost, lostToo} {
+			_, err := p.svc.AuthenticateDevice(ctx, tokens.Access)
+			require.ErrorIs(t, err, domain.ErrUnauthenticated, "replaced")
+		}
+
+		_, err = p.svc.AuthenticateDevice(ctx, got.Access)
+		require.NoError(t, err)
+		refresh(t, p, got.Refresh)
+		assert.Empty(t, p.told.ended)
+	})
+
+	t.Run("sent again once the new access token was used, it signs the phone out", func(t *testing.T) {
+		p := newPhones(t, nil)
+		first := p.login(t)
+		second := refresh(t, p, first.Refresh)
+
+		_, err := p.svc.AuthenticateDevice(ctx, second.Access)
+		require.NoError(t, err)
+
+		signedOut(t, p, first.Refresh)
+	})
+
+	t.Run("sent again once the new refresh token was used, it signs the phone out", func(t *testing.T) {
+		p := newPhones(t, nil)
+		first := p.login(t)
+		refresh(t, p, refresh(t, p, first.Refresh).Refresh)
+
+		signedOut(t, p, first.Refresh)
+	})
+
+	t.Run("a refresh token replaced unused, shown by whoever holds it, signs the phone out", func(t *testing.T) {
+		p := newPhones(t, nil)
+		first := p.login(t)
+		other := refresh(t, p, first.Refresh) // to a copy, or to the phone before a copy asked
+		got := refresh(t, p, first.Refresh)
+
+		signedOut(t, p, other.Refresh)
+
+		_, err := p.svc.AuthenticateDevice(ctx, got.Access)
+		require.ErrorIs(t, err, domain.ErrUnauthenticated, "neither stays signed in")
 	})
 
 	t.Run("rate limited by address, then by phone, the token left to use", func(t *testing.T) {

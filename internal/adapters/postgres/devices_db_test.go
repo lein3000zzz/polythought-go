@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -106,11 +107,11 @@ func TestDevices(t *testing.T) {
 	})
 
 	t.Run("tokens by their hashes; a refresh token taken once", func(t *testing.T) {
-		access, err := repo.Access(ctx, hashOf("pd_a"))
+		access, err := repo.Access(ctx, hashOf("pd_a"), at)
 		require.NoError(t, err)
-		assert.Equal(t, domain.DeviceToken{DeviceID: pixel.ID, Kind: domain.DeviceAccess, CreatedAt: at, ExpiresAt: at.Add(time.Hour)}, access)
+		assert.Equal(t, domain.DeviceToken{DeviceID: pixel.ID, Kind: domain.DeviceAccess, CreatedAt: at, ExpiresAt: at.Add(time.Hour), UsedAt: at}, access)
 
-		_, err = repo.Access(ctx, hashOf("pdr_a"))
+		_, err = repo.Access(ctx, hashOf("pdr_a"), at)
 		require.ErrorIs(t, err, domain.ErrNotFound, "a refresh token is no access token")
 
 		first, err := repo.TakeRefresh(ctx, hashOf("pdr_a"), at.Add(time.Minute))
@@ -132,7 +133,7 @@ func TestDevices(t *testing.T) {
 		assert.Equal(t, later, got.RefreshedAt)
 		assert.Equal(t, later, got.LastSeenAt)
 
-		_, err = repo.Access(ctx, hashOf("pd_b"))
+		_, err = repo.Access(ctx, hashOf("pd_b"), at)
 		require.NoError(t, err)
 
 		require.NoError(t, repo.Touch(ctx, pixel.ID, later.Add(time.Minute)))
@@ -162,6 +163,99 @@ func TestDevices(t *testing.T) {
 		assert.True(t, again.UsedAt.IsZero(), "the failed take was undone")
 	})
 
+	t.Run("a used refresh token is answered again while nobody used what it gave", func(t *testing.T) {
+		rita := seedUser(t, db, "rita@x.io", domain.RoleUser)
+		r := phoneOf(rita.ID, "R", at)
+		require.NoError(t, repo.Create(ctx, r, 5, idle, phoneTokens(r, "pd_r", "pdr_r", at)))
+
+		given := func(access, refresh string) {
+			t.Helper()
+
+			tokens := phoneTokens(r, access, refresh, at)
+			for i := range tokens {
+				tokens[i].Token.Parent = hashOf("pdr_r")
+			}
+
+			require.NoError(t, repo.Rotate(ctx, r.ID, at, tokens))
+		}
+
+		repeat := func() bool {
+			t.Helper()
+
+			ok, err := repo.Repeat(ctx, hashOf("pdr_r"))
+			require.NoError(t, err)
+
+			return ok
+		}
+
+		_, err := repo.TakeRefresh(ctx, hashOf("pdr_r"), at)
+		require.NoError(t, err)
+		assert.False(t, repeat(), "it gave nothing yet")
+
+		given("pd_r1", "pdr_r1")
+
+		_, err = repo.Access(ctx, hashOf("pd_r"), at)
+		require.NoError(t, err)
+		assert.True(t, repeat(), "the access token from before is not one it gave")
+
+		_, err = repo.Access(ctx, hashOf("pd_r1"), at)
+		require.ErrorIs(t, err, domain.ErrNotFound, "dropped")
+
+		replaced, err := repo.TakeRefresh(ctx, hashOf("pdr_r1"), at)
+		require.NoError(t, err)
+		assert.True(t, replaced.Superseded)
+		assert.Equal(t, hashOf("pdr_r"), replaced.Parent)
+		assert.False(t, repeat(), "the one replaced was shown")
+
+		_, err = db.Pool.Exec(ctx, `DELETE FROM device_tokens WHERE hash = $1`, hashOf("pdr_r1"))
+		require.NoError(t, err)
+		given("pd_r2", "pdr_r2")
+
+		used, err := repo.Access(ctx, hashOf("pd_r2"), at.Add(time.Second))
+		require.NoError(t, err)
+		assert.Equal(t, at.Add(time.Second), used.UsedAt)
+		assert.False(t, repeat(), "its access token was used")
+
+		used, err = repo.Access(ctx, hashOf("pd_r2"), at.Add(time.Minute))
+		require.NoError(t, err)
+		assert.Equal(t, at.Add(time.Second), used.UsedAt, "its first use")
+	})
+
+	t.Run("an access token first used as its refresh token is sent again: one of the two wins", func(t *testing.T) {
+		sam := seedUser(t, db, "sam@x.io", domain.RoleUser)
+
+		for n := range 20 {
+			d := phoneOf(sam.ID, "S", at)
+			first, access, refresh := fmt.Sprint("pdr_s", n), fmt.Sprint("pd_t", n), fmt.Sprint("pdr_t", n)
+			require.NoError(t, repo.Create(ctx, d, 100, idle, phoneTokens(d, fmt.Sprint("pd_s", n), first, at)))
+
+			tokens := phoneTokens(d, access, refresh, at)
+			for i := range tokens {
+				tokens[i].Token.Parent = hashOf(first)
+			}
+
+			require.NoError(t, repo.Rotate(ctx, d.ID, at, tokens))
+
+			var (
+				wg                  sync.WaitGroup
+				repeated            bool
+				repeatErr, usingErr error
+			)
+
+			wg.Go(func() { repeated, repeatErr = repo.Repeat(ctx, hashOf(first)) })
+			wg.Go(func() { _, usingErr = repo.Access(ctx, hashOf(access), at) })
+			wg.Wait()
+
+			require.NoError(t, repeatErr)
+
+			if repeated {
+				require.ErrorIs(t, usingErr, domain.ErrNotFound)
+			} else {
+				require.NoError(t, usingErr)
+			}
+		}
+	})
+
 	t.Run("a refresh in a transaction and a revocation wait for each other in turn", func(t *testing.T) {
 		hal := seedUser(t, db, "hal@x.io", domain.RoleUser)
 		h := phoneOf(hal.ID, "H", at)
@@ -183,7 +277,7 @@ func TestDevices(t *testing.T) {
 		require.NoError(t, err, "no deadlock")
 		require.NoError(t, <-revoked)
 
-		_, err = repo.Access(ctx, hashOf("pd_h2"))
+		_, err = repo.Access(ctx, hashOf("pd_h2"), at)
 		require.ErrorIs(t, err, domain.ErrNotFound, "revoked after the rotation: its tokens gone too")
 	})
 
@@ -230,7 +324,7 @@ func TestDevices(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, at.Add(2*time.Hour), got.RevokedAt)
 
-		_, err = repo.Access(ctx, hashOf("pd_b"))
+		_, err = repo.Access(ctx, hashOf("pd_b"), at)
 		require.ErrorIs(t, err, domain.ErrNotFound)
 		_, err = repo.TakeRefresh(ctx, hashOf("pdr_b"), at)
 		require.ErrorIs(t, err, domain.ErrNotFound)
@@ -258,7 +352,7 @@ func TestDevices(t *testing.T) {
 		require.NoError(t, err)
 		assert.ElementsMatch(t, []domain.DeviceID{a.ID, b.ID}, ids)
 
-		_, err = repo.Access(ctx, hashOf("pd_da"))
+		_, err = repo.Access(ctx, hashOf("pd_da"), at)
 		require.ErrorIs(t, err, domain.ErrNotFound)
 
 		ids, err = repo.RevokeAll(ctx, dave.ID, at)
@@ -315,7 +409,7 @@ func TestDevices(t *testing.T) {
 		require.NoError(t, got.err)
 		assert.Equal(t, []domain.DeviceID{late.ID}, got.ids, "the sign-in that was under way is revoked too")
 
-		_, err = repo.Access(ctx, hashOf("pd_late"))
+		_, err = repo.Access(ctx, hashOf("pd_late"), at)
 		require.ErrorIs(t, err, domain.ErrNotFound)
 	})
 

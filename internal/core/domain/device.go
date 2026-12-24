@@ -65,7 +65,13 @@ type DeviceToken struct {
 	Kind      DeviceTokenKind
 	CreatedAt time.Time
 	ExpiresAt time.Time
-	UsedAt    time.Time
+	// UsedAt is when it was first used, the zero time until then.
+	UsedAt time.Time
+	// Parent is the hash of the refresh token it was given for; nil at sign-in.
+	Parent []byte
+	// Superseded marks a refresh token replaced before it was used: its phone never had it,
+	// having asked again, so one shown is a copy.
+	Superseded bool
 }
 
 var (

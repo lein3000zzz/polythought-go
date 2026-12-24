@@ -17,12 +17,14 @@ type deviceTokensTable struct {
 	postgres.Table
 
 	// Columns
-	Hash      postgres.ColumnBytea
-	DeviceID  postgres.ColumnString
-	Kind      postgres.ColumnString
-	CreatedAt postgres.ColumnTimestampz
-	ExpiresAt postgres.ColumnTimestampz
-	UsedAt    postgres.ColumnTimestampz
+	Hash       postgres.ColumnBytea
+	DeviceID   postgres.ColumnString
+	Kind       postgres.ColumnString
+	CreatedAt  postgres.ColumnTimestampz
+	ExpiresAt  postgres.ColumnTimestampz
+	UsedAt     postgres.ColumnTimestampz
+	Parent     postgres.ColumnBytea
+	Superseded postgres.ColumnBool
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -64,27 +66,31 @@ func newDeviceTokensTable(schemaName, tableName, alias string) *DeviceTokensTabl
 
 func newDeviceTokensTableImpl(schemaName, tableName, alias string) deviceTokensTable {
 	var (
-		HashColumn      = postgres.ByteaColumn("hash")
-		DeviceIDColumn  = postgres.StringColumn("device_id")
-		KindColumn      = postgres.StringColumn("kind")
-		CreatedAtColumn = postgres.TimestampzColumn("created_at")
-		ExpiresAtColumn = postgres.TimestampzColumn("expires_at")
-		UsedAtColumn    = postgres.TimestampzColumn("used_at")
-		allColumns      = postgres.ColumnList{HashColumn, DeviceIDColumn, KindColumn, CreatedAtColumn, ExpiresAtColumn, UsedAtColumn}
-		mutableColumns  = postgres.ColumnList{DeviceIDColumn, KindColumn, CreatedAtColumn, ExpiresAtColumn, UsedAtColumn}
-		defaultColumns  = postgres.ColumnList{}
+		HashColumn       = postgres.ByteaColumn("hash")
+		DeviceIDColumn   = postgres.StringColumn("device_id")
+		KindColumn       = postgres.StringColumn("kind")
+		CreatedAtColumn  = postgres.TimestampzColumn("created_at")
+		ExpiresAtColumn  = postgres.TimestampzColumn("expires_at")
+		UsedAtColumn     = postgres.TimestampzColumn("used_at")
+		ParentColumn     = postgres.ByteaColumn("parent")
+		SupersededColumn = postgres.BoolColumn("superseded")
+		allColumns       = postgres.ColumnList{HashColumn, DeviceIDColumn, KindColumn, CreatedAtColumn, ExpiresAtColumn, UsedAtColumn, ParentColumn, SupersededColumn}
+		mutableColumns   = postgres.ColumnList{DeviceIDColumn, KindColumn, CreatedAtColumn, ExpiresAtColumn, UsedAtColumn, ParentColumn, SupersededColumn}
+		defaultColumns   = postgres.ColumnList{SupersededColumn}
 	)
 
 	return deviceTokensTable{
 		Table: postgres.NewTable(schemaName, tableName, alias, allColumns...),
 
 		//Columns
-		Hash:      HashColumn,
-		DeviceID:  DeviceIDColumn,
-		Kind:      KindColumn,
-		CreatedAt: CreatedAtColumn,
-		ExpiresAt: ExpiresAtColumn,
-		UsedAt:    UsedAtColumn,
+		Hash:       HashColumn,
+		DeviceID:   DeviceIDColumn,
+		Kind:       KindColumn,
+		CreatedAt:  CreatedAtColumn,
+		ExpiresAt:  ExpiresAtColumn,
+		UsedAt:     UsedAtColumn,
+		Parent:     ParentColumn,
+		Superseded: SupersededColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

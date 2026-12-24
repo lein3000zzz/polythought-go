@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	jet "github.com/go-jet/jet/v2/postgres"
@@ -96,9 +97,15 @@ func (r *Devices) saveTokens(ctx context.Context, tokens []ports.HashedDeviceTok
 			return err
 		}
 
-		insert = insert.MODEL(model.DeviceTokens{
+		m := model.DeviceTokens{
 			Hash: tok.Hash, DeviceID: did, Kind: string(tok.Token.Kind), CreatedAt: tok.Token.CreatedAt, ExpiresAt: tok.Token.ExpiresAt,
-		})
+		}
+
+		if tok.Token.Parent != nil {
+			m.Parent = &tok.Token.Parent
+		}
+
+		insert = insert.MODEL(m)
 	}
 
 	_, err := insert.ExecContext(ctx, r.db.conn(ctx))
@@ -355,19 +362,66 @@ func (r *Devices) TakeRefresh(ctx context.Context, hash []byte, at time.Time) (d
 	return toDeviceToken(m), nil
 }
 
-func (r *Devices) Access(ctx context.Context, hash []byte) (domain.DeviceToken, error) {
+func (r *Devices) Access(ctx context.Context, hash []byte, at time.Time) (domain.DeviceToken, error) {
 	t := table.DeviceTokens
+	access := t.Hash.EQ(jet.Bytea(hash)).AND(t.Kind.EQ(jet.String(string(domain.DeviceAccess))))
 
-	var m model.DeviceTokens
+	read := func() (model.DeviceTokens, error) {
+		var m model.DeviceTokens
 
-	err := jet.SELECT(t.AllColumns).FROM(t).
-		WHERE(t.Hash.EQ(jet.Bytea(hash)).AND(t.Kind.EQ(jet.String(string(domain.DeviceAccess))))).
-		QueryContext(ctx, r.db.conn(ctx), &m)
-	if err != nil {
-		return domain.DeviceToken{}, notFound(err)
+		err := jet.SELECT(t.AllColumns).FROM(t).WHERE(access).QueryContext(ctx, r.db.conn(ctx), &m)
+
+		return m, notFound(err)
 	}
 
-	return toDeviceToken(m), nil
+	m, err := read()
+	if err != nil || m.UsedAt != nil {
+		return toDeviceToken(m), err
+	}
+
+	// Its first use, noted before it counts: Repeat, which would drop it, waits for this or
+	// has dropped it, and then it is not there to read again.
+	_, err = t.UPDATE(t.UsedAt).SET(jet.TimestampzT(at)).WHERE(access.AND(t.UsedAt.IS_NULL())).
+		ExecContext(ctx, r.db.conn(ctx))
+	if err != nil {
+		return domain.DeviceToken{}, err
+	}
+
+	m, err = read()
+
+	return toDeviceToken(m), err
+}
+
+func (r *Devices) Repeat(ctx context.Context, hash []byte) (bool, error) {
+	t := table.DeviceTokens
+	given := t.Parent.EQ(jet.Bytea(hash))
+	repeated := false
+
+	err := r.db.WithinTx(ctx, func(ctx context.Context) error {
+		var tokens []model.DeviceTokens
+
+		// Locked, so an access token's first use is seen here, or finds the token gone.
+		err := jet.SELECT(t.AllColumns).FROM(t).WHERE(given).FOR(jet.UPDATE()).QueryContext(ctx, r.db.conn(ctx), &tokens)
+		if err != nil {
+			return err
+		}
+
+		if len(tokens) == 0 || slices.ContainsFunc(tokens, func(m model.DeviceTokens) bool { return m.UsedAt != nil }) {
+			return nil
+		}
+
+		_, err = t.DELETE().WHERE(given.AND(t.Kind.EQ(jet.String(string(domain.DeviceAccess))))).ExecContext(ctx, r.db.conn(ctx))
+		if err != nil {
+			return err
+		}
+
+		_, err = t.UPDATE(t.Superseded).SET(jet.Bool(true)).WHERE(given).ExecContext(ctx, r.db.conn(ctx))
+		repeated = err == nil
+
+		return err
+	})
+
+	return repeated, err
 }
 
 func (r *Devices) SavePairing(ctx context.Context, user domain.UserID, hash []byte, expires time.Time) error {
@@ -489,8 +543,14 @@ func toDevice(m model.Devices) domain.Device {
 }
 
 func toDeviceToken(m model.DeviceTokens) domain.DeviceToken {
-	return domain.DeviceToken{
+	out := domain.DeviceToken{
 		DeviceID: domain.DeviceID(m.DeviceID.String()), Kind: domain.DeviceTokenKind(m.Kind),
-		CreatedAt: m.CreatedAt.UTC(), ExpiresAt: m.ExpiresAt.UTC(), UsedAt: timeOf(m.UsedAt),
+		CreatedAt: m.CreatedAt.UTC(), ExpiresAt: m.ExpiresAt.UTC(), UsedAt: timeOf(m.UsedAt), Superseded: m.Superseded,
 	}
+
+	if m.Parent != nil {
+		out.Parent = *m.Parent
+	}
+
+	return out
 }

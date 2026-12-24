@@ -1,6 +1,7 @@
 package auth_test
 
 import (
+	"bytes"
 	"context"
 	"maps"
 	"slices"
@@ -241,13 +242,48 @@ func (f *fakeDevices) TakeRefresh(_ context.Context, hash []byte, at time.Time) 
 	return was, nil
 }
 
-func (f *fakeDevices) Access(_ context.Context, hash []byte) (domain.DeviceToken, error) {
+func (f *fakeDevices) Repeat(_ context.Context, hash []byte) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	var given []string
+
+	for h, t := range f.tokens {
+		if !bytes.Equal(t.Parent, hash) {
+			continue
+		}
+
+		if !t.UsedAt.IsZero() {
+			return false, nil
+		}
+
+		given = append(given, h)
+	}
+
+	for _, h := range given {
+		if t := f.tokens[h]; t.Kind == domain.DeviceAccess {
+			delete(f.tokens, h)
+		} else {
+			t.Superseded = true
+			f.tokens[h] = t
+		}
+	}
+
+	return len(given) > 0, nil
+}
+
+func (f *fakeDevices) Access(_ context.Context, hash []byte, at time.Time) (domain.DeviceToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	t, ok := f.tokens[string(hash)]
 	if !ok || t.Kind != domain.DeviceAccess {
 		return domain.DeviceToken{}, domain.ErrNotFound
+	}
+
+	if t.UsedAt.IsZero() {
+		t.UsedAt = at
+		f.tokens[string(hash)] = t
 	}
 
 	return t, nil
