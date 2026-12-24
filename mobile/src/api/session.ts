@@ -2,22 +2,28 @@ import { ApiError, NetworkError, SignedOutError, type SignedOutReason } from './
 import { appFetch, openStream, requestTimeout, send, type FetchLike, type OpenStream } from './http'
 import type { components } from './schema'
 
+import { backoff, sleep } from '@/lib/sleep'
+import { boot, elapsed } from '@modules/clock'
+
 type DeviceTokens = components['schemas']['DeviceTokens']
 
 /** An account's tokens on this phone. */
 export type Tokens = {
   accessToken: string
-  /** Works once: each refresh gives a new one, and one used twice signs the phone out. */
+  /** Works once: each refresh gives a new one. See Session for when it may be sent again. */
   refreshToken: string
   /** When the access token stops working, in milliseconds since 1970. */
   expiresAt: number
   /**
-   * Set before the refresh token is sent, and kept until the server's answer is: with it
-   * still there, as after the app was closed in between, nothing tells whether the server
-   * took the token, so it is never sent again.
+   * When the refresh token was first sent: set before it goes, and kept until the server's
+   * answer is, also when the app is closed in between. While it is there, the server may
+   * have taken the token. `true` where the time could not be told.
    */
-  refreshSent?: true
+  refreshSent?: Sent | true
 }
+
+/** A time by the phone's running time (@modules/clock), and which start of the phone it is from. */
+export type Sent = { at: number; boot: number }
 
 export type SessionDeps = {
   /** The account's server: https://polythought.example.com. */
@@ -36,6 +42,16 @@ export const refreshAhead = 60_000
 /** How long the server gets to say it is there, before a refresh token is sent to it. */
 const reachTimeout = 15_000
 
+/**
+ * How long after it was first sent a refresh token may be sent again, when no answer came.
+ * The server takes it again for a minute after its first use (repeatFor in
+ * internal/core/services/auth/devices.go).
+ */
+export const repeatFor = 45_000
+
+/** How long each sending may take: the last one, sent at 45 seconds, ends within that minute. */
+const refreshTimeout = 15_000
+
 export function tokensFrom(t: DeviceTokens, now: number): Tokens {
   return {
     accessToken: t.accessToken,
@@ -46,8 +62,13 @@ export function tokensFrom(t: DeviceTokens, now: number): Tokens {
 
 /**
  * One account's requests to its server, with its bearer token. The token is refreshed
- * before it ends, and on a 401, once per account at a time: a refresh token works once,
- * and one spent twice signs the phone out, so two requests must never each spend it.
+ * before it ends, and on a 401, one refresh per account at a time.
+ *
+ * A refresh token works once, and one used twice signs the phone out, as a copy may be
+ * about. There is one exception: with no answer, the phone may send it again within a
+ * minute, as long as nothing the lost answer gave was used. The new answer replaces that
+ * one. So only this class sends a refresh token, one sending after another, and it stores
+ * the tokens of an answer before it uses them.
  */
 export class Session {
   readonly server: string
@@ -60,6 +81,8 @@ export class Session {
   private unsaved: Tokens | null = null
   private refreshing: Promise<Tokens> | null = null
   private signedOut: SignedOutReason | null = null
+  // Ends the refresh under way as the account is signed out or forgotten.
+  private readonly over = new AbortController()
 
   constructor(deps: SessionDeps) {
     this.deps = deps
@@ -68,15 +91,21 @@ export class Session {
     this.now = deps.now ?? Date.now
   }
 
-  /** The access token to send now, refreshed first when it is about to end. */
+  /**
+   * The access token to send now. About to end, it still serves while it is refreshed,
+   * which may take a minute of trying; ended, the new one is waited for.
+   */
   async accessToken(): Promise<string> {
     const tokens = await this.current()
     const left = tokens.expiresAt - this.now()
 
-    // With its refresh token sent and no answer, the access token serves until it ends.
-    if (left > (tokens.refreshSent ? 0 : refreshAhead)) return tokens.accessToken
+    if (left <= 0) return (await this.refresh()).accessToken
 
-    return (await this.refresh()).accessToken
+    if (tokens.refreshSent ? mayRepeat(tokens.refreshSent) : left <= refreshAhead) {
+      // What went wrong shows once the token is needed, or the session ended by itself.
+      this.refresh().catch(() => undefined)
+    }
+    return tokens.accessToken
   }
 
   /**
@@ -161,7 +190,7 @@ export class Session {
   readonly fetch = this.fetchWithin(requestTimeout)
 
   private async current(): Promise<Tokens> {
-    if (this.signedOut) throw new SignedOutError(this.signedOut)
+    this.checkOpen()
 
     if (this.unsaved) await this.keep(this.unsaved)
 
@@ -170,7 +199,7 @@ export class Session {
       // Another request may have loaded them, and refreshed them since.
       this.tokens ??= loaded
     }
-    if (this.signedOut) throw new SignedOutError(this.signedOut)
+    this.checkOpen()
 
     if (!this.tokens) {
       this.end('ended')
@@ -181,55 +210,111 @@ export class Session {
   }
 
   /**
-   * Sends the refresh token, at most once ever: a second use would sign the phone out. It
-   * is marked as sent, in storage, before it goes. Only an answer from Polythought itself
-   * that leaves it unused, such as rate_limited, takes the mark off again.
+   * Gets new tokens for the refresh token. It is marked as sent, with the time, in storage,
+   * before it first goes. With no answer it goes again, for repeatFor at most; after that,
+   * or when the time cannot be told, never. The server's own answers are final.
    */
   private async spendRefreshToken(): Promise<Tokens> {
     const old = await this.current()
+    // Sent before, by this session or before the app was closed, with no answer.
+    let lost = old.refreshSent !== undefined
 
     if (old.refreshSent) {
-      this.end('interrupted')
-      throw new SignedOutError('interrupted')
+      if (!mayRepeat(old.refreshSent)) {
+        this.end('interrupted')
+        throw new SignedOutError('interrupted')
+      }
+    } else {
+      // Offline, or with the server down, the token stays unsent.
+      await this.reachServer()
+      await this.markSent(old)
     }
 
-    // Offline, or with the server down, the token stays unsent.
-    await this.reachServer()
+    for (let tries = 1; ; tries++) {
+      try {
+        const tokens = await this.sendRefreshToken(old, lost)
+        // Failing to store them loses nothing: they are stored later, and not asked for again.
+        await this.keep(tokens)
+        return tokens
+      } catch (e) {
+        this.checkOpen()
+        if (!(e instanceof LostAnswer)) throw e
 
-    // Not marked, it is not sent either: storage that fails throws here.
-    const marked: Tokens = { ...old, refreshSent: true }
+        lost = true
+        const wait = backoff(tries)
+        const sent = this.tokens?.refreshSent
+        if (!sent || !mayRepeat(sent, wait)) throw e.cause
+
+        await sleep(wait, this.over.signal)
+        this.checkOpen()
+        // The phone may have slept meanwhile, or the app been frozen.
+        if (!mayRepeat(sent)) throw e.cause
+      }
+    }
+  }
+
+  /** Not marked, it is not sent either: storage that fails throws here. */
+  private async markSent(old: Tokens) {
+    const start = boot()
+    const marked: Tokens = {
+      ...old,
+      refreshSent: start === null ? true : { at: elapsed(), boot: start },
+    }
     await this.deps.saveTokens(marked)
+    this.checkOpen()
     this.tokens = marked
+  }
 
-    // Out of time, it counts as sent, as with any answer lost.
-    const response = await send(this.fetchImpl, `${this.server}/api/v1/devices/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ refreshToken: old.refreshToken }),
-    })
+  /**
+   * Sends it once and gives the tokens of the answer. Anything but the server's own answer
+   * is a LostAnswer. By then the request is ended, and what it may still bring is ignored:
+   * the server replaces those tokens as it answers the next one.
+   */
+  private async sendRefreshToken(old: Tokens, lost: boolean): Promise<Tokens> {
+    let response: Response
+    try {
+      response = await send(
+        this.fetchImpl,
+        `${this.server}/api/v1/devices/refresh`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ refreshToken: old.refreshToken }),
+          signal: this.over.signal,
+        },
+        refreshTimeout,
+      )
+    } catch (e) {
+      throw new LostAnswer(e)
+    }
+    this.checkOpen()
+
     const body: unknown = await response.json().catch(() => undefined)
 
-    if (!response.ok) {
-      const error = new ApiError(response.status, body)
-      // A proxy's error page, not the server's word on the token.
-      if (error.code.startsWith('http_')) throw error
-
-      if (response.status === 401) {
-        const reason: SignedOutReason = /used already/i.test(error.message) ? 'copied' : 'ended'
-        this.end(reason)
-        throw new SignedOutError(reason)
-      }
-
-      await this.keep(old)
-      throw error
+    if (response.ok) {
+      // Such as the page of a Wi-Fi network to sign in to.
+      if (!isDeviceTokens(body)) throw new LostAnswer(new NetworkError(new Error('not tokens')))
+      return tokensFrom(body, this.now())
     }
 
-    if (!isDeviceTokens(body)) throw new NetworkError(new Error('not a refresh answer'))
+    const error = new ApiError(response.status, body)
+    // A proxy's error page, not the server's word on the token.
+    if (error.code.startsWith('http_')) throw new LostAnswer(error)
 
-    const tokens = tokensFrom(body, this.now())
-    await this.keep(tokens)
+    if (response.status === 401) {
+      const reason: SignedOutReason = /used already/i.test(error.message) ? 'copied' : 'ended'
+      this.end(reason)
+      throw new SignedOutError(reason)
+    }
 
-    return tokens
+    // An answer such as rate_limited leaves the token as it was: unused, unless an earlier
+    // sending got no answer.
+    if (!lost) await this.keep({ ...old, refreshSent: undefined })
+    throw error
+  }
+
+  private checkOpen() {
+    if (this.signedOut) throw new SignedOutError(this.signedOut)
   }
 
   /** Stores tokens, then uses them: what the app uses always outlives it. */
@@ -257,6 +342,7 @@ export class Session {
     this.signedOut ??= 'ended'
     this.tokens = null
     this.unsaved = null
+    this.over.abort()
   }
 
   private end(reason: SignedOutReason) {
@@ -265,8 +351,27 @@ export class Session {
     this.signedOut = reason
     this.tokens = null
     this.unsaved = null
+    this.over.abort()
     this.deps.onSignedOut(reason)
   }
+}
+
+/** No answer to a refresh that says what became of the token. */
+class LostAnswer extends Error {
+  constructor(cause: unknown) {
+    super('no answer to the refresh', { cause })
+  }
+}
+
+/**
+ * Whether a refresh token first sent then may be sent again, `wait` milliseconds from now.
+ * Not when the phone restarted in between, as its running time began anew.
+ */
+function mayRepeat(sent: Sent | true, wait = 0): boolean {
+  if (sent === true || sent.boot !== boot()) return false
+
+  const since = elapsed() - sent.at
+  return since >= 0 && since + wait <= repeatFor
 }
 
 function withBearer(init: RequestInit, token: string): RequestInit {

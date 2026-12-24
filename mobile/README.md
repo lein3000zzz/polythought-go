@@ -64,8 +64,8 @@ The debug variant, which `pnpm android` builds, has no JavaScript of its own and
 
 - **Nothing is logged.** The linter refuses `console` in the app. In Kotlin, never log a request, a token, a body or a scanned code.
 - **Tokens** are kept in SecureStore only. Never put them in a query, a log or an error.
-- **A refresh token is sent once.** `src/api/session.ts` marks it as sent, in storage, before it goes, and stores the new tokens before it uses them. A token used twice signs the phone out on the server.
-- **Every request goes through `src/api/http.ts`,** which limits its time and refuses redirects. Below it, `modules/http-client` never sends a body twice and keeps no cache. Do not make an OkHttp client of your own.
+- **Only `src/api/session.ts` sends a refresh token.** A token used twice signs the phone out on the server, with one exception: with no answer, it may be sent again within a minute, while nothing the lost answer gave was used. So the session marks the token as sent, with the time, in storage, before it goes. It sends it again for 45 seconds at most, by the phone's running time and not after a restart, and ends each request before the next. It stores new tokens before it uses them.
+- **Every request goes through `src/api/http.ts`,** which limits its time and refuses redirects. Below it, `modules/http-client` never sends a body again by itself and keeps no cache. Do not make an OkHttp client of your own.
 - **A page that shows an account's data** is wrapped in `perAccount`, so that it starts anew when the app switches accounts.
 - **To confirm something,** use `useAsk`, not React Native's `Alert` or `Modal`. Those are windows of their own, which Android keeps above the app lock.
 - **Work that opens Android's own screens,** such as a permission dialog, runs inside `whilePaused` from `useLock`.

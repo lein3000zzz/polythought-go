@@ -384,6 +384,19 @@ describe('AccountManager', () => {
     ])
   })
 
+  it('keeps when a refresh token was sent, over a restart of the app', async () => {
+    const sent = { ...tokens(1), refreshSent: { at: 5000, boot: 7 } }
+    await accountStore.saveTokens('a', sent)
+    await expect(accountStore.tokens('a')).resolves.toEqual(sent)
+
+    // An older version of the app kept no time.
+    await accountStore.saveTokens('a', { ...tokens(1), refreshSent: true })
+    await expect(accountStore.tokens('a')).resolves.toMatchObject({ refreshSent: true })
+
+    mockSecureValues.set('account.a.tokens', JSON.stringify({ ...tokens(1), refreshSent: {} }))
+    await expect(accountStore.tokens('a')).resolves.toBeNull()
+  })
+
   it('does not take storage it cannot read for a phone with no accounts', async () => {
     const { manager } = setup()
     await manager.add(account('a', 'https://one.example.com'), tokens(1))

@@ -118,7 +118,7 @@ export const signedOutMessages: Record<SignedOutReason, string> = {
   revoked: 'This phone was signed out of the account. Sign in again to go on.',
   interrupted:
     'This phone was signed out of the account: the app or the connection stopped while it ' +
-    'renewed its sign-in, which works only once. Sign in again to go on.',
+    'renewed its sign-in, and it got no answer in time. Sign in again to go on.',
 }
 
 // Messages of the app's own for the codes people meet on a phone. Others keep the

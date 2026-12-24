@@ -104,10 +104,13 @@ jest.mock('@modules/qr-scanner', () => ({
   },
 }))
 
-/** The phone's running time, which goes on by itself and nobody can set. */
-export const mockClock = { elapsed: 1_000_000 }
+/** The phone's running time, which nobody can set, and which start of the phone it is from. */
+export const mockClock: { elapsed: number; boot: number | null } = { elapsed: 1_000_000, boot: 7 }
 
-jest.mock('@modules/clock', () => ({ elapsed: () => mockClock.elapsed }))
+jest.mock('@modules/clock', () => ({
+  elapsed: () => mockClock.elapsed,
+  boot: () => mockClock.boot,
+}))
 
 /** Where screens went: the router's calls, and the page's parameters. */
 export const mockRouter = {
@@ -136,7 +139,7 @@ beforeEach(() => {
   mockParams.current = {}
   AppState.currentState = 'active'
   Object.assign(mockCamera, { granted: true, answer: 'granted' })
-  mockClock.elapsed = 1_000_000
+  Object.assign(mockClock, { elapsed: 1_000_000, boot: 7 })
   jest.spyOn(PermissionsAndroid, 'check').mockImplementation(async () => mockCamera.granted)
   jest.spyOn(PermissionsAndroid, 'request').mockImplementation(async () => mockCamera.answer)
   for (const fn of Object.values(mockRouter)) fn.mockClear()

@@ -1,7 +1,8 @@
 import { Session } from '@/api/session'
+import { backoff } from '@/lib/sleep'
 import { apiError, fakeServer } from '@/test/server'
 
-import { backoff, EventStreamParser, invalidations } from './events'
+import { EventStreamParser, invalidations } from './events'
 import { followEvents, silence } from './stream'
 
 describe('EventStreamParser', () => {

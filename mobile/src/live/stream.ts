@@ -1,7 +1,8 @@
 import { ApiError, SignedOutError } from '@/api/errors'
 import type { Session } from '@/api/session'
+import { backoff, sleep as realSleep } from '@/lib/sleep'
 
-import { backoff, EventStreamParser, type LiveEvent } from './events'
+import { EventStreamParser, type LiveEvent } from './events'
 
 /**
  * How long the stream may say nothing: the server sends a ping every 15 seconds, so past
@@ -73,7 +74,7 @@ export async function followEvents(
     signal,
     onOpen,
     onEvent,
-    sleep = defaultSleep,
+    sleep = realSleep,
   }: {
     signal: AbortSignal
     /** Opened, the first time or again: what it missed while down is not replayed. */
@@ -101,21 +102,4 @@ export async function followEvents(
     failures++
     await sleep(backoff(failures), signal)
   }
-}
-
-function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve()
-      return
-    }
-
-    const done = () => {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', done)
-      resolve()
-    }
-    const timer = setTimeout(done, ms)
-    signal.addEventListener('abort', done)
-  })
 }

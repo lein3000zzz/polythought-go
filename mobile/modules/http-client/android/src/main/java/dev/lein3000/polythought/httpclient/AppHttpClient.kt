@@ -13,8 +13,9 @@ import okio.BufferedSink
  * The client all the app's requests go through, React Native's fetch and Expo's alike.
  *
  * Left to itself, OkHttp sends a request again when its connection drops, or when a 503
- * says Retry-After: 0. The server may have taken it the first time: a refresh token sent
- * twice signs the phone out. It follows redirects too, sending a password or a token to
+ * says Retry-After: 0. The server may have taken it the first time. A refresh token may be
+ * sent again only for a short while and by the rules in src/api/session.ts, which alone
+ * decides it: sent again behind its back, it signs the phone out. OkHttp follows redirects too, sending a password or a token to
  * wherever the answer points, and keeps answers on disk, unencrypted.
  *
  * retryOnConnectionFailure stays on: a body that may be written once is never sent again

@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store'
 
 import type { SignedOutReason } from '@/api/errors'
-import type { Tokens } from '@/api/session'
+import type { Sent, Tokens } from '@/api/session'
 
 /** An account on this phone: a user on a server, signed in as one of its devices. */
 export type Account = {
@@ -70,6 +70,17 @@ function isAccountList(v: unknown): v is Account[] {
   return Array.isArray(v) && v.every(isAccount)
 }
 
+function isSent(v: unknown): v is Sent {
+  return (
+    typeof v === 'object' &&
+    v !== null &&
+    'at' in v &&
+    typeof v.at === 'number' &&
+    'boot' in v &&
+    typeof v.boot === 'number'
+  )
+}
+
 function isTokens(v: unknown): v is Tokens {
   if (typeof v !== 'object' || v === null) return false
 
@@ -78,7 +89,7 @@ function isTokens(v: unknown): v is Tokens {
     typeof t.accessToken === 'string' &&
     typeof t.refreshToken === 'string' &&
     typeof t.expiresAt === 'number' &&
-    (t.refreshSent === undefined || t.refreshSent === true)
+    (t.refreshSent === undefined || t.refreshSent === true || isSent(t.refreshSent))
   )
 }
 

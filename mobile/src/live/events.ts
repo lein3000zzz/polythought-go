@@ -112,8 +112,3 @@ export const caughtUp: QueryKey[] = [
   keys.workflows,
   keys.version,
 ]
-
-/** The wait before trying again after a stream failed `attempt` times: 1 s, 2 s, 4 s, up to a minute. */
-export function backoff(attempt: number): number {
-  return Math.min(60_000, 1000 * 2 ** Math.max(0, attempt - 1))
-}
