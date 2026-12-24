@@ -831,10 +831,18 @@ func TestCheck(t *testing.T) {
 }
 
 // resting counts the cancels asked of the trading service.
-type resting struct{ asked []string }
+type resting struct {
+	asked    []string
+	onCancel func()
+}
 
 func (r *resting) CancelResting(_ context.Context, w domain.WorkflowID, why string) (int, error) {
 	r.asked = append(r.asked, string(w)+": "+why)
+
+	if r.onCancel != nil {
+		r.onCancel()
+	}
+
 	return 0, nil
 }
 
@@ -865,6 +873,21 @@ func TestRestingOrders(t *testing.T) {
 
 		require.NoError(t, s.Delete(ctx, alice, "wf-1"))
 		assert.Equal(t, []string{"wf-1: cancelled: the workflow was deleted"}, r.asked)
+	})
+
+	t.Run("deleted though whoever asked stops waiting for the cancels", func(t *testing.T) {
+		s, d, r := withOrders(t)
+		asked, leave := context.WithCancel(ctx)
+		defer leave()
+
+		r.onCancel = leave
+
+		d.repo.EXPECT().Get(mock.Anything, mock.Anything, mock.Anything).Return(active(stored), nil)
+		d.supervisor.EXPECT().Stop(domain.WorkflowID("wf-1")).Once()
+		d.repo.EXPECT().Delete(mock.Anything, domain.UserID("u-1"), domain.WorkflowID("wf-1")).
+			RunAndReturn(func(ctx context.Context, _ domain.UserID, _ domain.WorkflowID) error { return ctx.Err() })
+
+		require.NoError(t, s.Delete(asked, alice, "wf-1"))
 	})
 
 	t.Run("switched off, they keep resting unless asked (D217)", func(t *testing.T) {

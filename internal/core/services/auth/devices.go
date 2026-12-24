@@ -37,6 +37,10 @@ const (
 	// The window in force decides when a phone is idle (Device.SignedIn), so a change to
 	// it reaches every phone at once, a raise too.
 	deviceRefreshTTL = 365 * 24 * time.Hour
+
+	// repeatFor is how long after its first use a refresh token may be sent again by a
+	// phone that never had the answer, as when it lost its connection.
+	repeatFor = time.Minute
 )
 
 // DeviceNotifier tells a user a new phone signed in to their account. It must not block.
@@ -196,7 +200,7 @@ func (s *Service) addDevice(ctx context.Context, user domain.User, in DeviceInpu
 		CreatedAt: now, LastSeenAt: now, RefreshedAt: now,
 	}
 
-	out, tokens, err := s.deviceTokens(d, now)
+	out, tokens, err := s.deviceTokens(d, now, nil)
 	if err != nil {
 		return DeviceTokens{}, err
 	}
@@ -224,7 +228,7 @@ func (s *Service) addDevice(ctx context.Context, user domain.User, in DeviceInpu
 
 // deviceTokens makes a device's access and refresh tokens, issued at now, and what to keep
 // of them.
-func (s *Service) deviceTokens(d domain.Device, now time.Time) (DeviceTokens, []ports.HashedDeviceToken, error) {
+func (s *Service) deviceTokens(d domain.Device, now time.Time, parent []byte) (DeviceTokens, []ports.HashedDeviceToken, error) {
 	access, err := newSecret(deviceAccessPrefix)
 	if err != nil {
 		return DeviceTokens{}, nil, err
@@ -237,10 +241,10 @@ func (s *Service) deviceTokens(d domain.Device, now time.Time) (DeviceTokens, []
 
 	kept := []ports.HashedDeviceToken{
 		{Hash: hashSecret(access), Token: domain.DeviceToken{
-			DeviceID: d.ID, Kind: domain.DeviceAccess, CreatedAt: now, ExpiresAt: now.Add(deviceAccessTTL),
+			DeviceID: d.ID, Kind: domain.DeviceAccess, CreatedAt: now, ExpiresAt: now.Add(deviceAccessTTL), Parent: parent,
 		}},
 		{Hash: hashSecret(refresh), Token: domain.DeviceToken{
-			DeviceID: d.ID, Kind: domain.DeviceRefresh, CreatedAt: now, ExpiresAt: now.Add(deviceRefreshTTL),
+			DeviceID: d.ID, Kind: domain.DeviceRefresh, CreatedAt: now, ExpiresAt: now.Add(deviceRefreshTTL), Parent: parent,
 		}},
 	}
 
@@ -271,7 +275,7 @@ func (s *Service) RefreshDevice(ctx context.Context, refresh, ip string) (Device
 		return DeviceTokens{}, domain.ErrUnauthenticated
 	}
 
-	now := s.now()
+	now, hash := s.now(), hashSecret(refresh)
 
 	var (
 		out    DeviceTokens
@@ -279,7 +283,7 @@ func (s *Service) RefreshDevice(ctx context.Context, refresh, ip string) (Device
 	)
 
 	err := s.repos.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		old, err := s.repos.Devices.TakeRefresh(ctx, hashSecret(refresh), now)
+		old, err := s.repos.Devices.TakeRefresh(ctx, hash, now)
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.ErrUnauthenticated
 		}
@@ -297,7 +301,9 @@ func (s *Service) RefreshDevice(ctx context.Context, refresh, ip string) (Device
 			return err
 		}
 
-		if !old.UsedAt.IsZero() {
+		again := !old.UsedAt.IsZero()
+
+		if old.Superseded || again && now.Sub(old.UsedAt) > repeatFor {
 			copied = d // signed out once this ends, as a failure here would undo it
 			return nil
 		}
@@ -316,9 +322,25 @@ func (s *Service) RefreshDevice(ctx context.Context, refresh, ip string) (Device
 			return err
 		}
 
+		// Sent again soon, by a phone that lost the answer: nobody has used the tokens it had,
+		// and new ones replace them. Used, they are in other hands than the ones asking.
+		if again {
+			ok, err := s.repos.Devices.Repeat(ctx, hash)
+			if err != nil {
+				return err
+			}
+
+			if !ok {
+				copied = d
+				return nil
+			}
+
+			s.log.Info(ctx, "Phone asked for its tokens again", "user_id", d.UserID, "device_id", d.ID)
+		}
+
 		var tokens []ports.HashedDeviceToken
 
-		out, tokens, err = s.deviceTokens(d, now)
+		out, tokens, err = s.deviceTokens(d, now, hash)
 		if err != nil {
 			return err
 		}
@@ -353,7 +375,7 @@ func (s *Service) AuthenticateDevice(ctx context.Context, token string) (Princip
 		return Principal{}, domain.ErrUnauthenticated
 	}
 
-	t, err := s.repos.Devices.Access(ctx, hashSecret(token))
+	t, err := s.repos.Devices.Access(ctx, hashSecret(token), s.now())
 	if errors.Is(err, domain.ErrNotFound) {
 		return Principal{}, domain.ErrUnauthenticated
 	}

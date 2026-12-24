@@ -37,8 +37,14 @@ type DeviceRepository interface {
 	// not; domain.ErrNotFound when there is none. Within a transaction, the mark is undone
 	// when it rolls back.
 	TakeRefresh(ctx context.Context, hash []byte, at time.Time) (domain.DeviceToken, error)
-	// Access is the access token of hash; domain.ErrNotFound when there is none.
-	Access(ctx context.Context, hash []byte) (domain.DeviceToken, error)
+	// Repeat makes way for a used refresh token to be answered again: it drops the access
+	// tokens given for it and marks the refresh tokens superseded. It does nothing and says
+	// false when any of them was used, or none is known. It is called after TakeRefresh, in
+	// its transaction.
+	Repeat(ctx context.Context, hash []byte) (bool, error)
+	// Access is the access token of hash, its first use noted at at; domain.ErrNotFound
+	// when there is none.
+	Access(ctx context.Context, hash []byte, at time.Time) (domain.DeviceToken, error)
 
 	// SavePairing keeps a pairing code for the user until expires, replacing their last.
 	SavePairing(ctx context.Context, user domain.UserID, hash []byte, expires time.Time) error

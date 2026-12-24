@@ -35,6 +35,7 @@ type exchange struct {
 
 	cancel    ports.LiveCancel
 	cancelled []string
+	onCancel  func() // called as each cancel is answered
 	beats     []string
 
 	gate chan struct{} // when set, placing waits for it to close
@@ -148,11 +149,19 @@ func (e *exchange) Heartbeat(_ context.Context, _ ports.OrderKey, last string) (
 	return "hb-" + strconv.Itoa(len(e.beats)), nil
 }
 
-func (e *exchange) Cancel(_ context.Context, _ ports.OrderKey, id string) (ports.LiveCancel, error) {
+func (e *exchange) Cancel(ctx context.Context, _ ports.OrderKey, id string) (ports.LiveCancel, error) {
+	if err := ctx.Err(); err != nil {
+		return ports.LiveCancel{}, err
+	}
+
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
 	e.cancelled = append(e.cancelled, id)
+
+	if e.onCancel != nil {
+		e.onCancel()
+	}
 
 	return e.cancel, nil
 }
