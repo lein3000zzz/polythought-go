@@ -53,6 +53,18 @@ func watch(t *testing.T, svc *trading.Service) {
 	})
 }
 
+// heldSoon waits until the watcher holds the orders, so that an update sent after reaches
+// all of them. The feed being watched is not enough: one order on a token is watched
+// before the watcher has read the next one placed there. The watcher reads the open paper
+// orders, then takes in an update only once it holds what it read. Settle reads them too:
+// it must not run while this waits.
+func heldSoon(t *testing.T, l *ledger, ids ...domain.OrderID) {
+	t.Helper()
+
+	require.Eventually(t, func() bool { return l.wasRead(ids...) }, time.Second, time.Millisecond,
+		"the watcher holds the orders")
+}
+
 // filledSoon waits for an order to have filled so many shares.
 func filledSoon(t *testing.T, l *ledger, id domain.OrderID, shares string) {
 	t.Helper()
@@ -140,6 +152,7 @@ func TestPaperRestingOrdersReachTheirTrades(t *testing.T) {
 		require.NoError(t, err)
 		sell, err := svc.Place(ctx, rest(domain.OrderGTC, domain.SideSell, "0.60", "10"))
 		require.NoError(t, err)
+		heldSoon(t, l, buy.ID, sell.ID)
 
 		f.trade(t, "0.41", "5") // above the buy, below the sell: neither
 		f.trade(t, "0.59", "5")
