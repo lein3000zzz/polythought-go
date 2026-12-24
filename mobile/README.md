@@ -1,0 +1,68 @@
+# Polythought for Android
+
+A companion to a Polythought server: watch your workflows and step in when you need to. The editor stays on the web.
+
+It is a React Native app built with Expo. It needs Android 10 (API 29) or newer.
+
+## Set up
+
+You need:
+
+- Node 22.13 or newer, and pnpm at the version `package.json` pins
+- JDK 17, with `JAVA_HOME` set to it
+- the Android SDK, with `ANDROID_HOME` set to it. Gradle downloads the platform, build tools and NDK it needs, once you accepted their licences with `sdkmanager --licenses`.
+
+Run these from the repository's root:
+
+```sh
+make mobile-install   # the dependencies
+make mobile-check     # types, lint, format, API types up to date, tests
+make mobile-types     # after api/openapi.json changed
+make mobile-build     # android/, the native modules' tests, and the debug APK
+```
+
+`mobile/android/` is generated from `app.config.ts` by `expo prebuild` and is not committed. Change `app.config.ts` or a module in `modules/`, never `android/`: `make mobile-build` makes it anew.
+
+## Run it on an emulator
+
+1. Make an emulator with a recent system image, and set a screen lock in its settings. Signing in needs one, for the account's signing key.
+2. Start your server, and note its port.
+3. From `mobile/`, run `pnpm android`. It builds and installs the app, and starts Metro, which gives the app its JavaScript.
+4. In the app, type `http://10.0.2.2:<port>`: that is your computer, as the emulator sees it.
+
+A debug APK has no JavaScript of its own. If you install one with `adb`, run `pnpm start` and `adb reverse tcp:8081 tcp:8081` too.
+
+`FLAG_SECURE` keeps the app out of the app switcher, screenshots and recordings, so `adb exec-out screencap` gives a black picture. To take one, build without the `modules/secure-window` module, and do not commit that.
+
+## Where things are
+
+| Path                     | What it holds                                                                               |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| `src/app/`               | The pages, one file each, by Expo Router. Every file here is a page, so tests go elsewhere. |
+| `src/screens.test/`      | The pages' tests, and `app.test.tsx`, which runs the whole app through its router           |
+| `src/accounts/`          | Accounts, sign-in, server addresses and pairing links                                       |
+| `src/api/`               | The API's types, requests, token refresh and queries                                        |
+| `src/live/`              | The server's event stream                                                                   |
+| `src/lock/`              | The app lock                                                                                |
+| `src/offline/`           | The data kept to show offline                                                               |
+| `modules/device-key/`    | Each account's signing key, in the Android Keystore (Kotlin)                                |
+| `modules/secure-window/` | `FLAG_SECURE` on the app's window (Kotlin)                                                  |
+
+## Rules to keep
+
+- **Tokens** are kept in SecureStore only. Never put them in a query, a log or an error.
+- **A refresh token is sent once.** `src/api/session.ts` marks it as sent, in storage, before it goes, and stores the new tokens before it uses them. A token used twice signs the phone out on the server.
+- **A page that shows an account's data** is wrapped in `perAccount`, so that it starts anew when the app switches accounts.
+- **To confirm something,** use `useAsk`, not React Native's `Alert` or `Modal`. Those are windows of their own, which Android keeps above the app lock.
+- **Work that opens Android's own screens,** such as a permission dialog, runs inside `whilePaused` from `useLock`.
+- **Offline, actions are off.** Nothing is queued to be sent later.
+
+## The version
+
+The app has its server's version. A release build sets `POLYTHOUGHT_APP_VERSION`, such as `1.2.3`; any other build is `0.0.0-dev`. Android's version code comes from it.
+
+An app and a server work together when their API levels match: `appCompatibility` in `src/api/version.ts`, and `AppCompatibility` in `internal/adapters/httpapi/version.go`.
+
+## The icons
+
+`assets/` is drawn from the web app's logo. After `web/public/favicon.svg` changes, run `pnpm icons` and commit the result.
