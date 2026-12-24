@@ -36,7 +36,7 @@ describe('Workflows', () => {
     expect(names).toEqual([
       'Alpha. On. Paper. Last run failed 1 h ago.',
       'Spread watch. On. Live. Last run succeeded 5 min ago.',
-      'Copy a trader. Off. Not traded yet. No runs yet.',
+      'Copy a trader. Off. Live, no orders yet. No runs yet.',
     ])
 
     await press(/^Alpha/)

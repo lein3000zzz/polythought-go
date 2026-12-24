@@ -67,7 +67,7 @@ describe('The app', () => {
 
     accept()
     await press('Unlock')
-    expect(await screen.findByLabelText('Paper: up $12.40, 2 workflows')).toBeOnTheScreen()
+    expect(await screen.findByLabelText(/^Paper: up \$1\.50 today/)).toBeOnTheScreen()
   })
 
   it.each(['/workflow/w-spread', '/settings', '/accounts', '/add/sign-in', '/pair', '/held'])(

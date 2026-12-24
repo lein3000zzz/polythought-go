@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useAccountManager } from '@/accounts/AccountsProvider'
+import { phoneZone } from '@/lib/zone'
 
 import { useAccountData, useApi } from './AccountData'
-import { call, type Schemas } from './client'
+import { call, type Api, type Schemas } from './client'
+import { ApiError } from './errors'
 import { keys } from './keys'
 import { checkServer, IncompatibleServerError } from './version'
 
@@ -30,12 +32,26 @@ export function useMe() {
   })
 }
 
-/** How the workflows are doing: totals on paper and live, and each workflow. */
+/**
+ * The stats, today being the phone's day. A zone the server does not know, as when the
+ * phone's list is newer, leaves it at UTC, which the answer says.
+ */
+async function statsToday(api: Api): Promise<Schemas['WorkflowsOverview']> {
+  const tz = phoneZone()
+  try {
+    return await call(api.GET('/workflows/stats', { params: { query: tz ? { tz } : {} } }))
+  } catch (e) {
+    if (!tz || !(e instanceof ApiError && e.code === 'invalid_input')) throw e
+    return call(api.GET('/workflows/stats'))
+  }
+}
+
+/** How the workflows are doing: totals on paper and live, today and in all, and each workflow. */
 export function useStats() {
   const api = useApi()
   return useQuery({
     queryKey: keys.stats,
-    queryFn: () => call(api.GET('/workflows/stats')),
+    queryFn: () => statsToday(api),
     refetchInterval: every,
   })
 }

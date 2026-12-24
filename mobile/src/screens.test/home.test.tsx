@@ -2,12 +2,19 @@ import { onlineManager } from '@tanstack/react-query'
 import { act, screen, waitFor } from '@testing-library/react-native'
 
 import { keys } from '@/api/keys'
+import { phoneZone } from '@/lib/zone'
 import { confirmations, me, stats } from '@/test/fixtures'
 import { mockRouter } from '@/test/mocks'
 import { keptCache, memoryPersister, press, renderSignedIn, testAccount } from '@/test/render'
-import { fakeServer, json } from '@/test/server'
+import { apiError, fakeServer, json } from '@/test/server'
 
 import HomeScreen from '@/app/(main)/index'
+
+jest.mock('@/lib/zone', () => {
+  const real = jest.requireActual<typeof import('@/lib/zone')>('@/lib/zone')
+  return { phoneZone: jest.fn(real.phoneZone) }
+})
+beforeEach(() => jest.mocked(phoneZone).mockReturnValue(stats.timeZone))
 
 function homeServer({ stopped = false } = {}) {
   const server = fakeServer()
@@ -29,8 +36,15 @@ describe('Home', () => {
   it('shows the profit on paper and live, and what waits', async () => {
     await renderSignedIn(<HomeScreen />, homeServer())
 
-    expect(await screen.findByLabelText('Paper: up $12.40, 2 workflows')).toBeOnTheScreen()
-    expect(screen.getByLabelText('Live: down $3.20, 1 workflow')).toBeOnTheScreen()
+    expect(
+      await screen.findByLabelText(
+        'Paper: up $1.50 today. Since the start: up $12.40, 2 workflows',
+      ),
+    ).toBeOnTheScreen()
+    expect(
+      screen.getByLabelText('Live: down $0.70 today. Since the start: down $3.20, 1 workflow'),
+    ).toBeOnTheScreen()
+    expect(screen.getByText('+$1.50')).toBeOnTheScreen()
     expect(screen.getByText('+$12.40')).toBeOnTheScreen()
     expect(screen.getByText('−$3.20')).toBeOnTheScreen()
 
@@ -40,6 +54,51 @@ describe('Home', () => {
     expect(failed).toBeOnTheScreen()
     await press('Failed runs in the last 24 hours: 3')
     expect(mockRouter.push).toHaveBeenCalledWith('/failures')
+  })
+
+  it('asks for the phone’s own day', async () => {
+    const server = homeServer()
+    const asked: (string | null)[] = []
+    server.on('GET /workflows/stats', ({ query }) => {
+      asked.push(query.get('tz'))
+      return json({ ...stats, timeZone: 'Asia/Tokyo' })
+    })
+    jest.mocked(phoneZone).mockReturnValue('Asia/Tokyo')
+    await renderSignedIn(<HomeScreen />, server)
+
+    expect(await screen.findByText('+$1.50')).toBeOnTheScreen()
+    expect(new Set(asked)).toEqual(new Set(['Asia/Tokyo']))
+    expect(screen.queryByText(/midnight/)).toBeNull()
+  })
+
+  it('counts from midnight UTC, and says so, when the server does not know the zone', async () => {
+    const server = homeServer()
+    server.on('GET /workflows/stats', ({ query }) =>
+      query.has('tz')
+        ? apiError(400, 'invalid_input', 'no such time zone')
+        : json({ ...stats, timeZone: 'UTC' }),
+    )
+    jest.mocked(phoneZone).mockReturnValue('Europe/Nowhere')
+    await renderSignedIn(<HomeScreen />, server)
+
+    expect(await screen.findByText(/Today counts from midnight in UTC\./)).toBeOnTheScreen()
+  })
+
+  it('says in words that today is not known, never 0', async () => {
+    const server = homeServer()
+    const live = { ...stats.live, today: { known: false, unknown: 1 } }
+    server.on('GET /workflows/stats', () => json({ ...stats, live }))
+    await renderSignedIn(<HomeScreen />, server)
+
+    expect(
+      await screen.findByLabelText(
+        'Live: today not known. For 1 workflow. Since the start: down $3.20, 1 workflow',
+      ),
+    ).toBeOnTheScreen()
+    expect(screen.getByText('Not known')).toBeOnTheScreen()
+    expect(screen.queryByText('$0.00')).toBeNull()
+    // Paper's is, and stays apart.
+    expect(screen.getByText('+$1.50')).toBeOnTheScreen()
   })
 
   it('turns the kill switch on, after asking, with no signature', async () => {
@@ -112,7 +171,9 @@ describe('Home', () => {
     await renderSignedIn(<HomeScreen />, server, { persister })
 
     expect(await screen.findByText(/^You are offline\. Showing data as of /)).toBeOnTheScreen()
-    expect(screen.getByLabelText('Paper: up $12.40, 2 workflows')).toBeOnTheScreen()
+    expect(
+      screen.getByLabelText('Paper: up $1.50 today. Since the start: up $12.40, 2 workflows'),
+    ).toBeOnTheScreen()
     expect(screen.getByRole('button', { name: 'Turn the kill switch on' })).toBeDisabled()
     // Nothing was asked of the server.
     await waitFor(() => expect(server.log.filter((l) => l.path !== '/version')).toEqual([]))

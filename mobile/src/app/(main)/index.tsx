@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router'
 import { StyleSheet, View } from 'react-native'
 
 import { perAccount } from '@/api/AccountData'
+import type { Schemas } from '@/api/client'
 import { errorMessage } from '@/api/errors'
 import {
   useKillSwitchOn,
@@ -20,7 +21,9 @@ import { Profit } from '@/components/Profit'
 import { Row } from '@/components/Row'
 import { Screen } from '@/components/Screen'
 import { Text } from '@/components/Text'
+import { otherMidnight, todayIn, type Today } from '@/features/today'
 import { formatDateTime, spokenProfit } from '@/lib/format'
+import { useNow } from '@/lib/useNow'
 import { useOnline } from '@/offline/online'
 
 /** Home: the kill switch, what the workflows made, and what waits for the user. */
@@ -126,6 +129,7 @@ function KillSwitchCard() {
 
 function ProfitCard() {
   const stats = useStats()
+  const now = useNow()
 
   if (!stats.data) {
     return (
@@ -137,34 +141,58 @@ function ProfitCard() {
     )
   }
 
-  const { paper, live } = stats.data
+  const midnight = otherMidnight(stats.data)
 
   return (
     <Card title="Profit">
       <View style={styles.figures}>
-        <Figure label="Paper" text={paper.profit} workflows={paper.workflows} />
-        <Figure label="Live" text={live.profit} workflows={live.workflows} />
+        <Figure label="Paper" totals={stats.data.paper} today={todayIn(stats.data, 'paper', now)} />
+        <Figure label="Live" totals={stats.data.live} today={todayIn(stats.data, 'live', now)} />
       </View>
       <Text variant="small" color="mutedForeground">
-        What the workflows trading in each mode made since they started, sold and held.
+        What the workflows trading in each mode made, sold and held.{midnight && ` ${midnight}`}
       </Text>
     </Card>
   )
 }
 
-function Figure({ label, text, workflows }: { label: string; text: string; workflows: number }) {
-  const count = workflows === 1 ? '1 workflow' : `${workflows} workflows`
+function Figure({
+  label,
+  totals,
+  today,
+}: {
+  label: string
+  totals: Schemas['StatsTotals']
+  today: Today
+}) {
+  const count = totals.workflows === 1 ? '1 workflow' : `${totals.workflows} workflows`
+  const spoken = today.known
+    ? `${spokenProfit(today.profit)} today`
+    : `today not known. ${today.why}`
 
   return (
     <View
       style={styles.figure}
       accessible
-      accessibilityLabel={`${label}: ${spokenProfit(text)}, ${count}`}
+      accessibilityLabel={`${label}: ${spoken}. Since the start: ${spokenProfit(totals.profit)}, ${count}`}
     >
       <Text variant="small" color="mutedForeground">
-        {label}
+        {label} today
       </Text>
-      <Profit text={text} />
+      {today.known ? (
+        <Profit text={today.profit} />
+      ) : (
+        <>
+          <Text variant="strong">Not known</Text>
+          <Text variant="small" color="mutedForeground">
+            {today.why}
+          </Text>
+        </>
+      )}
+      <Text variant="small" color="mutedForeground">
+        Since the start
+      </Text>
+      <Profit text={totals.profit} variant="body" />
       <Text variant="small" color="mutedForeground">
         {count}
       </Text>

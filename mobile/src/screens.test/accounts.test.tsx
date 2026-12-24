@@ -75,11 +75,11 @@ describe('Accounts', () => {
       ['acc-2', memoryPersister()],
     ])
     await renderWith(manager, <HomeScreen />, (id) => kept.get(id)!)
-    expect(await screen.findByLabelText('Paper: up $99.70, 2 workflows')).toBeOnTheScreen()
+    expect(await screen.findByLabelText(/^Paper: .*up \$99\.70, 2 workflows$/)).toBeOnTheScreen()
 
     await act(() => manager.switchTo('acc-1'))
 
-    expect(await screen.findByLabelText('Paper: up $12.40, 2 workflows')).toBeOnTheScreen()
+    expect(await screen.findByLabelText(/^Paper: .*up \$12\.40, 2 workflows$/)).toBeOnTheScreen()
     expect(screen.queryByLabelText(/99\.70/)).toBeNull()
 
     // Each account's token went to its own server, and its data to its own cache.

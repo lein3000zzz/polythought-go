@@ -79,6 +79,12 @@ describe('A workflow', () => {
     expect(screen.getByText(/cash could not be read/)).toBeOnTheScreen()
   })
 
+  it('says it is set to trade live before its first order', async () => {
+    mockParams.current = { id: 'w-copy' }
+    await renderSignedIn(<WorkflowScreen />, workflowServer())
+    expect(await screen.findByText('Off. Live, no orders yet.')).toBeOnTheScreen()
+  })
+
   it('switches off after asking', async () => {
     const server = workflowServer()
     await renderSignedIn(<WorkflowScreen />, server)

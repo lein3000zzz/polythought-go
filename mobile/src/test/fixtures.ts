@@ -1,8 +1,9 @@
 import type { Schemas } from '@/api/client'
 
-const totals = (profit: string, workflows: number): Schemas['StatsTotals'] => ({
+const totals = (profit: string, workflows: number, today: string): Schemas['StatsTotals'] => ({
   workflows,
   profit,
+  today: { known: true, profit: today, unknown: 0 },
   realized: '0',
   unrealized: '0',
   positions: 0,
@@ -17,8 +18,10 @@ const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString(
 
 export const stats: Schemas['WorkflowsOverview'] = {
   at: minutesAgo(0),
-  paper: totals('12.4', 2),
-  live: totals('-3.2', 1),
+  dayStart: minutesAgo(60),
+  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  paper: totals('12.4', 2, '1.5'),
+  live: totals('-3.2', 1, '-0.7'),
   day: { runs: 40, failed: 3 },
   week: { runs: 200, failed: 9 },
   traders: [],
@@ -26,6 +29,7 @@ export const stats: Schemas['WorkflowsOverview'] = {
     {
       id: 'w-spread',
       name: 'Spread watch',
+      mode: 'live',
       active: true,
       runs: {
         day: { runs: 10, failed: 0 },
@@ -48,12 +52,15 @@ export const stats: Schemas['WorkflowsOverview'] = {
     {
       id: 'w-copy',
       name: 'Copy a trader',
+      // Set to use real money, and not traded yet.
+      mode: 'live',
       active: false,
       runs: { day: { runs: 0, failed: 0 }, week: { runs: 3, failed: 0 } },
     },
     {
       id: 'w-alpha',
       name: 'Alpha',
+      mode: 'paper',
       active: true,
       runs: {
         day: { runs: 30, failed: 3 },

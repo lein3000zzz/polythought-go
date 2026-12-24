@@ -11,10 +11,18 @@ export const runStatusLabels: Record<RunStatus, string> = {
   cancelled: 'Cancelled',
 }
 
-/** The mode a workflow trades in, as the stats know it: only once it has traded. */
+/**
+ * The mode a workflow is set to trade in, before its first order too, so one about to use
+ * real money says so.
+ */
 export function modeLabel(w: Schemas['WorkflowStats']): string {
-  if (!w.trading) return 'Not traded yet'
-  return w.trading.mode === 'live' ? 'Live' : 'Paper'
+  // An older server gives the mode only of one that has traded.
+  const mode = (w.mode as typeof w.mode | undefined) ?? w.trading?.mode
+  if (!mode) return 'Not traded yet'
+  if (mode === 'none') return 'Places no orders'
+
+  const label = mode === 'live' ? 'Live' : 'Paper'
+  return w.trading ? label : `${label}, no orders yet`
 }
 
 /** Last run succeeded 5 min ago. */
