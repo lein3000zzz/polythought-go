@@ -55,8 +55,8 @@ function AccountSection() {
         ask({
           title: 'Could not reach the server',
           message:
-            'The phone stays signed in on the server until you sign it out at Settings, Devices ' +
-            'in a browser. Remove the account from this phone anyway?',
+            `This phone stays signed in to ${accountLabel(account)} until you sign it out at ` +
+            'Settings, Devices in a browser. Remove the account from this phone anyway?',
           choices: [{ label: 'Remove', destructive: true, onPress: () => void signOut(true) }],
         })
         return
@@ -69,7 +69,8 @@ function AccountSection() {
     ask({
       title: 'Sign out of this account?',
       message:
-        'The server signs this phone out, and the phone forgets the account, its key and its data.',
+        `The server signs this phone out of ${accountLabel(account)}, and the phone forgets ` +
+        'the account, its key and its data.',
       choices: [{ label: 'Sign out now', destructive: true, onPress: () => void signOut(false) }],
     })
 

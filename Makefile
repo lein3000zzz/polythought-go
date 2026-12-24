@@ -283,8 +283,20 @@ mobile-build: ## Generate mobile/android, test the native modules and build the 
 	@test -d "$$ANDROID_HOME" || { echo "ANDROID_HOME is not the Android SDK's directory: see mobile/README.md"; exit 1; }
 	CI=1 EXPO_NO_TELEMETRY=1 $(PNPM) --dir mobile native
 	cd mobile/android && EXPO_NO_TELEMETRY=1 ./gradlew --console=plain -PreactNativeArchitectures=$(MOBILE_ABIS) \
-		:device-key:testDebugUnitTest :app:assembleDebug
+		:device-key:testDebugUnitTest :http-client:testDebugUnitTest :qr-scanner:testDebugUnitTest :app:assembleDebug
+	$(MAKE) --no-print-directory mobile-dependencies
 	@echo "built mobile/android/app/build/outputs/apk/debug/app-debug.apk"
+
+# Google's packages that report usage, or pull in ones that do.
+MOBILE_REFUSED := com\.google\.(mlkit|firebase|android\.(gms|play|datatransport))
+
+.PHONY: mobile-dependencies
+mobile-dependencies: ## Fail if the Android app would ship ML Kit, Play services or Firebase (after mobile-build)
+	cd mobile/android && ./gradlew -q --console=plain :app:dependencies --configuration releaseRuntimeClasspath > build/dependencies.txt
+	@# The scanner's own library is there, so the list is not empty for another reason.
+	@grep -q 'com\.google\.zxing:core' mobile/android/build/dependencies.txt
+	@if grep -E '$(MOBILE_REFUSED)' mobile/android/build/dependencies.txt; then \
+		echo "the app would ship the packages above, which report to Google"; exit 1; fi
 
 ## Docs site (docs/, needs Node 26 and pnpm)
 

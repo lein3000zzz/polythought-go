@@ -42,20 +42,33 @@ describe('Scan the QR code', () => {
     expect(mockRouter.replace).toHaveBeenCalledWith(signIn)
   })
 
-  it('asks for the camera first, or lets the user type the address', async () => {
-    mockCamera.permission = { granted: false, canAskAgain: true }
+  it('asks for the camera first', async () => {
+    mockCamera.granted = false
     await renderSignedOut(<ScanScreen />)
 
     await press('Allow the camera')
-    expect(mockCamera.request).toHaveBeenCalled()
+    await act(async () => mockCamera.scan(link))
+    expect(mockRouter.replace).toHaveBeenCalledWith(signIn)
+  })
+
+  it('lets the user type the address with no camera allowed', async () => {
+    mockCamera.granted = false
+    mockCamera.answer = 'denied'
+    await renderSignedOut(<ScanScreen />)
+
+    await press('Allow the camera')
+    // Refused once, Android may be asked again.
+    expect(screen.getByRole('button', { name: 'Allow the camera' })).toBeOnTheScreen()
     await press('Type the address')
     expect(mockRouter.replace).toHaveBeenCalledWith('/add')
   })
 
   it('says where to turn the camera on once Android no longer asks', async () => {
-    mockCamera.permission = { granted: false, canAskAgain: false }
+    mockCamera.granted = false
+    mockCamera.answer = 'never_ask_again'
     await renderSignedOut(<ScanScreen />)
 
+    await press('Allow the camera')
     expect(screen.queryByRole('button', { name: 'Allow the camera' })).toBeNull()
     expect(screen.getByText(/Turn it on in Android Settings/)).toBeOnTheScreen()
   })

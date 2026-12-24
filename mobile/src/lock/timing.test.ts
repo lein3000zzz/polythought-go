@@ -31,7 +31,7 @@ describe('the lock timing', () => {
     expect(shouldLock(null, 10 * minute, 0)).toBe(false)
   })
 
-  it('locks when the clock was set back meanwhile', () => {
+  it('locks when the time went back meanwhile', () => {
     expect(shouldLock(10 * minute, 9 * minute, 30)).toBe(true)
   })
 

@@ -12,6 +12,7 @@ import {
 import { AppState, StyleSheet, View } from 'react-native'
 
 import { accountStore } from '@/accounts/store'
+import { elapsed } from '@modules/clock'
 import { useColors } from '@/theme/colors'
 
 import { LockScreen } from './LockScreen'
@@ -61,11 +62,12 @@ const pausedFor = 1
 export function LockProvider({
   children,
   enabled,
-  now = Date.now,
+  now = elapsed,
 }: {
   children: ReactNode
   /** Whether there is anything to protect: an account on the phone. */
   enabled: boolean
+  /** The phone's running time in milliseconds, not the clock on its screen. */
   now?: () => number
 }) {
   const colors = useColors()
@@ -137,6 +139,13 @@ export function LockProvider({
     return result
   }, [whilePaused])
 
+  // Asked again as it is pressed: a screen lock may have been set since.
+  const goOn = useCallback(async () => {
+    const level = await LocalAuthentication.getEnrolledLevelAsync().catch(() => undefined)
+    if (level === LocalAuthentication.SecurityLevel.NONE) setLocked(false)
+    else await unlock()
+  }, [unlock])
+
   const showLock = enabled && locked
   const hidden = showLock || (enabled && covered)
 
@@ -156,7 +165,7 @@ export function LockProvider({
       </View>
       {showLock ? (
         <View style={StyleSheet.absoluteFill}>
-          <LockScreen unlock={unlock} goOn={() => setLocked(false)} />
+          <LockScreen unlock={unlock} goOn={goOn} />
         </View>
       ) : hidden ? (
         <View

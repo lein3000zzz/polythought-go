@@ -47,6 +47,9 @@ describe('Settings', () => {
     await press('Sign out')
     await press('Sign out now')
     expect(await screen.findByText('Could not reach the server')).toBeOnTheScreen()
+    expect(
+      screen.getByText(/signed in to ada@example\.com at polythought\.example\.com until/),
+    ).toBeOnTheScreen()
     expect(manager.getState().accounts).toHaveLength(1)
 
     await press('Remove')

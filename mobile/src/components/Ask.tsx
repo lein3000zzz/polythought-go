@@ -1,4 +1,4 @@
-import { createContext, use, useEffect, useState, type ReactNode } from 'react'
+import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { BackHandler, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
@@ -19,27 +19,37 @@ const AskContext = createContext<((q: Question) => void) | null>(null)
  * Asks the user to confirm, over the page. React Native's Alert is a window of its own,
  * which Android would keep above the app lock with its buttons working: this is drawn
  * inside the app, so the lock covers it as it covers the rest.
+ *
+ * A question is about the account in use as it is asked. Once the app switched to another,
+ * it is dropped, also when what led to it ends only then.
  */
-export function AskProvider({ children }: { children: ReactNode }) {
-  const [question, setQuestion] = useState<Question | null>(null)
+export function AskProvider({ accountId, children }: { accountId?: string; children: ReactNode }) {
+  const [asked, setAsked] = useState<{ question: Question; accountId?: string } | null>(null)
+  const question = asked && asked.accountId === accountId ? asked.question : null
+
+  // Not kept for when the account comes back.
+  useEffect(() => () => setAsked(null), [accountId])
+
+  // Made anew for each account, so a page of the last one asks in the last one's name.
+  const ask = useCallback((question: Question) => setAsked({ question, accountId }), [accountId])
 
   useEffect(() => {
     if (!question) return
 
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setQuestion(null)
+      setAsked(null)
       return true
     })
     return () => sub.remove()
   }, [question])
 
   const choose = (onPress?: () => void) => {
-    setQuestion(null)
+    setAsked(null)
     onPress?.()
   }
 
   return (
-    <AskContext value={setQuestion}>
+    <AskContext value={ask}>
       <View
         style={styles.fill}
         importantForAccessibility={question ? 'no-hide-descendants' : 'auto'}

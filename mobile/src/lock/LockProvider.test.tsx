@@ -4,13 +4,12 @@ import { AppState, BackHandler, Text, type AppStateStatus } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
 import { AskProvider, useAsk } from '@/components/Ask'
-import { mockSecureValues } from '@/test/mocks'
+import { mockClock, mockSecureValues } from '@/test/mocks'
 import { press } from '@/test/render'
 
 import { LockProvider, useLock } from './LockProvider'
 
 const minute = 60_000
-let clock = 1_000_000
 let toApp: (s: AppStateStatus) => void
 
 const auth = jest.mocked(LocalAuthentication)
@@ -44,7 +43,7 @@ const app = (enabled = true) => (
       insets: { top: 0, left: 0, right: 0, bottom: 0 },
     }}
   >
-    <LockProvider enabled={enabled} now={() => clock}>
+    <LockProvider enabled={enabled}>
       <AskProvider>
         <Page />
       </AskProvider>
@@ -53,7 +52,6 @@ const app = (enabled = true) => (
 )
 
 beforeEach(() => {
-  clock = 1_000_000
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     toApp = listener as typeof toApp
     return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>
@@ -65,7 +63,7 @@ afterEach(() => jest.restoreAllMocks())
 const state = (s: AppStateStatus) => act(async () => toApp(s))
 const away = async (ms: number) => {
   await state('background')
-  clock += ms
+  mockClock.elapsed += ms
   await state('active')
 }
 const refuseOnce = () =>
@@ -157,8 +155,43 @@ describe('The app lock', () => {
     expect(screen.getByRole('button', { name: 'Unlock' })).toBeEnabled()
   })
 
-  it('says it cannot protect a phone with no screen lock, and lets the user go on', async () => {
+  it('is not fooled by the clock on the screen set back', async () => {
+    await render(app())
+    const today = Date.now()
+    const date = jest.spyOn(Date, 'now')
+    await state('background')
+    mockClock.elapsed += 6 * minute
+    date.mockReturnValue(today + 1000)
+    refuseOnce()
+    await state('active')
+    expect(locked()).toBe(true)
+  })
+
+  it('locks when the running time started anew, as after a restart', async () => {
+    await render(app())
+    await state('background')
+    mockClock.elapsed = 5000
+    refuseOnce()
+    await state('active')
+    expect(locked()).toBe(true)
+  })
+
+  it('looks for a screen lock again before it goes on without one', async () => {
     auth.getEnrolledLevelAsync.mockResolvedValueOnce(LocalAuthentication.SecurityLevel.NONE)
+    await render(app())
+    expect(await screen.findByText(/This phone has no screen lock/)).toBeOnTheScreen()
+
+    // One was set meanwhile, in Android's settings.
+    refuseOnce()
+    await press('Go on without a lock')
+    expect(auth.authenticateAsync).toHaveBeenCalledTimes(1)
+    expect(locked()).toBe(true)
+  })
+
+  it('says it cannot protect a phone with no screen lock, and lets the user go on', async () => {
+    auth.getEnrolledLevelAsync
+      .mockResolvedValueOnce(LocalAuthentication.SecurityLevel.NONE)
+      .mockResolvedValueOnce(LocalAuthentication.SecurityLevel.NONE)
     await render(app())
     expect(screen.getByText(/This phone has no screen lock/)).toBeOnTheScreen()
     await press('Go on without a lock')

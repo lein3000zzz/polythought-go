@@ -1,4 +1,3 @@
-import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useRouter } from 'expo-router'
 import { useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -8,31 +7,30 @@ import { Banner } from '@/components/Banner'
 import { Button } from '@/components/Button'
 import { Screen } from '@/components/Screen'
 import { Text } from '@/components/Text'
+import { useCameraPermission } from '@/lib/useCameraPermission'
 import { useLock } from '@/lock/LockProvider'
+import { QrScanner } from '@modules/qr-scanner'
 
 /** Scans the pairing QR code a browser shows at Settings, Devices. */
 export default function ScanScreen() {
   const router = useRouter()
   const lock = useLock()
-  const [permission, requestPermission] = useCameraPermissions()
+  const { permission, request } = useCameraPermission()
   const [error, setError] = useState<string>()
   const done = useRef(false)
   const last = useRef('')
 
-  if (!permission) return <Screen>{null}</Screen>
+  if (permission === 'unknown') return <Screen>{null}</Screen>
 
-  if (!permission.granted) {
+  if (permission !== 'granted') {
     return (
       <Screen>
         <Text>
-          The app reads the QR code with the camera, and does nothing else with it: no picture is
-          kept.
+          The app reads the QR code with the camera, on this phone, and does nothing else with it:
+          no picture is kept or sent.
         </Text>
-        {permission.canAskAgain ? (
-          <Button
-            label="Allow the camera"
-            onPress={() => void lock.whilePaused(requestPermission)}
-          />
+        {permission === 'ask' ? (
+          <Button label="Allow the camera" onPress={() => void lock.whilePaused(request)} />
         ) : (
           <Text color="mutedForeground">
             The camera is turned off for this app. Turn it on in Android Settings, Apps,
@@ -67,11 +65,9 @@ export default function ScanScreen() {
 
   return (
     <View style={styles.fill}>
-      <CameraView
+      <QrScanner
         style={styles.fill}
-        facing="back"
-        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-        onBarcodeScanned={({ data }) => scanned(data)}
+        onScanned={({ nativeEvent }) => scanned(nativeEvent.data)}
         accessibilityLabel="Camera, looking for the QR code"
       />
       <View style={styles.bottom}>

@@ -70,9 +70,11 @@ function Signed({
   const account = active && !active.signedOut ? active : undefined
 
   return (
-    <AccountDataProvider account={account} persisterFor={persisterFor} liveEvents={false}>
-      {children}
-    </AccountDataProvider>
+    <AskProvider accountId={active?.id}>
+      <AccountDataProvider account={account} persisterFor={persisterFor} liveEvents={false}>
+        {children}
+      </AccountDataProvider>
+    </AskProvider>
   )
 }
 
@@ -86,9 +88,7 @@ export async function renderWith(
     <SafeAreaProvider initialMetrics={metrics}>
       <AccountsProvider manager={manager}>
         <LockProvider enabled={false}>
-          <AskProvider>
-            <Signed persisterFor={persisterFor}>{ui}</Signed>
-          </AskProvider>
+          <Signed persisterFor={persisterFor}>{ui}</Signed>
         </LockProvider>
       </AccountsProvider>
     </SafeAreaProvider>,

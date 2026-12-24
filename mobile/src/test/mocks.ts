@@ -1,6 +1,8 @@
 // Stand-ins for the phone in every test: what it keeps in SecureStore and in files, its
 // keystore, its screen lock, its camera and its network.
 
+import { AppState, PermissionsAndroid } from 'react-native'
+
 /** SecureStore's values, per test. */
 export const mockSecureValues = new Map<string, string>()
 
@@ -82,27 +84,30 @@ jest.mock('@react-native-community/netinfo', () =>
   require('@react-native-community/netinfo/jest/netinfo-mock.js'),
 )
 
-/** The camera: its permission, and what scans a code as the camera would. */
-type Permission = { granted: boolean; canAskAgain: boolean }
+/** The camera: what Android says of its permission, and what scans a code as it would. */
 export const mockCamera: {
-  permission: Permission
-  request: jest.Mock<Promise<Permission>, []>
+  granted: boolean
+  answer: 'granted' | 'denied' | 'never_ask_again'
   scan(data: string): void
 } = {
-  permission: { granted: true, canAskAgain: true },
-  request: jest.fn(async () => mockCamera.permission),
+  granted: true,
+  answer: 'granted',
   scan: () => {
     throw new Error('the camera is not on screen')
   },
 }
 
-jest.mock('expo-camera', () => ({
-  useCameraPermissions: () => [mockCamera.permission, mockCamera.request],
-  CameraView: ({ onBarcodeScanned }: { onBarcodeScanned(e: { data: string }): void }) => {
-    mockCamera.scan = (data: string) => onBarcodeScanned({ data })
+jest.mock('@modules/qr-scanner', () => ({
+  QrScanner: ({ onScanned }: { onScanned(e: { nativeEvent: { data: string } }): void }) => {
+    mockCamera.scan = (data) => onScanned({ nativeEvent: { data } })
     return null
   },
 }))
+
+/** The phone's running time, which goes on by itself and nobody can set. */
+export const mockClock = { elapsed: 1_000_000 }
+
+jest.mock('@modules/clock', () => ({ elapsed: () => mockClock.elapsed }))
 
 /** Where screens went: the router's calls, and the page's parameters. */
 export const mockRouter = {
@@ -129,6 +134,10 @@ beforeEach(() => {
   mockFiles.clear()
   mockKeystore.clear()
   mockParams.current = {}
-  mockCamera.permission = { granted: true, canAskAgain: true }
+  AppState.currentState = 'active'
+  Object.assign(mockCamera, { granted: true, answer: 'granted' })
+  mockClock.elapsed = 1_000_000
+  jest.spyOn(PermissionsAndroid, 'check').mockImplementation(async () => mockCamera.granted)
+  jest.spyOn(PermissionsAndroid, 'request').mockImplementation(async () => mockCamera.answer)
   for (const fn of Object.values(mockRouter)) fn.mockClear()
 })

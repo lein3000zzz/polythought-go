@@ -69,7 +69,7 @@ function App() {
     <ThemeProvider value={theme}>
       <StatusBar style="auto" />
       <LockProvider enabled={accounts.length > 0}>
-        <AskProvider>
+        <AskProvider accountId={active?.id}>
           <AccountDataProvider account={signedIn}>
             <Stack
               screenOptions={{

@@ -14,8 +14,8 @@ export function LockScreen({
   goOn,
 }: {
   unlock(): Promise<Unlock>
-  /** Opens the app with no check, when the phone has no screen lock to check with. */
-  goOn(): void
+  /** Opens the app with no check, if the phone still has no screen lock to check with. */
+  goOn(): Promise<void>
 }) {
   const colors = useColors()
   const [state, setState] = useState<'idle' | 'asking' | 'no-screen-lock'>('idle')
@@ -62,7 +62,11 @@ export function LockScreen({
               label="Open Android settings"
               onPress={() => void Linking.sendIntent('android.settings.SECURITY_SETTINGS')}
             />
-            <Button label="Go on without a lock" variant="secondary" onPress={goOn} />
+            <Button
+              label="Go on without a lock"
+              variant="secondary"
+              onPress={() => void goOn().then(() => setState('idle'))}
+            />
           </>
         ) : (
           <>
