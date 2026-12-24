@@ -47,19 +47,26 @@ A debug APK has no JavaScript of its own. If you install one with `adb`, run `pn
 | `src/offline/`           | The data kept to show offline                                                               |
 | `modules/device-key/`    | Each account's signing key, in the Android Keystore (Kotlin)                                |
 | `modules/secure-window/` | `FLAG_SECURE` on the app's window (Kotlin)                                                  |
+| `modules/http-client/`   | The HTTP client all requests go through (Kotlin)                                            |
+| `modules/clock/`         | The phone's running time, for the lock (Kotlin)                                             |
+| `modules/qr-scanner/`    | The camera view that reads QR codes with ZXing (Kotlin)                                     |
+| `plugins/`               | Changes to the generated Android project                                                    |
 
 ## Rules to keep
 
 - **Tokens** are kept in SecureStore only. Never put them in a query, a log or an error.
 - **A refresh token is sent once.** `src/api/session.ts` marks it as sent, in storage, before it goes, and stores the new tokens before it uses them. A token used twice signs the phone out on the server.
+- **Every request goes through `src/api/http.ts`,** which limits its time and refuses redirects. Below it, `modules/http-client` never sends a body twice and keeps no cache. Do not make an OkHttp client of your own.
 - **A page that shows an account's data** is wrapped in `perAccount`, so that it starts anew when the app switches accounts.
 - **To confirm something,** use `useAsk`, not React Native's `Alert` or `Modal`. Those are windows of their own, which Android keeps above the app lock.
 - **Work that opens Android's own screens,** such as a permission dialog, runs inside `whilePaused` from `useLock`.
+- **Measure time away with `elapsed` from `modules/clock`,** not `Date.now()`, which the user can set back.
+- **Nothing reports to third parties.** `make mobile-build` fails if the app would ship ML Kit, Play services or Firebase.
 - **Offline, actions are off.** Nothing is queued to be sent later.
 
 ## The version
 
-The app has its server's version. A release build sets `POLYTHOUGHT_APP_VERSION`, such as `1.2.3`; any other build is `0.0.0-dev`. Android's version code comes from it.
+The app has its server's version. A release build sets `POLYTHOUGHT_APP_VERSION`, such as `1.2.3`; any other build is `0.0.0-dev`. Android's version code comes from it. A pre-release is `alpha`, `beta` or `rc` with a number below 33, such as `1.2.3-beta.4`; the build stops for any other.
 
 An app and a server work together when their API levels match: `appCompatibility` in `src/api/version.ts`, and `AppCompatibility` in `internal/adapters/httpapi/version.go`.
 
