@@ -67,7 +67,7 @@ func bodyOf(body string) any {
 func TestDeviceRoutes(t *testing.T) {
 	tokens := auth.DeviceTokens{Device: paired, Access: "pd_new", Refresh: "pdr_new", ExpiresIn: time.Hour}
 	wantTokens := `{"device": {"id": "d-1", "name": "Pixel 9", "platform": "android", "createdAt": "2026-10-08T12:00:00Z",
-		"lastSeenAt": "2026-10-08T13:00:00Z", "current": true}, "accessToken": "pd_new", "refreshToken": "pdr_new",
+		"lastSeenAt": "2026-10-08T13:00:00Z", "current": true, "push": "off"}, "accessToken": "pd_new", "refreshToken": "pdr_new",
 		"tokenType": "Bearer", "expiresIn": 3600}`
 
 	t.Run("sign in by password: no cookie, from any origin", func(t *testing.T) {

@@ -37,3 +37,18 @@ export function useRevokeDevice() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.devices }),
   })
 }
+
+/**
+ * Sends a test alert to a phone that takes alerts. It succeeds once the phone's push service
+ * took it. A phone whose push service no longer knows it stops taking alerts, so the list is
+ * fetched again either way.
+ */
+export function useTestDevicePush() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) =>
+      call(api.POST('/me/devices/{id}/push/test', { params: { path: { id } } })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.devices }),
+  })
+}

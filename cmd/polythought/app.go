@@ -301,7 +301,8 @@ func (a *app) init(ctx context.Context) error {
 		notify.WithConfirmAsker(a.telegram),
 		notify.WithPhone(notify.PhoneDeps{
 			Targets: postgres.NewPushTargets(a.db, a.box), Sender: pushSender, Users: postgres.NewUsers(a.db),
-			On: func() bool { return a.settings.Current().Bool(config.KeyPushEnabled) },
+			On:    func() bool { return a.settings.Current().Bool(config.KeyPushEnabled) },
+			Tests: ratelimit.NewMemory(time.Minute, 3), // per phone: 3 test alerts, then one a minute
 		}))
 
 	// Whether Polymarket takes orders from here (D186); serve checks it every 6 hours.

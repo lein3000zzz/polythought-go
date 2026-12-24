@@ -216,6 +216,7 @@ __all__ = [
     "PricePoint",
     "Problem",
     "PublicVersion",
+    "PushTargetRequest",
     "RegisterRequest",
     "Registration",
     "Release",
@@ -1243,6 +1244,10 @@ class Device(TypedDict):
     # Name is what the phone calls itself, such as Pixel 9.
     name: str
     platform: Literal["android", "ios"]
+    # Push is how it takes alerts: off until the app turns them on; fcm through Firebase Cloud
+    # Messaging and the push relay; unifiedpush through a distributor app, such as ntfy. Its token
+    # or endpoint is never shown.
+    push: Literal["off", "fcm", "unifiedpush"]
 
 
 class DeviceList(TypedDict):
@@ -2407,6 +2412,20 @@ class PublicVersion(TypedDict):
     compatibility: int
     # Version is as its release was tagged, such as 0.1.2; dev for a build no release stamped.
     version: str
+
+
+class PushTargetRequest(TypedDict):
+    # Auth is its auth secret, 16 bytes, in base64url.
+    auth: str
+    # Endpoint is the UnifiedPush endpoint the distributor gave, for unifiedpush: an https URL of
+    # at most 2048 characters, with no user or password in it.
+    endpoint: NotRequired[str]
+    kind: Literal["fcm", "unifiedpush"]
+    # P256DH is the phone's public key for alerts, an uncompressed P-256 point of 65 bytes, in
+    # base64url, as Web Push gives it.
+    p256dh: str
+    # Token is the app's FCM registration token, for fcm.
+    token: NotRequired[str]
 
 
 class RegisterRequest(TypedDict):

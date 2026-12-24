@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/url"
 	"strings"
@@ -43,17 +44,84 @@ type deviceDTO struct {
 	LastSeenAt time.Time `json:"lastSeenAt" format:"date-time"`
 	// Current says it is the phone asking.
 	Current bool `json:"current"`
+	// Push is how it takes alerts: off until the app turns them on; fcm through Firebase
+	// Cloud Messaging and the push relay; unifiedpush through a distributor app, such as
+	// ntfy. Its token or endpoint is never shown.
+	Push string `json:"push" enums:"off,fcm,unifiedpush"`
 } // @name Device
 
 type deviceList struct {
 	Devices []deviceDTO `json:"devices"`
 } // @name DeviceList
 
+// pushOff is a device that takes no alerts.
+const pushOff = "off"
+
 func toDeviceDTO(d domain.Device, p auth.Principal) deviceDTO {
+	push := string(d.Push)
+	if push == "" {
+		push = pushOff
+	}
+
 	return deviceDTO{
 		ID: string(d.ID), Name: d.Name, Platform: string(d.Platform), CreatedAt: d.CreatedAt, LastSeenAt: d.LastSeenAt,
-		Current: p.FromPhone() && p.DeviceID == d.ID,
+		Current: p.FromPhone() && p.DeviceID == d.ID, Push: push,
 	}
+}
+
+// pushTargetRequest is where a phone takes alerts, as Web Push encryption seals them for
+// it.
+type pushTargetRequest struct {
+	Kind string `json:"kind" enums:"fcm,unifiedpush"`
+	// Token is the app's FCM registration token, for fcm.
+	Token string `json:"token,omitempty" validate:"optional"`
+	// Endpoint is the UnifiedPush endpoint the distributor gave, for unifiedpush: an https
+	// URL of at most 2048 characters, with no user or password in it.
+	Endpoint string `json:"endpoint,omitempty" validate:"optional"`
+	// P256DH is the phone's public key for alerts, an uncompressed P-256 point of 65
+	// bytes, in base64url, as Web Push gives it.
+	P256DH string `json:"p256dh"`
+	// Auth is its auth secret, 16 bytes, in base64url.
+	Auth string `json:"auth"`
+} // @name PushTargetRequest
+
+// toPushTarget reads a phone's request: the address of its kind, and its key and secret
+// decoded. What the address and keys must be, the service checks.
+func (r pushTargetRequest) toPushTarget() (domain.PushTarget, error) {
+	problems := domain.ValidationError{Base: domain.ErrInvalidInput}
+	t := domain.PushTarget{Kind: domain.PushKind(r.Kind)}
+
+	switch t.Kind {
+	case domain.PushFCM:
+		t.Address = r.Token
+
+		if r.Endpoint != "" {
+			problems.Add(domain.Problem{Param: "endpoint", Message: "is for unifiedpush; fcm gives a token"})
+		}
+	case domain.PushUnifiedPush:
+		t.Address = r.Endpoint
+
+		if r.Token != "" {
+			problems.Add(domain.Problem{Param: "token", Message: "is for fcm; unifiedpush gives an endpoint"})
+		}
+	}
+
+	var err error
+
+	if t.P256DH, err = base64URL(r.P256DH); err != nil {
+		problems.Add(domain.Problem{Param: "p256dh", Message: "is not base64url"})
+	}
+
+	if t.Auth, err = base64URL(r.Auth); err != nil {
+		problems.Add(domain.Problem{Param: "auth", Message: "is not base64url"})
+	}
+
+	return t, problems.Err()
+}
+
+// base64URL decodes base64url, with its padding or without, as Web Push keys come.
+func base64URL(s string) ([]byte, error) {
+	return base64.RawURLEncoding.DecodeString(strings.TrimRight(s, "="))
 }
 
 // deviceLoginRequest signs a phone in by email and password.
@@ -290,6 +358,96 @@ func (s *Server) revokeDevice(ctx context.Context, c *app.RequestContext) {
 	c.Status(http.StatusNoContent)
 }
 
+// setDevicePush registers where the phone takes alerts, replacing what it registered
+// before.
+//
+//	@Summary		Turn alerts on for this phone
+//	@Description	Only the phone itself, with its own token: never a browser, an API token or another phone. One target for each phone: an FCM token, sent to through the push relay, or a UnifiedPush endpoint, sent to straight. Each alert is sealed with Web Push encryption (RFC 8291, aes128gcm) to p256dh and auth. Where an endpoint points is checked again as each alert goes. The phone registers again whenever its token or endpoint changes. Revoking the phone drops its target.
+//	@ID				setDevicePush
+//	@Tags			devices
+//	@Param			id		path	string				true	"Device ID: the phone's own"
+//	@Param			body	body	pushTargetRequest	true	"Where the phone takes alerts"
+//	@Success		204
+//	@Failure		400	{object}	errorBody	"invalid_input"
+//	@Failure		401	{object}	errorBody	"unauthenticated"
+//	@Failure		403	{object}	errorBody	"forbidden: not this phone"
+//	@Failure		404	{object}	errorBody	"not_found: signed out"
+//	@Security		DeviceToken
+//	@Router			/me/devices/{id}/push [put]
+func (s *Server) setDevicePush(ctx context.Context, c *app.RequestContext) {
+	var req pushTargetRequest
+
+	if err := decodeJSON(c, &req); err != nil {
+		s.fail(ctx, c, err)
+		return
+	}
+
+	t, err := req.toPushTarget()
+	if err != nil {
+		s.fail(ctx, c, err)
+		return
+	}
+
+	p, _ := principal(c)
+
+	if err := s.notifications.RegisterPush(ctx, p, domain.DeviceID(c.Param("id")), t); err != nil {
+		s.fail(ctx, c, err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+// removeDevicePush stops alerts to the phone.
+//
+//	@Summary		Turn alerts off for this phone
+//	@Description	Only the phone itself, with its own token. A phone that takes none already is no error.
+//	@ID				removeDevicePush
+//	@Tags			devices
+//	@Param			id	path	string	true	"Device ID: the phone's own"
+//	@Success		204
+//	@Failure		401	{object}	errorBody	"unauthenticated"
+//	@Failure		403	{object}	errorBody	"forbidden: not this phone"
+//	@Security		DeviceToken
+//	@Router			/me/devices/{id}/push [delete]
+func (s *Server) removeDevicePush(ctx context.Context, c *app.RequestContext) {
+	p, _ := principal(c)
+
+	if err := s.notifications.UnregisterPush(ctx, p, domain.DeviceID(c.Param("id"))); err != nil {
+		s.fail(ctx, c, err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+// testDevicePush sends a test alert to one of your phones.
+//
+//	@Summary		Send a test alert to a phone
+//	@Description	At a browser to any of your phones that take alerts, or from a phone to itself. It is sent at once and never tried again: 204 says the phone's push service took it, which FCM, the relay or the endpoint does before the phone has it. A phone takes 3 at once, then one a minute.
+//	@ID				testDevicePush
+//	@Tags			devices
+//	@Param			id	path	string	true	"Device ID"
+//	@Success		204
+//	@Failure		401	{object}	errorBody	"unauthenticated"
+//	@Failure		403	{object}	errorBody	"forbidden: another phone, or a token; push_off: an admin turned alerts to phones off"
+//	@Failure		404	{object}	errorBody	"not_found: no phone of yours takes alerts by this ID"
+//	@Failure		429	{object}	errorBody	"rate_limited"
+//	@Failure		502	{object}	errorBody	"push_failed: the message says why"
+//	@Security		SessionCookie
+//	@Security		DeviceToken
+//	@Router			/me/devices/{id}/push/test [post]
+func (s *Server) testDevicePush(ctx context.Context, c *app.RequestContext) {
+	p, _ := principal(c)
+
+	if err := s.notifications.TestPush(ctx, p, domain.DeviceID(c.Param("id"))); err != nil {
+		s.fail(ctx, c, err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
 // createPairing makes a code that signs one phone in to your account, at a browser only.
 //
 //	@Summary	Connect a phone
@@ -349,8 +507,11 @@ const (
 // allowed, but the admin's.
 var phoneRoutes = map[string]phoneAccess{
 	// The phone's own.
-	"POST /api/v1/devices/challenge": phoneAllowed,
-	"DELETE /api/v1/me/devices/:id":  phoneAllowed, // itself, signing out: the service refuses another
+	"POST /api/v1/devices/challenge":        phoneAllowed,
+	"DELETE /api/v1/me/devices/:id":         phoneAllowed, // itself, signing out: the service refuses another
+	"PUT /api/v1/me/devices/:id/push":       phoneAllowed, // its own alerts, as the service holds it to
+	"DELETE /api/v1/me/devices/:id/push":    phoneAllowed,
+	"POST /api/v1/me/devices/:id/push/test": phoneAllowed,
 
 	// What lowers risk.
 	"POST /api/v1/workflows/:id/deactivate":             phoneAllowed,

@@ -100,7 +100,7 @@ func newPhoneKeys(t *testing.T) phoneKeys {
 	return phoneKeys{key: key, auth: auth}
 }
 
-func (k phoneKeys) target(device string, kind domain.PushKind, address string) domain.PushTarget {
+func (k phoneKeys) target(device domain.DeviceID, kind domain.PushKind, address string) domain.PushTarget {
 	return domain.PushTarget{DeviceID: device, UserID: "alice", Kind: kind, Address: address, P256DH: k.key.PublicKey().Bytes(), Auth: k.auth}
 }
 

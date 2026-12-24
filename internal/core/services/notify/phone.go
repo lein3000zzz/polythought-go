@@ -86,6 +86,8 @@ type PhoneDeps struct {
 	// Backoff is how long a failed send waits before its next try, the far end's
 	// Retry-After at least; nil for 5 seconds, doubling, to 15 minutes.
 	Backoff func(attempt int, after time.Duration) time.Duration
+	// Tests limits the test alerts each phone is sent, by its device ID; nil for no limit.
+	Tests ports.RateLimiter
 }
 
 // WithPhone sends notifications to the phones of users who choose it per kind.
@@ -199,7 +201,7 @@ func (s *Service) queuePhone(j phoneJob) bool {
 }
 
 func (p *phone) dropped(j phoneJob) {
-	device := ""
+	var device domain.DeviceID
 	if j.target != nil {
 		device = j.target.DeviceID
 	}

@@ -20,6 +20,11 @@ type NotificationService interface {
 	SetPhonePref(ctx context.Context, p auth.Principal, key string, enabled bool) (notify.Pref, error)
 	MailOn() bool
 	PushOn() bool
+
+	// Where a phone takes alerts, which it registers itself.
+	RegisterPush(ctx context.Context, p auth.Principal, id domain.DeviceID, t domain.PushTarget) error
+	UnregisterPush(ctx context.Context, p auth.Principal, id domain.DeviceID) error
+	TestPush(ctx context.Context, p auth.Principal, id domain.DeviceID) error
 }
 
 type notificationDTO struct {

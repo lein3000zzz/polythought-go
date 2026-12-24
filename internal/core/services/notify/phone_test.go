@@ -43,21 +43,47 @@ func (r *targets) PushTargets(_ context.Context, user domain.UserID) ([]domain.P
 	return out, nil
 }
 
+// SavePushTarget replaces the device's target, as the database does, and refuses another
+// user's device.
 func (r *targets) SavePushTarget(_ context.Context, t domain.PushTarget) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	for i, had := range r.all {
+		if had.DeviceID != t.DeviceID {
+			continue
+		}
+
+		if had.UserID != t.UserID {
+			return domain.ErrNotFound
+		}
+
+		t.CreatedAt = had.CreatedAt
+		r.all[i] = t
+
+		return nil
+	}
 
 	r.all = append(r.all, t)
 
 	return nil
 }
 
-func (r *targets) DeletePushTarget(_ context.Context, deviceID, address string) error {
+func (r *targets) DeletePushTarget(_ context.Context, deviceID domain.DeviceID, address string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.deleted = append(r.deleted, deviceID)
+	r.deleted = append(r.deleted, string(deviceID))
 	r.all = slices.DeleteFunc(r.all, func(t domain.PushTarget) bool { return t.DeviceID == deviceID && t.Address == address })
+
+	return nil
+}
+
+func (r *targets) RemovePushTarget(_ context.Context, user domain.UserID, deviceID domain.DeviceID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.all = slices.DeleteFunc(r.all, func(t domain.PushTarget) bool { return t.DeviceID == deviceID && t.UserID == user })
 
 	return nil
 }
@@ -68,7 +94,7 @@ func (r *targets) left() []string {
 
 	ids := make([]string, len(r.all))
 	for i, t := range r.all {
-		ids[i] = t.DeviceID
+		ids[i] = string(t.DeviceID)
 	}
 
 	return ids
@@ -92,9 +118,11 @@ func newPusher() *pusher {
 func (p *pusher) Push(ctx context.Context, t domain.PushTarget, plain []byte) error {
 	p.tries.Add(1)
 
+	device := string(t.DeviceID)
+
 	p.mu.Lock()
 	hold := p.hold
-	if h, ok := p.holds[t.DeviceID]; ok {
+	if h, ok := p.holds[device]; ok {
 		hold = h
 	}
 	p.mu.Unlock()
@@ -110,8 +138,8 @@ func (p *pusher) Push(ctx context.Context, t domain.PushTarget, plain []byte) er
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if errs := p.errs[t.DeviceID]; len(errs) > 0 {
-		p.errs[t.DeviceID] = errs[1:]
+	if errs := p.errs[device]; len(errs) > 0 {
+		p.errs[device] = errs[1:]
 		if errs[0] != nil {
 			return errs[0]
 		}
@@ -122,7 +150,7 @@ func (p *pusher) Push(ctx context.Context, t domain.PushTarget, plain []byte) er
 		return err
 	}
 
-	p.got[t.DeviceID] = append(p.got[t.DeviceID], a)
+	p.got[device] = append(p.got[device], a)
 
 	return nil
 }
@@ -171,6 +199,27 @@ type phoneDeps struct {
 	targets *targets
 	pusher  *pusher
 	on      *atomic.Bool
+	tests   *burst
+}
+
+// burst allows most of each key, and no more.
+type burst struct {
+	mu   sync.Mutex
+	most int
+	used map[string]int
+}
+
+func (b *burst) Allow(key string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if b.used[key] >= b.most {
+		return false
+	}
+
+	b.used[key]++
+
+	return true
 }
 
 var (
@@ -182,13 +231,17 @@ func newPhoneService(t *testing.T) (*notify.Service, phoneDeps) {
 	t.Helper()
 
 	_, d := newService(t, "https://poly.example")
-	pd := phoneDeps{deps: d, targets: &targets{all: []domain.PushTarget{alicePhone, aliceTablet}}, pusher: newPusher(), on: &atomic.Bool{}}
+	pd := phoneDeps{
+		deps: d, targets: &targets{all: []domain.PushTarget{alicePhone, aliceTablet}}, pusher: newPusher(), on: &atomic.Bool{},
+		tests: &burst{most: 2, used: map[string]int{}},
+	}
 	pd.on.Store(true)
 
 	s := notify.New(d.messenger, d.prefs, d.workflows, "https://poly.example", logging.Noop(),
 		notify.WithClock(d.clock.Now), notify.WithMail(d.mail), notify.WithPhone(notify.PhoneDeps{
 			Targets: pd.targets, Sender: pd.pusher, Users: users{}, On: pd.on.Load,
 			Backoff: func(int, time.Duration) time.Duration { return time.Millisecond },
+			Tests:   pd.tests,
 		}))
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -446,7 +499,7 @@ func TestPhoneUsersKeptApart(t *testing.T) {
 	for i := range 4 {
 		device := "bob-" + strconv.Itoa(i)
 		d.targets.all = append(d.targets.all, domain.PushTarget{
-			DeviceID: device, UserID: "bob", Kind: domain.PushUnifiedPush, Address: "https://slow.example/" + device,
+			DeviceID: domain.DeviceID(device), UserID: "bob", Kind: domain.PushUnifiedPush, Address: "https://slow.example/" + device,
 		})
 		d.pusher.stall(t, device)
 	}
