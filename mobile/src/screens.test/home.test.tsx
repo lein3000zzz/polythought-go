@@ -1,10 +1,10 @@
 import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor } from '@testing-library/react-native'
+import { act, screen, waitFor } from '@testing-library/react-native'
 
 import { keys } from '@/api/keys'
 import { confirmations, me, stats } from '@/test/fixtures'
 import { mockRouter } from '@/test/mocks'
-import { keptCache, memoryPersister, press, renderSignedIn } from '@/test/render'
+import { keptCache, memoryPersister, press, renderSignedIn, testAccount } from '@/test/render'
 import { fakeServer, json } from '@/test/server'
 
 import HomeScreen from '@/app/(main)/index'
@@ -54,6 +54,28 @@ describe('Home', () => {
     expect(screen.getByText(/2 resting orders cancelled/)).toBeOnTheScreen()
     const put = server.log.find((l) => l.method === 'PUT')
     expect(put).toEqual({ method: 'PUT', path: '/me/kill-switch', token: 'pd_1' })
+  })
+
+  it('forgets how many orders it cancelled once it was turned on anew', async () => {
+    const server = homeServer()
+    await renderSignedIn(<HomeScreen />, server)
+    await press('Turn the kill switch on')
+    await press('Turn on')
+    expect(await screen.findByText(/2 resting orders cancelled/)).toBeOnTheScreen()
+
+    // Off and on again in a browser, while the app heard nothing.
+    server.on('GET /me', () => json({ ...me(true), liveStoppedAt: '2026-12-13T09:00:00Z' }))
+    await act(async () => {
+      await screen.getByTestId('page').props.refreshControl?.props.onRefresh()
+    })
+    await waitFor(() => expect(screen.queryByText(/orders cancelled/)).toBeNull())
+    expect(screen.getByText(/^On since/)).toBeOnTheScreen()
+  })
+
+  it('gives an account its name from who the server says it is', async () => {
+    const account = { ...testAccount, email: undefined, userId: undefined }
+    const { manager } = await renderSignedIn(<HomeScreen />, homeServer(), { account })
+    await waitFor(() => expect(manager.getState().active?.email).toBe('ada@example.com'))
   })
 
   it('leaves the kill switch as it is when the user cancels', async () => {

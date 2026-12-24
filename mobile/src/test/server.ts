@@ -1,4 +1,4 @@
-import type { FetchLike } from '@/api/session'
+import type { FetchLike } from '@/api/http'
 
 type Handler = (req: {
   method: string

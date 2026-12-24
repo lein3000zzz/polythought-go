@@ -1,5 +1,4 @@
-import { NetworkError } from './errors'
-import type { FetchLike } from './session'
+import { appFetch, send, type FetchLike } from './http'
 
 /**
  * The level of the API this app is built against: the server's AppCompatibility
@@ -40,23 +39,15 @@ const notPolythought =
  */
 export async function checkServer(
   origin: string,
-  fetchImpl: FetchLike = (url, init) => fetch(url, init),
+  fetchImpl: FetchLike = appFetch,
   timeoutMs = 15_000,
 ): Promise<ServerVersion> {
-  const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), timeoutMs)
-
-  let response: Response
-  try {
-    response = await fetchImpl(`${origin}/api/v1/version`, {
-      headers: { Accept: 'application/json' },
-      signal: abort.signal,
-    })
-  } catch (e) {
-    throw new NetworkError(e)
-  } finally {
-    clearTimeout(timer)
-  }
+  const response = await send(
+    fetchImpl,
+    `${origin}/api/v1/version`,
+    { headers: { Accept: 'application/json' } },
+    timeoutMs,
+  )
 
   // A server from before the app has no such route.
   if (response.status === 404) {

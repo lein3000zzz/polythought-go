@@ -1,14 +1,33 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { useAccountManager } from '@/accounts/AccountsProvider'
+
 import { useAccountData, useApi } from './AccountData'
 import { call, type Schemas } from './client'
 import { keys } from './keys'
 import { checkServer, IncompatibleServerError } from './version'
 
+/**
+ * How often a page's data is fetched again while it shows, besides after the server's
+ * events: so data older than this says something is wrong (offline/freshness.ts).
+ */
+const every = 60_000
+
 /** The user signed in, with their kill switch. */
 export function useMe() {
-  const api = useApi()
-  return useQuery({ queryKey: keys.me, queryFn: () => call(api.GET('/me')) })
+  const { account, api } = useAccountData()
+  const manager = useAccountManager()
+
+  return useQuery({
+    queryKey: keys.me,
+    queryFn: async () => {
+      const me = await call(api.GET('/me'))
+      // An account whose sign-in could not ask who it is gets its name here.
+      manager.identify(account.id, me).catch(() => undefined)
+      return me
+    },
+    refetchInterval: every,
+  })
 }
 
 /** How the workflows are doing: totals on paper and live, and each workflow. */
@@ -17,7 +36,7 @@ export function useStats() {
   return useQuery({
     queryKey: keys.stats,
     queryFn: () => call(api.GET('/workflows/stats')),
-    refetchInterval: 60_000,
+    refetchInterval: every,
   })
 }
 
@@ -27,6 +46,7 @@ export function usePendingConfirmations() {
   return useQuery({
     queryKey: keys.confirmations,
     queryFn: () => call(api.GET('/me/confirmations')),
+    refetchInterval: every,
     select: (d) => d.confirmations.filter((c) => c.status === 'pending'),
   })
 }
@@ -64,6 +84,7 @@ export function useTrading(id: string) {
   return useQuery({
     queryKey: keys.trading(id),
     queryFn: () => call(api.GET('/workflows/{id}/trading', { params: { path: { id } } })),
+    refetchInterval: every,
   })
 }
 
@@ -79,6 +100,7 @@ export function useExecutions(id: string) {
           params: { path: { id }, query: { limit: recent } },
         }),
       ),
+    refetchInterval: every,
   })
 }
 
@@ -90,6 +112,7 @@ export function useOrders(id: string) {
       call(
         api.GET('/workflows/{id}/orders', { params: { path: { id }, query: { limit: recent } } }),
       ),
+    refetchInterval: every,
   })
 }
 

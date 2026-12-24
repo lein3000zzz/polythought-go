@@ -1,6 +1,7 @@
 import { ApiError, NetworkError } from '@/api/errors'
+import { appFetch, send, type FetchLike } from '@/api/http'
 import type { components } from '@/api/schema'
-import { tokensFrom, type FetchLike, type Tokens } from '@/api/session'
+import { isDeviceTokens, tokensFrom, type Tokens } from '@/api/session'
 
 import type { Server } from './server'
 import type { Account } from './store'
@@ -47,7 +48,7 @@ export async function signIn(
   credentials: Credentials,
   deps: SignInDeps,
 ): Promise<{ account: Account; tokens: Tokens }> {
-  const fetchImpl = deps.fetch ?? ((url, init) => fetch(url, init))
+  const fetchImpl = deps.fetch ?? appFetch
   const now = deps.now ?? Date.now
 
   const id = deps.newId()
@@ -70,11 +71,11 @@ export async function signIn(
 
   let issued: DeviceTokens
   try {
-    issued = await postJSON<DeviceTokens>(
-      fetchImpl,
-      `${server.origin}/api/v1/devices/${path}`,
-      body,
-    )
+    const answer = await postJSON(fetchImpl, `${server.origin}/api/v1/devices/${path}`, body)
+    if (!isDeviceTokens(answer) || typeof answer.device?.id !== 'string') {
+      throw new NetworkError(new Error('not a sign-in answer'))
+    }
+    issued = answer
   } catch (e) {
     await deps.deleteKey(keyAlias).catch(() => undefined)
     throw e
@@ -106,26 +107,21 @@ export async function signIn(
   return { account, tokens }
 }
 
-async function postJSON<T>(fetchImpl: FetchLike, url: string, body: unknown): Promise<T> {
-  let response: Response
-  try {
-    response = await fetchImpl(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(body),
-    })
-  } catch (e) {
-    throw new NetworkError(e)
-  }
+async function postJSON(fetchImpl: FetchLike, url: string, body: unknown): Promise<unknown> {
+  const response = await send(fetchImpl, url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
+  })
 
   const data: unknown = await response.json().catch(() => undefined)
   if (!response.ok) throw new ApiError(response.status, data)
 
-  return data as T
+  return data
 }
 
 async function getJSON<T>(fetchImpl: FetchLike, url: string, token: string): Promise<T> {
-  const response = await fetchImpl(url, {
+  const response = await send(fetchImpl, url, {
     headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
   })
   if (!response.ok) throw new ApiError(response.status, undefined)

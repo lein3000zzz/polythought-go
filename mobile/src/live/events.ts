@@ -101,8 +101,17 @@ export function invalidations({ event, data }: LiveEvent): QueryKey[] {
   }
 }
 
-/** What may have changed while the stream was down, which it does not replay. */
-export const caughtUp: QueryKey[] = [keys.me, keys.stats, keys.confirmations, keys.workflows]
+/**
+ * What to fetch again as the stream opens: what changed while it was down is not replayed.
+ * The version too, as a server back up may be another one.
+ */
+export const caughtUp: QueryKey[] = [
+  keys.me,
+  keys.stats,
+  keys.confirmations,
+  keys.workflows,
+  keys.version,
+]
 
 /** The wait before trying again after a stream failed `attempt` times: 1 s, 2 s, 4 s, up to a minute. */
 export function backoff(attempt: number): number {

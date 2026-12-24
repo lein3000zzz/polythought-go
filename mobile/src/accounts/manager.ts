@@ -1,5 +1,6 @@
 import { NetworkError, SignedOutError, type SignedOutReason } from '@/api/errors'
-import { Session, type FetchLike, type Tokens } from '@/api/session'
+import { appFetch, send, type FetchLike } from '@/api/http'
+import { Session, type Tokens } from '@/api/session'
 
 import type { Account, AccountStore } from './store'
 
@@ -12,6 +13,8 @@ export type ManagerDeps = {
   fetch?: FetchLike
   now?: () => number
 }
+
+type Who = { id: string; email: string }
 
 export type AccountsState = {
   loaded: boolean
@@ -26,6 +29,36 @@ export class RevokeFailedError extends Error {
   constructor(cause: unknown) {
     super('Could not reach the server to sign this phone out.', { cause })
     this.name = 'RevokeFailedError'
+  }
+}
+
+/** A sign-in the phone could not store: it was undone. */
+export class NotStoredError extends Error {
+  constructor(cause: unknown) {
+    super(
+      'This phone could not store the sign-in, so it was undone. Free some space, then try again.',
+      { cause },
+    )
+    this.name = 'NotStoredError'
+  }
+}
+
+/** How long the server gets when what is asked of it must not hold the phone up. */
+const shortTimeout = 5000
+
+/** Gives up waiting for work after `ms`, letting it go on by itself. */
+async function atMost<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  work.catch(() => undefined)
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new NetworkError(new Error('timed out'))), ms)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -101,27 +134,95 @@ export class AccountManager {
 
   /**
    * Adds an account just signed in, and uses it. One of the same user on the same server
-   * is replaced, signed out there if it was still signed in.
+   * is replaced, signed out there if it was still signed in. One that cannot be stored is
+   * undone, on the server too, and NotStoredError says so.
    */
   async add(account: Account, tokens: Tokens): Promise<void> {
-    const old = this.state.accounts.find(
-      (a) =>
-        a.id !== account.id &&
-        a.server === account.server &&
-        a.userId !== undefined &&
-        a.userId === account.userId,
-    )
-
     await this.serial(async () => {
-      await this.deps.store.saveTokens(account.id, tokens)
-
-      const accounts = [...this.state.accounts.filter((a) => a.id !== account.id), account]
-      await this.deps.store.saveAccounts(accounts)
-      await this.deps.store.setActiveId(account.id)
+      const before = this.state
+      const accounts = [...before.accounts.filter((a) => a.id !== account.id), account]
+      try {
+        await this.deps.store.saveTokens(account.id, tokens)
+        await this.deps.store.saveAccounts(accounts)
+        await this.deps.store.setActiveId(account.id)
+      } catch (e) {
+        await this.undo(account, tokens, before)
+        throw new NotStoredError(e)
+      }
       this.set(accounts, account.id)
     })
 
-    if (old) await this.signOut(old.id, { force: true })
+    await this.nameOthers(account)
+    await this.dropTwins(account)
+  }
+
+  private async undo(account: Account, tokens: Tokens, before: AccountsState) {
+    const quietly = (work: Promise<unknown>) => work.catch(() => undefined)
+
+    await quietly(
+      send(
+        this.deps.fetch ?? appFetch,
+        deviceURL(account),
+        { method: 'DELETE', headers: { Authorization: `Bearer ${tokens.accessToken}` } },
+        shortTimeout,
+      ),
+    )
+    await quietly(this.deps.deleteKey(account.keyAlias))
+    await quietly(this.deps.store.deleteTokens(account.id))
+    await quietly(this.deps.store.saveAccounts(before.accounts))
+    await quietly(this.deps.store.setActiveId(before.active?.id ?? null))
+  }
+
+  /**
+   * Who an account is, as its server says: a sign-in whose first question failed leaves it
+   * without a name. Another of the same user on the same server is signed out, as add does.
+   */
+  async identify(id: string, user: Who): Promise<void> {
+    await this.name(id, user)
+
+    const named = this.state.accounts.find((a) => a.id === id)
+    if (named) await this.dropTwins(named)
+  }
+
+  private async name(id: string, user: Who) {
+    await this.serial(async () => {
+      const account = this.state.accounts.find((a) => a.id === id)
+      if (!account || (account.userId === user.id && account.email === user.email)) return
+
+      const accounts = this.state.accounts.map((a) =>
+        a.id === id ? { ...a, userId: user.id, email: user.email } : a,
+      )
+      await this.deps.store.saveAccounts(accounts)
+      this.set(accounts, this.state.active?.id ?? null)
+    })
+  }
+
+  /** Asks who the nameless accounts on a new one's server are, to know if it replaces one. */
+  private async nameOthers(account: Account) {
+    const nameless = this.state.accounts.filter(
+      (a) => a.id !== account.id && a.server === account.server && !a.userId && !a.signedOut,
+    )
+
+    for (const a of nameless) {
+      const ask = async () => {
+        const response = await this.session(a).request(`${a.server}/api/v1/me`)
+        const user = (await response.json()) as { id?: unknown; email?: unknown }
+        if (response.ok && typeof user.id === 'string' && typeof user.email === 'string') {
+          await this.name(a.id, { id: user.id, email: user.email })
+        }
+      }
+      // Not known now, it is named the next time it is used.
+      await atMost(shortTimeout, ask()).catch(() => undefined)
+    }
+  }
+
+  private async dropTwins(account: Account) {
+    if (!account.userId) return
+
+    const twins = this.state.accounts.filter(
+      (a) => a.id !== account.id && a.server === account.server && a.userId === account.userId,
+    )
+    for (const a of twins) await this.signOut(a.id, { force: true })
   }
 
   async switchTo(id: string): Promise<void> {
@@ -136,7 +237,7 @@ export class AccountManager {
   /**
    * Signs the phone out of an account: the server ends its tokens, then the phone forgets
    * the account, its key, its tokens and its data. When the server cannot be reached,
-   * RevokeFailedError says so, and force forgets it anyway.
+   * RevokeFailedError says so. force forgets it anyway, giving the server a few seconds.
    */
   async signOut(id: string, { force = false } = {}): Promise<void> {
     const account = this.state.accounts.find((a) => a.id === id)
@@ -144,7 +245,8 @@ export class AccountManager {
 
     if (!account.signedOut) {
       try {
-        await this.revoke(account)
+        const revoked = this.revoke(account)
+        await (force ? atMost(shortTimeout, revoked) : revoked)
       } catch (e) {
         if (!force) throw new RevokeFailedError(e)
       }
@@ -157,10 +259,7 @@ export class AccountManager {
     const session = this.session(account)
 
     try {
-      const response = await session.request(
-        `${account.server}/api/v1/me/devices/${encodeURIComponent(account.deviceId)}`,
-        { method: 'DELETE' },
-      )
+      const response = await session.request(deviceURL(account), { method: 'DELETE' })
       // 404: already signed out and gone.
       if (!response.ok && response.status !== 404) {
         throw new NetworkError(new Error(`status ${response.status}`))
@@ -224,4 +323,9 @@ export class AccountManager {
     this.queue = run.catch(() => undefined)
     return run
   }
+}
+
+/** This phone, at the account's server. */
+function deviceURL(a: Account): string {
+  return `${a.server}/api/v1/me/devices/${encodeURIComponent(a.deviceId)}`
 }

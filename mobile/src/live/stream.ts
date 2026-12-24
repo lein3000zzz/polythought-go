@@ -1,52 +1,64 @@
 import { ApiError, SignedOutError } from '@/api/errors'
-import type { FetchLike, Session } from '@/api/session'
+import type { Session } from '@/api/session'
 
 import { backoff, EventStreamParser, type LiveEvent } from './events'
 
 /**
- * Reads the account's event stream until it ends, the server drops it, or `signal`
- * aborts it. The app's fetch, Expo's, gives the body as it comes.
+ * How long the stream may say nothing: the server sends a ping every 15 seconds, so past
+ * this the connection is gone, though nothing said so.
+ */
+export const silence = 40_000
+
+/**
+ * Reads the account's event stream until it ends, the server drops it or goes silent, or
+ * `signal` aborts it. The app's fetch, Expo's, gives the body as it comes.
  */
 export async function readEventStream(
   session: Session,
-  {
-    signal,
-    onOpen,
-    onEvent,
-    fetch: impl,
-  }: {
-    signal: AbortSignal
-    onOpen(): void
-    onEvent(e: LiveEvent): void
-    fetch?: FetchLike
-  },
+  { signal, onOpen, onEvent }: { signal: AbortSignal; onOpen(): void; onEvent(e: LiveEvent): void },
 ): Promise<void> {
-  const response = await session.request(
-    `${session.server}/api/v1/events`,
-    { headers: { Accept: 'text/event-stream' }, signal },
-    impl,
-  )
+  const { response, close } = await session.stream(`${session.server}/api/v1/events`, {
+    headers: { Accept: 'text/event-stream' },
+    signal,
+  })
 
-  if (!response.ok) {
-    throw new ApiError(response.status, await response.json().catch(() => undefined))
-  }
-  if (!response.body) throw new Error('The event stream has no body.')
-
-  onOpen()
-
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  const parser = new EventStreamParser()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // Asked to stop, it stops now, whatever becomes of the reading.
+  let stop: () => void = () => undefined
+  const stopped = new Promise<{ done: true; value: undefined }>((resolve) => {
+    stop = () => resolve({ done: true, value: undefined })
+  })
+  signal.addEventListener('abort', stop)
+  if (signal.aborted) stop()
 
   try {
+    if (!response.ok) throw new ApiError(response.status, undefined)
+    if (!response.body) throw new Error('The event stream has no body.')
+
+    onOpen()
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    const parser = new EventStreamParser()
+
     for (;;) {
-      const { done, value } = await reader.read()
-      if (done) return
+      const reading = reader.read()
+      reading.catch(() => undefined)
+      // Not left to the reader to end: a dead connection may never tell it.
+      const quiet = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('The event stream went silent.')), silence)
+      })
+
+      const { done, value } = await Promise.race([stopped, reading, quiet])
+      clearTimeout(timer)
+      if (done || signal.aborted) return
 
       for (const e of parser.push(decoder.decode(value, { stream: true }))) onEvent(e)
     }
   } finally {
-    reader.releaseLock()
+    clearTimeout(timer)
+    signal.removeEventListener('abort', stop)
+    close()
   }
 }
 
@@ -61,14 +73,12 @@ export async function followEvents(
     signal,
     onOpen,
     onEvent,
-    fetch: impl,
     sleep = defaultSleep,
   }: {
     signal: AbortSignal
     /** Opened, the first time or again: what it missed while down is not replayed. */
     onOpen(): void
     onEvent(e: LiveEvent): void
-    fetch?: FetchLike
     sleep?: (ms: number, signal: AbortSignal) => Promise<void>
   },
 ): Promise<void> {
@@ -78,7 +88,6 @@ export async function followEvents(
     try {
       await readEventStream(session, {
         signal,
-        fetch: impl,
         onEvent,
         onOpen: () => {
           failures = 0

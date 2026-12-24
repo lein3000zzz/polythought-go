@@ -73,7 +73,13 @@ function KillSwitchCard() {
   }
 
   const { liveStopped, liveStoppedAt } = me.data
-  const result = turnOn.data
+  // Only for as long as it is this one that is on: not once it was turned off and on again.
+  const result =
+    turnOn.data?.since &&
+    liveStoppedAt &&
+    Math.abs(Date.parse(turnOn.data.since) - Date.parse(liveStoppedAt)) < 1000
+      ? turnOn.data
+      : undefined
 
   return (
     <Card title="Kill switch">

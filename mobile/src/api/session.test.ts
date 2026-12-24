@@ -1,7 +1,8 @@
 import { apiError, fakeServer, json } from '@/test/server'
 
 import { NetworkError, SignedOutError } from './errors'
-import { refreshAhead, Session, type FetchLike, type Tokens } from './session'
+import type { FetchLike } from './http'
+import { refreshAhead, Session, type Tokens } from './session'
 
 /**
  * A server that issues tokens as the real one does: each refresh token works once, and
@@ -240,8 +241,12 @@ describe('Session', () => {
       return url.endsWith('/refresh') ? new Promise<Response>(() => undefined) : res
     }
     const first = session(lost, start)
+    jest.useFakeTimers()
     void first.s.refresh()
-    await new Promise((r) => setTimeout(r, 50))
+    await jest.advanceTimersByTimeAsync(50)
+    // The app closed: nothing it had going goes on.
+    jest.clearAllTimers()
+    jest.useRealTimers()
     expect(refreshes).toEqual(['pdr_0'])
     expect(first.saved()).toEqual({ ...start, refreshSent: true })
 
@@ -278,6 +283,36 @@ describe('Session', () => {
       expect(signedOut).toEqual([])
       await expect(s.request(me)).rejects.toMatchObject({ reason: 'interrupted' })
       expect(sent).toBe(1)
+    }
+  })
+
+  it('does not wait for ever for a refresh, which then counts as sent', async () => {
+    jest.useFakeTimers()
+    try {
+      const { server } = tokenServer()
+      let sent = 0
+      const silent: FetchLike = (url, init) => {
+        if (!url.endsWith('/refresh')) return server.fetch(url, init)
+        sent++
+        return new Promise(() => undefined)
+      }
+      const { s, saved } = session(silent, {
+        accessToken: 'pd_0',
+        refreshToken: 'pdr_0',
+        expiresAt: 1_000_000 + 30_000,
+      })
+
+      // Several at once, such as the kill switch behind a page's requests.
+      const waiting = Promise.allSettled([s.request(me), s.request(me)])
+      await jest.advanceTimersByTimeAsync(60_000)
+      expect((await waiting).map((r) => r.status)).toEqual(['rejected', 'rejected'])
+      expect(saved()?.refreshSent).toBe(true)
+
+      // The access token still works, and the refresh token is never sent again.
+      expect((await s.request(me)).status).toBe(200)
+      expect(sent).toBe(1)
+    } finally {
+      jest.useRealTimers()
     }
   })
 

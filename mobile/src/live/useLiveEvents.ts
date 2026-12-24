@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 
 import type { Session } from '@/api/session'
 import { useAppActive } from '@/lib/appState'
@@ -17,7 +17,6 @@ export function useLiveEvents(session: Session) {
   const queryClient = useQueryClient()
   const active = useAppActive()
   const online = useOnline()
-  const openedBefore = useRef(false)
 
   useEffect(() => {
     if (!active || !online) return
@@ -27,12 +26,8 @@ export function useLiveEvents(session: Session) {
     void followEvents(session, {
       signal: abort.signal,
       onOpen: () => {
-        // The server does not replay events from while the stream was closed, in the
-        // background, offline or dropped: what they change is fetched again.
-        if (openedBefore.current) {
-          for (const queryKey of caughtUp) void queryClient.invalidateQueries({ queryKey })
-        }
-        openedBefore.current = true
+        // The first time too: a page may have asked, and failed, before the server was there.
+        for (const queryKey of caughtUp) void queryClient.invalidateQueries({ queryKey })
       },
       onEvent: (e) => {
         for (const queryKey of invalidations(e)) void queryClient.invalidateQueries({ queryKey })

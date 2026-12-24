@@ -120,6 +120,16 @@ describe('signIn', () => {
     expect(mockKeystore.size).toBe(0)
   })
 
+  it('deletes the key again when the answer is not a sign-in', async () => {
+    const fake = fakeServer()
+    fake.on('POST /devices/pair', () => new Response('<html>Welcome to the Wi-Fi</html>'))
+
+    await expect(
+      signIn(server(), { kind: 'code', code: 'ABCDEFGHJKMN' }, deps(fake.fetch)),
+    ).rejects.toMatchObject({ name: 'NetworkError' })
+    expect(mockKeystore.size).toBe(0)
+  })
+
   it('says a screen lock is needed when the keystore cannot make the key', async () => {
     const fake = fakeServer()
     const noLock = Object.assign(new Error('no lock'), { code: 'ERR_NO_SCREEN_LOCK' })

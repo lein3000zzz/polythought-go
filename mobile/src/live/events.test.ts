@@ -2,7 +2,7 @@ import { Session } from '@/api/session'
 import { apiError, fakeServer } from '@/test/server'
 
 import { backoff, EventStreamParser, invalidations } from './events'
-import { followEvents } from './stream'
+import { followEvents, silence } from './stream'
 
 describe('EventStreamParser', () => {
   it('reads events cut anywhere, skipping comments', () => {
@@ -136,5 +136,48 @@ describe('followEvents', () => {
 
     expect(signedOut).toEqual(['ended'])
     expect(sleep).not.toHaveBeenCalled()
+  })
+
+  it('opens again when the server went silent, and not while it pings', async () => {
+    jest.useFakeTimers()
+    try {
+      const encoder = new TextEncoder()
+      const bodies: ReadableStreamDefaultController<Uint8Array>[] = []
+      const signals: (AbortSignal | null | undefined)[] = []
+      const session = new Session({
+        server: 'https://polythought.example.com',
+        loadTokens: async () => ({ ...tokens, expiresAt: Date.now() + 86_400_000 }),
+        saveTokens: async () => undefined,
+        onSignedOut: () => undefined,
+        fetch: async (_, init) => {
+          signals.push(init.signal)
+          return new Response(new ReadableStream({ start: (c) => void bodies.push(c) }))
+        },
+      })
+      const abort = new AbortController()
+      const done = followEvents(session, {
+        signal: abort.signal,
+        onOpen: () => undefined,
+        onEvent: () => undefined,
+      })
+
+      for (let i = 0; i < 20; i++) {
+        await jest.advanceTimersByTimeAsync(15_000)
+        bodies[0]!.enqueue(encoder.encode(': ping\n\n'))
+      }
+      expect(bodies).toHaveLength(1)
+
+      await jest.advanceTimersByTimeAsync(silence + 1000)
+      expect(signals[0]?.aborted).toBe(true)
+      expect(bodies).toHaveLength(2)
+
+      // Asked to stop, it does at once, with nothing left to go off later.
+      abort.abort()
+      await done
+      expect(jest.getTimerCount()).toBe(0)
+      expect(bodies).toHaveLength(2)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 })

@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch'
 
-import { ApiError, NetworkError, SignedOutError } from './errors'
+import { ApiError, requestError } from './errors'
 import type { components, paths } from './schema'
 import type { Session } from './session'
 
@@ -24,9 +24,7 @@ export async function call<T>(request: Promise<Result<T>>): Promise<T> {
   try {
     result = await request
   } catch (e) {
-    if (e instanceof ApiError || e instanceof SignedOutError || e instanceof NetworkError) throw e
-    if (e instanceof Error && e.name === 'AbortError') throw e
-    throw new NetworkError(e)
+    throw requestError(e)
   }
 
   const { data, error, response } = result

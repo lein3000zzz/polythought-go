@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 import { mockKeystore, mockSecureValues } from '@/test/mocks'
 import { apiError, fakeServer, json } from '@/test/server'
 
-import { AccountManager, RevokeFailedError } from './manager'
+import { AccountManager, NotStoredError, RevokeFailedError } from './manager'
 import { accountStore, type Account } from './store'
 
 const tokens = (n: number) => ({
@@ -221,6 +221,96 @@ describe('AccountManager', () => {
     expect(mockSecureValues.has('account.a.tokens')).toBe(false)
     await expect(session.request(`${server.origin}/api/v1/me`)).rejects.toMatchObject({
       name: 'SignedOutError',
+    })
+  })
+
+  it('forgets an account within seconds when forced, though the server says nothing', async () => {
+    const { manager } = setup(() => new Promise(() => undefined))
+    await manager.add(account('a', 'https://one.example.com'), tokens(1))
+
+    jest.useFakeTimers()
+    try {
+      const out = manager.signOut('a', { force: true })
+      await jest.advanceTimersByTimeAsync(5000)
+      await out
+      expect(manager.getState().accounts).toEqual([])
+      expect(mockSecureValues.has('account.a.tokens')).toBe(false)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it.each(['account.b.tokens', 'accounts.v1', 'accounts.active'])(
+    'undoes a sign-in it cannot store at %s, on the server too',
+    async (broken) => {
+      const server = fakeServer('https://one.example.com')
+      server.on('DELETE /me/devices/:id', () => new Response(null, { status: 204 }))
+      const { manager } = setup(server.fetch)
+      const a = account('a', server.origin)
+      const b = account('b', server.origin)
+      mockKeystore.add(a.keyAlias).add(b.keyAlias)
+      await manager.add(a, tokens(1))
+
+      let failed = false
+      const set = jest.mocked(SecureStore.setItemAsync)
+      const really = set.getMockImplementation()!
+      set.mockImplementation(async (key, value) => {
+        if (key === broken && !failed) {
+          failed = true
+          throw new Error('no space')
+        }
+        return really(key, value)
+      })
+      try {
+        await expect(manager.add(b, tokens(2))).rejects.toBeInstanceOf(NotStoredError)
+      } finally {
+        set.mockImplementation(really)
+      }
+
+      expect(server.log).toEqual([
+        { method: 'DELETE', path: '/me/devices/device-b', token: 'pd_2' },
+      ])
+      expect([...mockKeystore]).toEqual([a.keyAlias])
+      expect(mockSecureValues.has('account.b.tokens')).toBe(false)
+      expect(manager.getState().active?.id).toBe('a')
+
+      // As the app starts again.
+      const again = setup().manager
+      await again.load()
+      expect(again.getState().accounts.map((x) => x.id)).toEqual(['a'])
+      expect(again.getState().active?.id).toBe('a')
+    },
+  )
+
+  it('names an account once its server says who it is, and keeps the name', async () => {
+    const { manager } = setup()
+    const nameless = { email: undefined, userId: undefined }
+    await manager.add(account('a', 'https://one.example.com', nameless), tokens(1))
+
+    await manager.identify('a', { id: 'u1', email: 'ada@example.com' })
+
+    expect(manager.getState().active).toMatchObject({ userId: 'u1', email: 'ada@example.com' })
+    const again = setup().manager
+    await again.load()
+    expect(again.getState().active?.email).toBe('ada@example.com')
+  })
+
+  it('replaces a nameless account of the same user when signing in again', async () => {
+    const server = fakeServer('https://one.example.com')
+    server.on('GET /me', () => json({ id: 'u1', email: 'ada@example.com' }))
+    server.on('DELETE /me/devices/:id', () => new Response(null, { status: 204 }))
+    const { manager } = setup(server.fetch)
+
+    const nameless = { email: undefined, userId: undefined }
+    await manager.add(account('old', server.origin, nameless), tokens(1))
+    await manager.add(account('new', server.origin, { userId: 'u1' }), tokens(2))
+
+    expect(manager.getState().accounts.map((x) => x.id)).toEqual(['new'])
+    expect(manager.getState().active?.id).toBe('new')
+    expect(server.log.at(-1)).toEqual({
+      method: 'DELETE',
+      path: '/me/devices/device-old',
+      token: 'pd_1',
     })
   })
 

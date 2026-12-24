@@ -158,6 +158,12 @@ describe('Sign in', () => {
     ['never removes an account still signed in, whatever a link says', false, ['dev-1', 'dev-9']],
   ])('%s', async (_, signedOut, devices) => {
     const server = signInServer()
+    // Someone else's, still signed in.
+    server.on('GET /me', ({ headers }) =>
+      headers.get('Authorization') === 'Bearer pd_1'
+        ? json({ id: 'user-2', email: 'grace@example.com' })
+        : json({ id: 'user-1', email: 'ada@example.com' }),
+    )
     const manager = newManager(server.fetch)
     await manager.add({ ...testAccount, userId: undefined }, freshTokens())
     if (signedOut) await manager.markSignedOut(testAccount.id, 'revoked')

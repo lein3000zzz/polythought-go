@@ -1,4 +1,5 @@
 import { ApiError, NetworkError, SignedOutError, type SignedOutReason } from './errors'
+import { appFetch, openStream, send, type FetchLike, type OpenStream } from './http'
 import type { components } from './schema'
 
 type DeviceTokens = components['schemas']['DeviceTokens']
@@ -17,8 +18,6 @@ export type Tokens = {
    */
   refreshSent?: true
 }
-
-export type FetchLike = (url: string, init: RequestInit) => Promise<Response>
 
 export type SessionDeps = {
   /** The account's server: https://polythought.example.com. */
@@ -65,7 +64,7 @@ export class Session {
   constructor(deps: SessionDeps) {
     this.deps = deps
     this.server = deps.server
-    this.fetchImpl = deps.fetch ?? ((url, init) => fetch(url, init))
+    this.fetchImpl = deps.fetch ?? appFetch
     this.now = deps.now ?? Date.now
   }
 
@@ -94,27 +93,47 @@ export class Session {
     return this.refreshing
   }
 
+  /** A request with the bearer token, its answer read whole. */
+  request(url: string, init: RequestInit = {}): Promise<Response> {
+    return this.withToken(
+      (token) => send(this.fetchImpl, url, withBearer(init, token)),
+      (response) => response.status,
+    )
+  }
+
+  /** Opens an answer that goes on, such as the event stream, with the bearer token. */
+  stream(url: string, init: RequestInit = {}): Promise<OpenStream> {
+    return this.withToken(
+      async (token) => {
+        const opened = await openStream(this.fetchImpl, url, withBearer(init, token))
+        if (opened.response.status === 401) opened.close()
+        return opened
+      },
+      (opened) => opened.response.status,
+    )
+  }
+
   /**
-   * A request with the bearer token. A 401 refreshes the token, unless another request
-   * already did, and tries once more.
+   * Sends with the bearer token. A 401 refreshes the token, unless another request already
+   * did, and tries once more.
    */
-  async request(url: string, init: RequestInit = {}, impl: FetchLike = this.fetchImpl) {
+  private async withToken<T>(attempt: (token: string) => Promise<T>, status: (t: T) => number) {
     const sent = await this.accessToken()
 
-    let response = await this.send(impl, url, init, sent)
-    if (response.status !== 401) return response
+    let result = await attempt(sent)
+    if (status(result) !== 401) return result
 
     const tokens = await this.current()
     const next = tokens.accessToken !== sent ? tokens : await this.refresh()
 
-    response = await this.send(impl, url, init, next.accessToken)
-    if (response.status === 401) {
+    result = await attempt(next.accessToken)
+    if (status(result) === 401) {
       // A token just made refused: the phone was signed out meanwhile.
       this.end('revoked')
       throw new SignedOutError('revoked')
     }
 
-    return response
+    return result
   }
 
   /** As fetch takes it, for openapi-fetch: the Request's parts, sent through request(). */
@@ -128,18 +147,6 @@ export class Session {
       body: body === '' ? undefined : body,
       signal: input.signal,
     })
-  }
-
-  private async send(impl: FetchLike, url: string, init: RequestInit, token: string) {
-    const headers = new Headers(init.headers)
-    headers.set('Authorization', `Bearer ${token}`)
-
-    try {
-      return await impl(url, { ...init, headers })
-    } catch (e) {
-      if (isAbort(e)) throw e
-      throw new NetworkError(e)
-    }
   }
 
   private async current(): Promise<Tokens> {
@@ -183,17 +190,12 @@ export class Session {
     await this.deps.saveTokens(marked)
     this.tokens = marked
 
-    let response: Response
-    try {
-      response = await this.fetchImpl(`${this.server}/api/v1/devices/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ refreshToken: old.refreshToken }),
-      })
-    } catch (e) {
-      throw new NetworkError(e)
-    }
-
+    // Out of time, it counts as sent, as with any answer lost.
+    const response = await send(this.fetchImpl, `${this.server}/api/v1/devices/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ refreshToken: old.refreshToken }),
+    })
     const body: unknown = await response.json().catch(() => undefined)
 
     if (!response.ok) {
@@ -230,21 +232,12 @@ export class Session {
   }
 
   private async reachServer() {
-    const abort = new AbortController()
-    const timer = setTimeout(() => abort.abort(), reachTimeout)
-
-    let response: Response
-    try {
-      response = await this.fetchImpl(`${this.server}/api/v1/version`, {
-        headers: { Accept: 'application/json' },
-        signal: abort.signal,
-      })
-    } catch (e) {
-      throw new NetworkError(e)
-    } finally {
-      clearTimeout(timer)
-    }
-
+    const response = await send(
+      this.fetchImpl,
+      `${this.server}/api/v1/version`,
+      { headers: { Accept: 'application/json' } },
+      reachTimeout,
+    )
     if (!response.ok) throw new ApiError(response.status, undefined)
   }
 
@@ -265,11 +258,13 @@ export class Session {
   }
 }
 
-function isAbort(e: unknown): boolean {
-  return e instanceof Error && e.name === 'AbortError'
+function withBearer(init: RequestInit, token: string): RequestInit {
+  const headers = new Headers(init.headers)
+  headers.set('Authorization', `Bearer ${token}`)
+  return { ...init, headers }
 }
 
-function isDeviceTokens(v: unknown): v is DeviceTokens {
+export function isDeviceTokens(v: unknown): v is DeviceTokens {
   if (typeof v !== 'object' || v === null) return false
 
   const t = v as Record<string, unknown>

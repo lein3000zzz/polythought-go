@@ -39,6 +39,45 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * The server answered with a redirect, which is never followed: it could send a password
+ * or a token on to anyone. `to` is the address it points at, if it is another one.
+ */
+export class RedirectError extends Error {
+  constructor(to?: string) {
+    super(
+      to
+        ? `This address leads on to ${to}, and the app sends nothing to an address you did not ` +
+            'type. If that one is right, add the account with it.'
+        : 'This server answered with a redirect, which the app does not follow. Check the ' +
+            'address, and type the one your browser ends at.',
+    )
+    this.name = 'RedirectError'
+  }
+}
+
+/** A request ended by whoever asked for it. */
+export class AbortedError extends Error {
+  constructor() {
+    super('The request was ended.')
+    this.name = 'AbortError'
+  }
+}
+
+/** A failed request's error: the app's own as it is, any other as the network's. */
+export function requestError(e: unknown): Error {
+  if (
+    e instanceof ApiError ||
+    e instanceof NetworkError ||
+    e instanceof RedirectError ||
+    e instanceof SignedOutError ||
+    (e instanceof Error && e.name === 'AbortError')
+  ) {
+    return e
+  }
+  return new NetworkError(e)
+}
+
 /** Why an account is signed out on this phone. */
 export type SignedOutReason = 'ended' | 'copied' | 'revoked' | 'interrupted'
 
@@ -87,7 +126,13 @@ const codeMessages: Record<string, string> = {
   email_not_verified: 'Verify your email address first, from the link the server sent you.',
 }
 
-const appWorded = new Set(['IncompatibleServerError', 'NoScreenLockError', 'RevokeFailedError'])
+const appWorded = new Set([
+  'IncompatibleServerError',
+  'NoScreenLockError',
+  'NotStoredError',
+  'RedirectError',
+  'RevokeFailedError',
+])
 
 /** A message for people: the app's own for what a phone meets, else the server's. */
 export function errorMessage(error: unknown): string {
