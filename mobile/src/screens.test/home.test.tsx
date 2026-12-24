@@ -1,13 +1,13 @@
 import { onlineManager } from '@tanstack/react-query'
-import { screen, userEvent, waitFor } from '@testing-library/react-native'
+import { screen, waitFor } from '@testing-library/react-native'
 
 import { keys } from '@/api/keys'
 import { confirmations, me, stats } from '@/test/fixtures'
 import { mockRouter } from '@/test/mocks'
-import { answerAlert, memoryPersister, renderSignedIn } from '@/test/render'
+import { keptCache, memoryPersister, press, renderSignedIn } from '@/test/render'
 import { fakeServer, json } from '@/test/server'
 
-import HomeScreen from './index'
+import HomeScreen from '@/app/(main)/index'
 
 function homeServer({ stopped = false } = {}) {
   const server = fakeServer()
@@ -37,7 +37,8 @@ describe('Home', () => {
     expect(await screen.findByRole('button', { name: 'Held actions: 2' })).toBeOnTheScreen()
     const failed = screen.getByRole('button', { name: 'Failed runs in the last 24 hours: 3' })
 
-    await userEvent.setup().press(failed)
+    expect(failed).toBeOnTheScreen()
+    await press('Failed runs in the last 24 hours: 3')
     expect(mockRouter.push).toHaveBeenCalledWith('/failures')
   })
 
@@ -45,9 +46,9 @@ describe('Home', () => {
     const server = homeServer()
     await renderSignedIn(<HomeScreen />, server)
 
-    const button = await screen.findByRole('button', { name: 'Turn the kill switch on' })
-    answerAlert('Turn on')
-    await userEvent.setup().press(button)
+    await press('Turn the kill switch on')
+    expect(server.log.some((l) => l.method === 'PUT')).toBe(false)
+    await press('Turn on')
 
     expect(await screen.findByText(/^On since/)).toBeOnTheScreen()
     expect(screen.getByText(/2 resting orders cancelled/)).toBeOnTheScreen()
@@ -59,46 +60,30 @@ describe('Home', () => {
     const server = homeServer()
     await renderSignedIn(<HomeScreen />, server)
 
-    answerAlert('Cancel')
-    await userEvent.setup().press(await screen.findByRole('button', { name: 'Turn the kill switch on' }))
+    await press('Turn the kill switch on')
+    await press('Cancel')
 
+    expect(screen.queryByText('Turn the kill switch on?')).toBeNull()
     expect(server.log.some((l) => l.method === 'PUT')).toBe(false)
   })
 
   it('says turning it off is for a browser', async () => {
     await renderSignedIn(<HomeScreen />, homeServer({ stopped: true }))
 
-    expect(await screen.findByText('Your workflows place no live orders. Turn it off in a browser.')).toBeOnTheScreen()
+    expect(
+      await screen.findByText('Your workflows place no live orders. Turn it off in a browser.'),
+    ).toBeOnTheScreen()
     expect(screen.queryByRole('button', { name: 'Turn the kill switch on' })).toBeNull()
   })
 
   it('shows the last data offline, as of when it was fetched, with actions off', async () => {
     const at = Date.now() - 3 * 60 * 60_000
-    const persister = memoryPersister({
-      timestamp: at,
-      buster: 'dev',
-      clientState: {
-        mutations: [],
-        queries: [keys.me, keys.stats].map((queryKey) => ({
-          queryKey: [...queryKey],
-          queryHash: JSON.stringify(queryKey),
-          state: {
-            data: queryKey === keys.me ? me(false) : stats,
-            dataUpdatedAt: at,
-            dataUpdateCount: 1,
-            error: null,
-            errorUpdateCount: 0,
-            errorUpdatedAt: 0,
-            fetchFailureCount: 0,
-            fetchFailureReason: null,
-            fetchMeta: null,
-            isInvalidated: false,
-            status: 'success' as const,
-            fetchStatus: 'idle' as const,
-          },
-        })),
-      },
-    })
+    const persister = memoryPersister(
+      keptCache(at, [
+        [keys.me, me(false)],
+        [keys.stats, stats],
+      ]),
+    )
     onlineManager.setOnline(false)
     const server = homeServer()
 

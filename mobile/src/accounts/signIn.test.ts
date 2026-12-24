@@ -77,7 +77,11 @@ describe('signIn', () => {
       keyAlias: 'polythought-account-id-1',
       addedAt: new Date(1_000_000).toISOString(),
     })
-    expect(tokens).toEqual({ accessToken: 'pd_1', refreshToken: 'pdr_1', expiresAt: 1_000_000 + 3_600_000 })
+    expect(tokens).toEqual({
+      accessToken: 'pd_1',
+      refreshToken: 'pdr_1',
+      expiresAt: 1_000_000 + 3_600_000,
+    })
     expect(mockKeystore.has('polythought-account-id-1')).toBe(true)
     expect(fake.log.at(-1)).toEqual({ method: 'GET', path: '/me', token: 'pd_1' })
   })
@@ -90,7 +94,11 @@ describe('signIn', () => {
       return json(issued)
     })
 
-    const { account } = await signIn(server(), { kind: 'code', code: 'ABCDEFGHJKMN' }, deps(fake.fetch))
+    const { account } = await signIn(
+      server(),
+      { kind: 'code', code: 'ABCDEFGHJKMN' },
+      deps(fake.fetch),
+    )
 
     expect(sent).toEqual({
       code: 'ABCDEFGHJKMN',

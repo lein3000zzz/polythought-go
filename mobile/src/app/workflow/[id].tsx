@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { StyleSheet, View } from 'react-native'
 
+import { perAccount } from '@/api/AccountData'
 import type { Schemas } from '@/api/client'
 import { errorMessage } from '@/api/errors'
 import { useExecutions, useOrders, useTrading, useWorkflowStats } from '@/api/queries'
@@ -25,7 +26,7 @@ import { useNow } from '@/lib/useNow'
 import { useOnline } from '@/offline/online'
 
 /** A workflow: whether it is on, what it made, its recent runs and orders. Read-only, but for switching it off. */
-export default function WorkflowScreen() {
+export default perAccount(function WorkflowScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const stats = useWorkflowStats(id)
   const trading = useTrading(id)
@@ -104,7 +105,9 @@ export default function WorkflowScreen() {
             runs.data.executions.map((e) => <RunRow key={e.id} run={e} />)
           )
         ) : (
-          <Text color="mutedForeground">{runs.isError ? errorMessage(runs.error) : 'Loading…'}</Text>
+          <Text color="mutedForeground">
+            {runs.isError ? errorMessage(runs.error) : 'Loading…'}
+          </Text>
         )}
       </Card>
 
@@ -123,7 +126,7 @@ export default function WorkflowScreen() {
       </Card>
     </Screen>
   )
-}
+})
 
 function TradingFigures({ account: a }: { account: Schemas['AccountSummary'] }) {
   const mode = a.mode === 'live' ? 'Live' : 'Paper'
@@ -173,7 +176,11 @@ function RunRow({ run }: { run: Schemas['Execution'] }) {
 
 function OrderRow({ order: o }: { order: Schemas['Order'] }) {
   const side = o.side === 'buy' ? 'Buy' : 'Sell'
-  const size = o.shares ? `${formatShares(o.shares)} shares` : o.dollars ? formatDollars(o.dollars) : ''
+  const size = o.shares
+    ? `${formatShares(o.shares)} shares`
+    : o.dollars
+      ? formatDollars(o.dollars)
+      : ''
   const title = `${side} ${size} at ${formatDollars(o.price)}`.replace(/\s+/g, ' ')
 
   return (

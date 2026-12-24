@@ -31,6 +31,10 @@ describe('the lock timing', () => {
     expect(shouldLock(null, 10 * minute, 0)).toBe(false)
   })
 
+  it('locks when the clock was set back meanwhile', () => {
+    expect(shouldLock(10 * minute, 9 * minute, 30)).toBe(true)
+  })
+
   it('reads a kept choice, and nothing else', () => {
     expect(isLockAfter(15)).toBe(true)
     expect(isLockAfter(7)).toBe(false)

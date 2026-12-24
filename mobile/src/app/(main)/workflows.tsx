@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router'
 import { StyleSheet, Switch, View } from 'react-native'
 
+import { perAccount } from '@/api/AccountData'
 import type { Schemas } from '@/api/client'
 import { errorMessage } from '@/api/errors'
 import { useStats } from '@/api/queries'
@@ -24,7 +25,7 @@ function ordered(list: Schemas['WorkflowStats'][]) {
 }
 
 /** The workflows: whether each is on, its mode and its last run, with a switch to turn one off. */
-export default function WorkflowsScreen() {
+export default perAccount(function WorkflowsScreen() {
   const stats = useStats()
   const router = useRouter()
   const online = useOnline()
@@ -92,7 +93,7 @@ export default function WorkflowsScreen() {
       )}
     </Screen>
   )
-}
+})
 
 const styles = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth },

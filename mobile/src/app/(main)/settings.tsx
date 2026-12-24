@@ -2,15 +2,16 @@ import Feather from '@expo/vector-icons/Feather'
 import Constants from 'expo-constants'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Alert, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 
 import { useAccountManager, useAccounts } from '@/accounts/AccountsProvider'
 import { RevokeFailedError } from '@/accounts/manager'
 import { accountLabel } from '@/accounts/store'
-import { useAccountData } from '@/api/AccountData'
+import { perAccount, useAccountData } from '@/api/AccountData'
 import { errorMessage } from '@/api/errors'
 import { useServerVersion } from '@/api/queries'
 import { appCompatibility } from '@/api/version'
+import { useAsk } from '@/components/Ask'
 import { Banner } from '@/components/Banner'
 import { Button } from '@/components/Button'
 import { Card } from '@/components/Card'
@@ -22,7 +23,7 @@ import { lockAfterLabel, lockChoices } from '@/lock/timing'
 import { useColors } from '@/theme/colors'
 
 /** Settings: the accounts, the app lock, and the versions of the app and the server. */
-export default function SettingsScreen() {
+export default perAccount(function SettingsScreen() {
   return (
     <Screen>
       <AccountSection />
@@ -30,13 +31,14 @@ export default function SettingsScreen() {
       <AboutSection />
     </Screen>
   )
-}
+})
 
 function AccountSection() {
   const { account } = useAccountData()
   const { accounts } = useAccounts()
   const manager = useAccountManager()
   const router = useRouter()
+  const ask = useAsk()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
 
@@ -50,15 +52,13 @@ function AccountSection() {
     } catch (e) {
       setBusy(false)
       if (e instanceof RevokeFailedError) {
-        Alert.alert(
-          'Could not reach the server',
-          'The phone stays signed in on the server until you sign it out at Settings, Devices in ' +
-            'a browser. Remove the account from this phone anyway?',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Remove', style: 'destructive', onPress: () => void signOut(true) },
-          ],
-        )
+        ask({
+          title: 'Could not reach the server',
+          message:
+            'The phone stays signed in on the server until you sign it out at Settings, Devices ' +
+            'in a browser. Remove the account from this phone anyway?',
+          choices: [{ label: 'Remove', destructive: true, onPress: () => void signOut(true) }],
+        })
         return
       }
       setError(errorMessage(e))
@@ -66,14 +66,12 @@ function AccountSection() {
   }
 
   const confirm = () =>
-    Alert.alert(
-      'Sign out of this account?',
-      'The server signs this phone out, and the phone forgets the account, its key and its data.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Sign out', style: 'destructive', onPress: () => void signOut(false) },
-      ],
-    )
+    ask({
+      title: 'Sign out of this account?',
+      message:
+        'The server signs this phone out, and the phone forgets the account, its key and its data.',
+      choices: [{ label: 'Sign out now', destructive: true, onPress: () => void signOut(false) }],
+    })
 
   return (
     <Card title="Account">
@@ -99,8 +97,8 @@ function LockSection() {
   return (
     <Card title="App lock">
       <Text color="mutedForeground">
-        The app locks as it starts, and after this long in the background. Your fingerprint,
-        face or screen lock opens it.
+        The app locks as it starts, and after this long in the background. Your fingerprint, face or
+        screen lock opens it.
       </Text>
       <View accessibilityRole="radiogroup">
         {lockChoices.map((m) => {

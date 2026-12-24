@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router'
-import { Alert, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 
+import { perAccount } from '@/api/AccountData'
 import { errorMessage } from '@/api/errors'
 import {
   useKillSwitchOn,
@@ -10,6 +11,7 @@ import {
   useStats,
 } from '@/api/queries'
 import { IncompatibleServerError } from '@/api/version'
+import { useAsk } from '@/components/Ask'
 import { Banner } from '@/components/Banner'
 import { Button } from '@/components/Button'
 import { Card } from '@/components/Card'
@@ -22,7 +24,7 @@ import { formatDateTime, spokenProfit } from '@/lib/format'
 import { useOnline } from '@/offline/online'
 
 /** Home: the kill switch, what the workflows made, and what waits for the user. */
-export default function HomeScreen() {
+export default perAccount(function HomeScreen() {
   const me = useMe()
   const stats = useStats()
   const held = usePendingConfirmations()
@@ -46,29 +48,26 @@ export default function HomeScreen() {
       <WaitingCard />
     </Screen>
   )
-}
+})
 
 function KillSwitchCard() {
   const me = useMe()
   const online = useOnline()
   const turnOn = useKillSwitchOn()
+  const ask = useAsk()
 
   const confirm = () =>
-    Alert.alert(
-      'Turn the kill switch on?',
-      'Your workflows stop placing live orders, and their resting live orders are cancelled.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Turn on', style: 'destructive', onPress: () => turnOn.mutate() },
-      ],
-    )
+    ask({
+      title: 'Turn the kill switch on?',
+      message:
+        'Your workflows stop placing live orders, and their resting live orders are cancelled.',
+      choices: [{ label: 'Turn on', destructive: true, onPress: () => turnOn.mutate() }],
+    })
 
   if (!me.data) {
     return (
       <Card title="Kill switch">
-        <Text color="mutedForeground">
-          {me.isError ? errorMessage(me.error) : 'Loading…'}
-        </Text>
+        <Text color="mutedForeground">{me.isError ? errorMessage(me.error) : 'Loading…'}</Text>
       </Card>
     )
   }
@@ -89,7 +88,10 @@ function KillSwitchCard() {
           {result && (
             <Text variant="small" color="mutedForeground">
               {result.cancelled} resting {result.cancelled === 1 ? 'order' : 'orders'} cancelled
-              {result.left > 0 ? `, ${result.left} still resting: Polymarket did not cancel them` : ''}.
+              {result.left > 0
+                ? `, ${result.left} still resting: Polymarket did not cancel them`
+                : ''}
+              .
             </Text>
           )}
         </>
@@ -108,7 +110,7 @@ function KillSwitchCard() {
       )}
       {!online && !liveStopped && (
         <Text variant="small" color="mutedForeground">
-          You are offline: actions wait until you are back online.
+          You are offline. This works again once you are back online.
         </Text>
       )}
       {turnOn.isError && <Banner tone="danger" text={errorMessage(turnOn.error)} />}
@@ -184,7 +186,9 @@ function WaitingCard() {
       <Row
         title="Failed runs"
         detail={
-          stats.data ? `Of ${stats.data.day.runs} runs in the last 24 hours` : 'In the last 24 hours'
+          stats.data
+            ? `Of ${stats.data.day.runs} runs in the last 24 hours`
+            : 'In the last 24 hours'
         }
         end={<Count n={failed} />}
         label={`Failed runs in the last 24 hours: ${failed ?? 'not known yet'}`}

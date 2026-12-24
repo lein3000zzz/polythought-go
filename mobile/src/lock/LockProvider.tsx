@@ -12,6 +12,7 @@ import {
 import { AppState, StyleSheet, View } from 'react-native'
 
 import { accountStore } from '@/accounts/store'
+import { useColors } from '@/theme/colors'
 
 import { LockScreen } from './LockScreen'
 import { defaultLockAfter, isLockAfter, shouldLock, type LockAfter } from './timing'
@@ -22,7 +23,7 @@ type Lock = {
   setLockAfter(minutes: LockAfter): void
   /**
    * Runs work that shows Android's own screens over the app, such as a permission
-   * dialog: leaving for them does not count as going to the background.
+   * dialog: leaving for them, for up to a minute, does not lock the app.
    */
   whilePaused<T>(work: () => Promise<T>): Promise<T>
 }
@@ -47,11 +48,15 @@ export async function authenticate(): Promise<Unlock> {
     : 'cancelled'
 }
 
+/** The minutes Android's own screens may take, even when the app locks at once. */
+const pausedFor = 1
+
 /**
  * The app lock: it locks as the app starts, and after the chosen time in the background,
  * and the device's biometrics or screen lock open it. While locked, the app beneath is
- * kept as it was, hidden, and out of reach of a screen reader. With no account there is
- * nothing to hide, so it does not lock.
+ * kept as it was, hidden, and out of reach of a screen reader. In the background a blank
+ * cover hides it too, so coming back never shows a glimpse of it before it locks. With no
+ * account there is nothing to hide, so it does not lock.
  */
 export function LockProvider({
   children,
@@ -63,35 +68,44 @@ export function LockProvider({
   enabled: boolean
   now?: () => number
 }) {
-  const [locked, setLocked] = useState(true)
+  const colors = useColors()
+  // With no account yet it starts open, and stays so as the first is added: the user is here.
+  const [locked, setLocked] = useState(enabled)
+  const [covered, setCovered] = useState(false)
   const [lockAfter, setLockAfterState] = useState<LockAfter>(defaultLockAfter)
-  const leftAt = useRef<number | null>(null)
-  const paused = useRef(0)
   const lockAfterRef = useRef(lockAfter)
-  // Once there is an account to protect, it was just added: the user is here.
-  const wasEnabled = useRef(enabled)
+  const enabledRef = useRef(enabled)
+  const left = useRef<{ at: number; paused: boolean } | null>(null)
+  const paused = useRef(0)
 
   useEffect(() => {
-    void accountStore.lockAfter().then((m) => {
-      if (isLockAfter(m)) {
-        lockAfterRef.current = m
-        setLockAfterState(m)
-      }
-    })
-  }, [])
-
-  useEffect(() => {
-    if (enabled && !wasEnabled.current) setLocked(false)
-    wasEnabled.current = enabled
+    enabledRef.current = enabled
   }, [enabled])
+
+  useEffect(() => {
+    accountStore.lockAfter().then(
+      (m) => {
+        if (isLockAfter(m)) {
+          lockAfterRef.current = m
+          setLockAfterState(m)
+        }
+      },
+      // Not read: the default stands.
+      () => undefined,
+    )
+  }, [])
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        if (shouldLock(leftAt.current, now(), lockAfterRef.current)) setLocked(true)
-        leftAt.current = null
-      } else if (state === 'background' && paused.current === 0 && leftAt.current === null) {
-        leftAt.current = now()
+        const was = left.current
+        left.current = null
+        const after = was?.paused ? Math.max(pausedFor, lockAfterRef.current) : lockAfterRef.current
+        if (enabledRef.current && shouldLock(was?.at ?? null, now(), after)) setLocked(true)
+        setCovered(false)
+      } else if (state === 'background' && left.current === null) {
+        left.current = { at: now(), paused: paused.current > 0 }
+        setCovered(paused.current === 0)
       }
     })
     return () => sub.remove()
@@ -100,7 +114,7 @@ export function LockProvider({
   const setLockAfter = useCallback((minutes: LockAfter) => {
     lockAfterRef.current = minutes
     setLockAfterState(minutes)
-    void accountStore.setLockAfter(minutes)
+    accountStore.setLockAfter(minutes).catch(() => undefined)
   }, [])
 
   const whilePaused = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
@@ -108,40 +122,48 @@ export function LockProvider({
     try {
       return await work()
     } finally {
-      // Android hands the app back a moment after its screen closes.
-      setTimeout(() => {
-        paused.current--
-      }, 1000)
+      paused.current--
     }
   }, [])
 
   const unlock = useCallback(async (): Promise<Unlock> => {
-    const result = await whilePaused(authenticate)
-    if (result === 'unlocked') setLocked(false)
+    // A prompt that fails to show leaves the app locked, to try again.
+    const result = await whilePaused(authenticate).catch((): Unlock => 'cancelled')
+    if (result === 'unlocked') {
+      // The screen lock's own page took the app's place: that was not leaving it.
+      left.current = null
+      setLocked(false)
+    }
     return result
   }, [whilePaused])
 
-  const value = useMemo(
-    () => ({ locked: enabled && locked, lockAfter, setLockAfter, whilePaused }),
-    [enabled, locked, lockAfter, setLockAfter, whilePaused],
-  )
-
   const showLock = enabled && locked
+  const hidden = showLock || (enabled && covered)
+
+  const value = useMemo(
+    () => ({ locked: showLock, lockAfter, setLockAfter, whilePaused }),
+    [showLock, lockAfter, setLockAfter, whilePaused],
+  )
 
   return (
     <LockContext value={value}>
       <View
         style={styles.fill}
-        importantForAccessibility={showLock ? 'no-hide-descendants' : 'auto'}
-        accessibilityElementsHidden={showLock}
+        importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={hidden}
       >
         {children}
       </View>
-      {showLock && (
+      {showLock ? (
         <View style={StyleSheet.absoluteFill}>
           <LockScreen unlock={unlock} goOn={() => setLocked(false)} />
         </View>
-      )}
+      ) : hidden ? (
+        <View
+          testID="cover"
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}
+        />
+      ) : null}
     </LockContext>
   )
 }

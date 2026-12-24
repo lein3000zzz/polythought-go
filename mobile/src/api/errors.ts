@@ -40,7 +40,7 @@ export class NetworkError extends Error {
 }
 
 /** Why an account is signed out on this phone. */
-export type SignedOutReason = 'ended' | 'copied' | 'revoked'
+export type SignedOutReason = 'ended' | 'copied' | 'revoked' | 'interrupted'
 
 /** The account's phone was signed out: its tokens no longer work. */
 export class SignedOutError extends Error {
@@ -61,6 +61,9 @@ export const signedOutMessages: Record<SignedOutReason, string> = {
     'This phone was signed out to keep the account safe: its sign-in was used twice, as if ' +
     'copied. Sign in again to go on.',
   revoked: 'This phone was signed out of the account. Sign in again to go on.',
+  interrupted:
+    'This phone was signed out of the account: the app or the connection stopped while it ' +
+    'renewed its sign-in, which works only once. Sign in again to go on.',
 }
 
 // Messages of the app's own for the codes people meet on a phone. Others keep the

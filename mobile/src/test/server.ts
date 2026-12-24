@@ -22,7 +22,10 @@ export const apiError = (status: number, code: string, message = code) =>
  * of every request with the bearer token it carried.
  */
 export function fakeServer(origin = 'https://polythought.example.com') {
-  const routes = new Map<string, Handler>()
+  const routes = new Map<string, Handler>([
+    // Asked before each refresh, to know the server is there.
+    ['GET /version', () => json({ version: '0.2.0', compatibility: 1 })],
+  ])
   const log: { method: string; path: string; token?: string }[] = []
 
   const fetch: FetchLike = async (url, init) => {

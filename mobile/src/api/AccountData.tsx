@@ -5,7 +5,7 @@ import {
   type Persister,
 } from '@tanstack/query-persist-client-core'
 import Constants from 'expo-constants'
-import { createContext, use, useEffect, useMemo, type ReactNode } from 'react'
+import { createContext, use, useEffect, useMemo, type ComponentType, type ReactNode } from 'react'
 
 import { useAccountManager } from '@/accounts/AccountsProvider'
 import type { Account } from '@/accounts/store'
@@ -95,6 +95,9 @@ export function AccountDataProvider({
     }
   }, [id, queryClient, persisterFor])
 
+  // The data of an account no longer in use leaves the memory, with its timers.
+  useEffect(() => () => queryClient.clear(), [queryClient])
+
   return (
     <DataContext value={data}>
       <QueryClientProvider client={queryClient}>
@@ -114,6 +117,18 @@ export function useAccountData(): AccountData {
   const data = use(DataContext)
   if (!data) throw new Error('useAccountData is used with no account signed in')
   return data
+}
+
+/**
+ * A screen of the signed-in account's, made anew for each account: React Query's hooks
+ * hold on to the cache they first had, so a screen that stayed as the app switched would
+ * go on showing the other account. With no account signed in, it shows nothing.
+ */
+export function perAccount<P extends object>(Screen: ComponentType<P>) {
+  return function PerAccount(props: P) {
+    const data = use(DataContext)
+    return data ? <Screen key={data.account.id} {...props} /> : null
+  }
 }
 
 export function useApi(): Api {

@@ -24,7 +24,11 @@ function tokenServer() {
 
     if (used.has(refreshToken)) {
       revoked = true
-      return apiError(401, 'unauthenticated', 'the refresh token was used already, so the phone was signed out')
+      return apiError(
+        401,
+        'unauthenticated',
+        'the refresh token was used already, so the phone was signed out',
+      )
     }
     if (revoked || refreshToken !== current) return apiError(401, 'unauthenticated')
 
@@ -35,7 +39,14 @@ function tokenServer() {
     valid.add(`pd_${issued}`)
 
     return json({
-      device: { id: 'd1', name: 'Pixel', platform: 'android', createdAt: '', lastSeenAt: '', current: true },
+      device: {
+        id: 'd1',
+        name: 'Pixel',
+        platform: 'android',
+        createdAt: '',
+        lastSeenAt: '',
+        current: true,
+      },
       accessToken: `pd_${issued}`,
       refreshToken: current,
       tokenType: 'Bearer',
@@ -43,6 +54,7 @@ function tokenServer() {
     })
   })
 
+  server.on('GET /version', () => json({ version: '0.2.0', compatibility: 1 }))
   server.on('GET /me', ({ headers }) => {
     const token = headers.get('Authorization')?.replace('Bearer ', '') ?? ''
     return !revoked && valid.has(token) ? json({ id: 'u1' }) : apiError(401, 'unauthenticated')
@@ -85,7 +97,11 @@ const me = 'https://polythought.example.com/api/v1/me'
 describe('Session', () => {
   it('sends the bearer token', async () => {
     const { server } = tokenServer()
-    const { s } = session(server.fetch, { accessToken: 'pd_0', refreshToken: 'pdr_0', expiresAt: 5_000_000 })
+    const { s } = session(server.fetch, {
+      accessToken: 'pd_0',
+      refreshToken: 'pdr_0',
+      expiresAt: 5_000_000,
+    })
 
     const res = await s.request(me)
 
@@ -108,13 +124,21 @@ describe('Session', () => {
     expect(refreshes).toEqual(['pdr_0'])
     expect(server.log.filter((l) => l.path === '/me').every((l) => l.token === 'pd_1')).toBe(true)
     // The new refresh token is kept, for the next time.
-    expect(saved()).toEqual({ accessToken: 'pd_1', refreshToken: 'pdr_1', expiresAt: 1_000_000 + 3_600_000 })
+    expect(saved()).toEqual({
+      accessToken: 'pd_1',
+      refreshToken: 'pdr_1',
+      expiresAt: 1_000_000 + 3_600_000,
+    })
   })
 
   it('refreshes once for many requests at once refused with 401, and tries each again', async () => {
     const { server, refreshes } = tokenServer()
     // The app thinks the token has an hour left; the server ended it.
-    const { s } = session(server.fetch, { accessToken: 'pd_old', refreshToken: 'pdr_0', expiresAt: 5_000_000 })
+    const { s } = session(server.fetch, {
+      accessToken: 'pd_old',
+      refreshToken: 'pdr_0',
+      expiresAt: 5_000_000,
+    })
 
     const results = await Promise.all(Array.from({ length: 8 }, () => s.request(me)))
 
@@ -131,7 +155,11 @@ describe('Session', () => {
       }
       return server.fetch(url, init)
     }
-    const { s } = session(slow, { accessToken: 'pd_old', refreshToken: 'pdr_0', expiresAt: 5_000_000 })
+    const { s } = session(slow, {
+      accessToken: 'pd_old',
+      refreshToken: 'pdr_0',
+      expiresAt: 5_000_000,
+    })
 
     const [res] = await Promise.all([s.request(me), s.refresh()])
 
@@ -146,7 +174,11 @@ describe('Session', () => {
 
   it('is signed out when the device was revoked', async () => {
     const { server, revoke } = tokenServer()
-    const { s, signedOut } = session(server.fetch, { accessToken: 'pd_0', refreshToken: 'pdr_0', expiresAt: 5_000_000 })
+    const { s, signedOut } = session(server.fetch, {
+      accessToken: 'pd_0',
+      refreshToken: 'pdr_0',
+      expiresAt: 5_000_000,
+    })
     revoke()
 
     await expect(s.request(me)).rejects.toBeInstanceOf(SignedOutError)
@@ -159,11 +191,19 @@ describe('Session', () => {
 
   it('says so when a refresh token was used twice', async () => {
     const { server } = tokenServer()
-    const first = session(server.fetch, { accessToken: 'pd_x', refreshToken: 'pdr_0', expiresAt: 5_000_000 })
+    const first = session(server.fetch, {
+      accessToken: 'pd_x',
+      refreshToken: 'pdr_0',
+      expiresAt: 5_000_000,
+    })
     await first.s.refresh()
 
     // A copy of the old refresh token, spent again.
-    const copy = session(server.fetch, { accessToken: 'pd_x', refreshToken: 'pdr_0', expiresAt: 5_000_000 })
+    const copy = session(server.fetch, {
+      accessToken: 'pd_x',
+      refreshToken: 'pdr_0',
+      expiresAt: 5_000_000,
+    })
     await expect(copy.s.refresh()).rejects.toMatchObject({ reason: 'copied' })
     expect(copy.signedOut).toEqual(['copied'])
   })
@@ -191,6 +231,96 @@ describe('Session', () => {
     expect(refreshes).toEqual([])
   })
 
+  it('never sends a refresh token again after the app was closed mid-refresh', async () => {
+    const { server, refreshes } = tokenServer()
+    const start = { accessToken: 'pd_0', refreshToken: 'pdr_0', expiresAt: 1_000_000 + 30_000 }
+    // The server takes the token, and the app is closed before the answer comes.
+    const lost: FetchLike = async (url, init) => {
+      const res = await server.fetch(url, init)
+      return url.endsWith('/refresh') ? new Promise<Response>(() => undefined) : res
+    }
+    const first = session(lost, start)
+    void first.s.refresh()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(refreshes).toEqual(['pdr_0'])
+    expect(first.saved()).toEqual({ ...start, refreshSent: true })
+
+    // Opened again: the access token serves until it ends, then the phone is signed out.
+    let now = 1_000_000
+    const again = session(server.fetch, first.saved()!, () => now)
+    await expect(again.s.accessToken()).resolves.toBe('pd_0')
+    now += 30_000
+    await expect(again.s.request(me)).rejects.toMatchObject({ reason: 'interrupted' })
+    expect(again.signedOut).toEqual(['interrupted'])
+    expect(refreshes).toEqual(['pdr_0'])
+  })
+
+  it('never sends a refresh token again when its answer was lost, or was a proxy’s', async () => {
+    const lost = (): Promise<Response> => Promise.reject(new TypeError('Network request failed'))
+    const page = async () => new Response('<html>Bad gateway</html>', { status: 502 })
+    const portal = async () => new Response('<html>Sign in to the Wi-Fi</html>', { status: 200 })
+
+    for (const answer of [lost, page, portal]) {
+      const { server } = tokenServer()
+      let sent = 0
+      const flaky: FetchLike = (url, init) => {
+        if (!url.endsWith('/refresh')) return server.fetch(url, init)
+        sent++
+        return answer()
+      }
+      const { s, signedOut } = session(flaky, {
+        accessToken: 'pd_0',
+        refreshToken: 'pdr_0',
+        expiresAt: 1_000_000,
+      })
+
+      await expect(s.request(me)).rejects.not.toBeInstanceOf(SignedOutError)
+      expect(signedOut).toEqual([])
+      await expect(s.request(me)).rejects.toMatchObject({ reason: 'interrupted' })
+      expect(sent).toBe(1)
+    }
+  })
+
+  it('stores new tokens before it uses them, and tries again when it could not', async () => {
+    const { server, refreshes } = tokenServer()
+    let stored: Tokens = { accessToken: 'pd_0', refreshToken: 'pdr_0', expiresAt: 1_000_000 }
+    let full = false
+    const s = new Session({
+      server: server.origin,
+      loadTokens: async () => stored,
+      saveTokens: async (t) => {
+        if (full && !t.refreshSent) throw new Error('no space')
+        stored = t
+      },
+      onSignedOut: () => undefined,
+      fetch: server.fetch,
+      now: () => 1_000_000,
+    })
+
+    full = true
+    await expect(s.request(me)).rejects.toThrow('no space')
+    expect(server.log.some((l) => l.token === 'pd_1')).toBe(false)
+
+    full = false
+    expect((await s.request(me)).status).toBe(200)
+    expect(stored).toMatchObject({ accessToken: 'pd_1', refreshToken: 'pdr_1' })
+    expect(refreshes).toEqual(['pdr_0'])
+  })
+
+  it('does not send a refresh token it could not mark as sent', async () => {
+    const { server, refreshes } = tokenServer()
+    const s = new Session({
+      server: server.origin,
+      loadTokens: async () => ({ accessToken: 'pd_0', refreshToken: 'pdr_0', expiresAt: 0 }),
+      saveTokens: async () => Promise.reject(new Error('no space')),
+      onSignedOut: () => undefined,
+      fetch: server.fetch,
+    })
+
+    await expect(s.request(me)).rejects.toThrow('no space')
+    expect(refreshes).toEqual([])
+  })
+
   it('is signed out with no tokens kept', async () => {
     const { server } = tokenServer()
     const signedOut: string[] = []
@@ -214,7 +344,11 @@ describe('Session', () => {
       got = { body, type: headers.get('Content-Type') }
       return json({ on: true, cancelled: 0, left: 0 })
     })
-    const { s } = session(server.fetch, { accessToken: 'pd_0', refreshToken: 'pdr_0', expiresAt: 5_000_000 })
+    const { s } = session(server.fetch, {
+      accessToken: 'pd_0',
+      refreshToken: 'pdr_0',
+      expiresAt: 5_000_000,
+    })
 
     const res = await s.fetch(
       new Request(`${server.origin}/api/v1/me/kill-switch`, {

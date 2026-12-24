@@ -29,8 +29,8 @@ export default function AddAccountScreen() {
     <Screen>
       <Text variant="title">Add an account</Text>
       <Text color="mutedForeground">
-        Sign this phone in to a Polythought server. The editor stays on the web: here you watch
-        your workflows and step in when you need to.
+        Sign this phone in to a Polythought server. The editor stays on the web: here you watch your
+        workflows and step in when you need to.
       </Text>
 
       <Card title="Scan a QR code">

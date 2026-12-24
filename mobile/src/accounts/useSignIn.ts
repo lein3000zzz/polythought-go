@@ -19,9 +19,14 @@ export function useSignIn() {
       newId: () => uuid.v4(),
     })
 
-    // The account signed out on this phone that this sign-in takes the place of.
-    if (replaces) await manager.signOut(replaces, { force: true })
     await manager.add(account, tokens)
+
+    // The account this sign-in takes the place of. The ID may come from a link: only one
+    // signed out already, on the same server, goes.
+    const old = manager.getState().accounts.find((a) => a.id === replaces)
+    if (old?.signedOut && old.server === server.origin) {
+      await manager.signOut(old.id, { force: true })
+    }
 
     return account
   }

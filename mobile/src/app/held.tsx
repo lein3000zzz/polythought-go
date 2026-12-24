@@ -8,8 +8,8 @@ export default function HeldScreen() {
     <Screen>
       <Card title="Held actions">
         <Text>
-          Seeing and deciding held actions on this phone comes in a later version of the app.
-          Decide them in a browser at Settings, Confirmations for now.
+          Seeing and deciding held actions on this phone comes in a later version of the app. Decide
+          them in a browser at Settings, Confirmations for now.
         </Text>
       </Card>
     </Screen>

@@ -1,5 +1,5 @@
-// Stand-ins for the phone in every test: what it keeps in SecureStore and in mockFiles, its
-// mockKeystore, its screen lock, and its network.
+// Stand-ins for the phone in every test: what it keeps in SecureStore and in files, its
+// keystore, its screen lock, its camera and its network.
 
 /** SecureStore's values, per test. */
 export const mockSecureValues = new Map<string, string>()
@@ -14,7 +14,7 @@ jest.mock('expo-secure-store', () => ({
   }),
 }))
 
-/** The mockFiles the app wrote, by path. */
+/** The files the app wrote, by path. */
 export const mockFiles = new Map<string, string>()
 
 jest.mock('expo-file-system', () => {
@@ -54,14 +54,14 @@ jest.mock('expo-file-system', () => {
   return { Directory, File, Paths: { document: new Directory('document') } }
 })
 
-/** The mockKeystore's keys, by alias. */
+/** The keystore's keys, by alias. */
 export const mockKeystore = new Set<string>()
 
 jest.mock('@modules/device-key', () => ({
   DeviceKey: {
     createKey: jest.fn(async (alias: string) => {
       mockKeystore.add(alias)
-      // A P-256 public key, SPKI DER in base64, as the mockKeystore gives one.
+      // A P-256 public key, SPKI DER in base64, as the keystore gives one.
       return 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE' + 'A'.repeat(84) + '=='
     }),
     deleteKey: jest.fn(async (alias: string) => {
@@ -81,6 +81,28 @@ jest.mock('expo-local-authentication', () => ({
 jest.mock('@react-native-community/netinfo', () =>
   require('@react-native-community/netinfo/jest/netinfo-mock.js'),
 )
+
+/** The camera: its permission, and what scans a code as the camera would. */
+type Permission = { granted: boolean; canAskAgain: boolean }
+export const mockCamera: {
+  permission: Permission
+  request: jest.Mock<Promise<Permission>, []>
+  scan(data: string): void
+} = {
+  permission: { granted: true, canAskAgain: true },
+  request: jest.fn(async () => mockCamera.permission),
+  scan: () => {
+    throw new Error('the camera is not on screen')
+  },
+}
+
+jest.mock('expo-camera', () => ({
+  useCameraPermissions: () => [mockCamera.permission, mockCamera.request],
+  CameraView: ({ onBarcodeScanned }: { onBarcodeScanned(e: { data: string }): void }) => {
+    mockCamera.scan = (data: string) => onBarcodeScanned({ data })
+    return null
+  },
+}))
 
 /** Where screens went: the router's calls, and the page's parameters. */
 export const mockRouter = {
@@ -107,5 +129,6 @@ beforeEach(() => {
   mockFiles.clear()
   mockKeystore.clear()
   mockParams.current = {}
+  mockCamera.permission = { granted: true, canAskAgain: true }
   for (const fn of Object.values(mockRouter)) fn.mockClear()
 })

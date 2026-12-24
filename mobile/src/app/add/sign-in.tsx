@@ -72,10 +72,14 @@ export default function SignInScreen() {
     )
   }
 
-  const filled =
-    method === 'password' ? email.trim() !== '' && password !== '' : code.trim() !== ''
+  const filled = method === 'password' ? email.trim() !== '' && password !== '' : code.trim() !== ''
 
+  const ready = filled && check.state === 'ok' && online && !busy
+
+  // From the button or the keyboard, only once the server is checked.
   const submit = async () => {
+    if (!ready) return
+
     let credentials
     if (method === 'password') {
       credentials = { kind: 'password' as const, email, password }
@@ -170,12 +174,7 @@ export default function SignInScreen() {
 
         {error && <Banner tone="danger" text={error} />}
 
-        <Button
-          label="Sign in"
-          busy={busy}
-          disabled={!filled || check.state !== 'ok' || !online}
-          onPress={() => void submit()}
-        />
+        <Button label="Sign in" busy={busy} disabled={!ready} onPress={() => void submit()} />
         <Text variant="small" color="mutedForeground">
           Signing in makes a key for this account that only your fingerprint, face or screen lock
           unlocks, for the actions that need you to confirm them on this phone.

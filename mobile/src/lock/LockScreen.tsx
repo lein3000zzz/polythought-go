@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Linking, StyleSheet, View } from 'react-native'
+import { BackHandler, Keyboard, Linking, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { Button } from '@/components/Button'
@@ -34,6 +34,16 @@ export function LockScreen({
     void ask()
   }, [ask])
 
+  // The keyboard and the back button are the lock's, not the hidden page's beneath.
+  useEffect(() => {
+    Keyboard.dismiss()
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      BackHandler.exitApp()
+      return true
+    })
+    return () => sub.remove()
+  }, [])
+
   return (
     <SafeAreaView style={[styles.fill, { backgroundColor: colors.background }]}>
       <View style={styles.content}>
@@ -44,9 +54,9 @@ export function LockScreen({
         {state === 'no-screen-lock' ? (
           <>
             <Text style={styles.center}>
-              This phone has no screen lock, so the app cannot lock itself: anyone who can open
-              the phone can open the app. Set a fingerprint, face, PIN or pattern in Android
-              Settings, Security.
+              This phone has no screen lock, so the app cannot lock itself: anyone who can open the
+              phone can open the app. Set a fingerprint, face, PIN or pattern in Android Settings,
+              Security.
             </Text>
             <Button
               label="Open Android settings"

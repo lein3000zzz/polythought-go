@@ -25,8 +25,8 @@ export default function ScanScreen() {
     return (
       <Screen>
         <Text>
-          The app reads the QR code with the camera, and does nothing else with it: no picture
-          is kept.
+          The app reads the QR code with the camera, and does nothing else with it: no picture is
+          kept.
         </Text>
         {permission.canAskAgain ? (
           <Button
@@ -39,7 +39,11 @@ export default function ScanScreen() {
             Polythought, Permissions, or type the address instead.
           </Text>
         )}
-        <Button label="Type the address" variant="secondary" onPress={() => router.replace('/add')} />
+        <Button
+          label="Type the address"
+          variant="secondary"
+          onPress={() => router.replace('/add')}
+        />
       </Screen>
     )
   }
@@ -76,7 +80,11 @@ export default function ScanScreen() {
         ) : (
           <Banner text="Point the camera at the QR code in Settings, Devices." />
         )}
-        <Button label="Type the address" variant="secondary" onPress={() => router.replace('/add')} />
+        <Button
+          label="Type the address"
+          variant="secondary"
+          onPress={() => router.replace('/add')}
+        />
       </View>
     </View>
   )

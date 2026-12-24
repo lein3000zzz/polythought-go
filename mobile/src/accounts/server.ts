@@ -188,11 +188,7 @@ const codeAlphabet = /^[0-9A-HJKMNP-TV-Z]{12}$/
  * and L read as the digits they look like, as the server reads it.
  */
 export function parsePairingCode(input: string): Parsed<string> {
-  const code = input
-    .toUpperCase()
-    .replace(/[\s-]/g, '')
-    .replace(/O/g, '0')
-    .replace(/[IL]/g, '1')
+  const code = input.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1')
 
   if (!codeAlphabet.test(code)) {
     return fail('A pairing code is 12 letters and digits, such as ABCD-EFGH-JKMN.')

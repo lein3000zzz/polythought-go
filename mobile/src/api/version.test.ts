@@ -1,7 +1,12 @@
-import { fakeServer, json } from '@/test/server'
+import { apiError, fakeServer, json } from '@/test/server'
 
 import { NetworkError } from './errors'
-import { appCompatibility, checkServer, compatibilityProblem, IncompatibleServerError } from './version'
+import {
+  appCompatibility,
+  checkServer,
+  compatibilityProblem,
+  IncompatibleServerError,
+} from './version'
 
 describe('compatibilityProblem', () => {
   it('takes a server at the app’s level', () => {
@@ -46,6 +51,7 @@ describe('checkServer', () => {
 
   it('refuses a server from before the app', async () => {
     const server = fakeServer()
+    server.on('GET /version', () => apiError(404, 'not_found'))
 
     await expect(checkServer(server.origin, server.fetch)).rejects.toThrow(
       /older than this app works with/,

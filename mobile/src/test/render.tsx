@@ -1,13 +1,14 @@
 import type { PersistedClient, Persister } from '@tanstack/query-persist-client-core'
-import { render } from '@testing-library/react-native'
-import type { ReactElement } from 'react'
-import { Alert, type AlertButton } from 'react-native'
+import { render, screen, userEvent } from '@testing-library/react-native'
+import Constants from 'expo-constants'
+import type { ReactElement, ReactNode } from 'react'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
-import { AccountsProvider } from '@/accounts/AccountsProvider'
+import { AccountsProvider, useAccounts } from '@/accounts/AccountsProvider'
 import { AccountManager } from '@/accounts/manager'
 import { accountStore, type Account } from '@/accounts/store'
 import { AccountDataProvider } from '@/api/AccountData'
+import { AskProvider } from '@/components/Ask'
 import { LockProvider } from '@/lock/LockProvider'
 
 import { mockKeystore } from './mocks'
@@ -52,19 +53,54 @@ export function memoryPersister(start?: PersistedClient) {
   return persister
 }
 
-const surround = (manager: AccountManager, account: Account | undefined, ui: ReactElement, persister: Persister) => (
-  <SafeAreaProvider
-    initialMetrics={{ frame: { x: 0, y: 0, width: 400, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}
-  >
-    <AccountsProvider manager={manager}>
-      <LockProvider enabled={false}>
-        <AccountDataProvider account={account} persisterFor={() => persister} liveEvents={false}>
-          {ui}
-        </AccountDataProvider>
-      </LockProvider>
-    </AccountsProvider>
-  </SafeAreaProvider>
-)
+const metrics = {
+  frame: { x: 0, y: 0, width: 400, height: 800 },
+  insets: { top: 0, left: 0, right: 0, bottom: 0 },
+}
+
+// The account in use, signed in, as the root layout gives it to the screens.
+function Signed({
+  persisterFor,
+  children,
+}: {
+  persisterFor: (id: string) => Persister
+  children: ReactNode
+}) {
+  const { active } = useAccounts()
+  const account = active && !active.signedOut ? active : undefined
+
+  return (
+    <AccountDataProvider account={account} persisterFor={persisterFor} liveEvents={false}>
+      {children}
+    </AccountDataProvider>
+  )
+}
+
+/** Renders a screen among what the root layout puts around it, the lock open. */
+export async function renderWith(
+  manager: AccountManager,
+  ui: ReactElement,
+  persisterFor: (id: string) => Persister,
+) {
+  const result = await render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <AccountsProvider manager={manager}>
+        <LockProvider enabled={false}>
+          <AskProvider>
+            <Signed persisterFor={persisterFor}>{ui}</Signed>
+          </AskProvider>
+        </LockProvider>
+      </AccountsProvider>
+    </SafeAreaProvider>,
+  )
+  return { ...result, manager }
+}
+
+export const freshTokens = (n = 1) => ({
+  accessToken: `pd_${n}`,
+  refreshToken: `pdr_${n}`,
+  expiresAt: Date.now() + 3_600_000,
+})
 
 /** Renders a screen as the signed-in account sees it, talking to a fake server. */
 export async function renderSignedIn(
@@ -74,28 +110,48 @@ export async function renderSignedIn(
 ) {
   const manager = newManager(server.fetch)
   mockKeystore.add(account.keyAlias)
-  await manager.add(account, {
-    accessToken: 'pd_1',
-    refreshToken: 'pdr_1',
-    expiresAt: Date.now() + 3_600_000,
-  })
+  await manager.add(account, freshTokens())
 
-  const result = await render(surround(manager, manager.getState().active, ui, persister))
-  return { ...result, manager }
+  return renderWith(manager, ui, () => persister)
 }
 
 /** Renders a screen with no account signed in, as when adding the first. */
 export async function renderSignedOut(ui: ReactElement, manager = newManager()) {
   await manager.load()
-  const result = await render(surround(manager, undefined, ui, memoryPersister()))
-  return { ...result, manager }
+  return renderWith(manager, ui, () => memoryPersister())
 }
 
-/** Answers the next alert by pressing the button with this text. */
-export function answerAlert(text: string) {
-  return jest.spyOn(Alert, 'alert').mockImplementationOnce((_title, _message, buttons) => {
-    const button = (buttons as AlertButton[] | undefined)?.find((b) => b.text === text)
-    if (!button) throw new Error(`no button "${text}" in the alert`)
-    button.onPress?.()
-  })
+/** A cache as the phone kept it, its data fetched at `at`. */
+export function keptCache(at: number, data: [readonly unknown[], unknown][]): PersistedClient {
+  return {
+    timestamp: at,
+    buster: Constants.expoConfig?.version ?? 'dev',
+    clientState: {
+      mutations: [],
+      queries: data.map(([queryKey, value]) => ({
+        queryKey: [...queryKey],
+        queryHash: JSON.stringify(queryKey),
+        dehydratedAt: at,
+        state: {
+          data: value,
+          dataUpdatedAt: at,
+          dataUpdateCount: 1,
+          error: null,
+          errorUpdateCount: 0,
+          errorUpdatedAt: 0,
+          fetchFailureCount: 0,
+          fetchFailureReason: null,
+          fetchMeta: null,
+          isInvalidated: false,
+          status: 'success',
+          fetchStatus: 'idle',
+        },
+      })),
+    },
+  }
+}
+
+/** Presses a button, by the name a screen reader says. */
+export async function press(name: string | RegExp, role = 'button') {
+  await userEvent.setup().press(await screen.findByRole(role as 'button', { name }))
 }

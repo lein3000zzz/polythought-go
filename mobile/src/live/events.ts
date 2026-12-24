@@ -38,7 +38,9 @@ export class EventStreamParser {
   private line(line: string): LiveEvent | undefined {
     if (line === '') {
       const e =
-        this.data.length > 0 ? { event: this.event || 'message', data: this.data.join('\n') } : undefined
+        this.data.length > 0
+          ? { event: this.event || 'message', data: this.data.join('\n') }
+          : undefined
       this.event = ''
       this.data = []
       return e
@@ -61,7 +63,12 @@ export class EventStreamParser {
 function workflowOf(data: string): string | undefined {
   try {
     const v: unknown = JSON.parse(data)
-    if (typeof v === 'object' && v !== null && 'workflowId' in v && typeof v.workflowId === 'string') {
+    if (
+      typeof v === 'object' &&
+      v !== null &&
+      'workflowId' in v &&
+      typeof v.workflowId === 'string'
+    ) {
       return v.workflowId
     }
   } catch {

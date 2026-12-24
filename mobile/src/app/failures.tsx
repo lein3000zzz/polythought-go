@@ -8,8 +8,8 @@ export default function FailuresScreen() {
     <Screen>
       <Card title="Failed runs">
         <Text>
-          A list of the runs that failed comes in a later version of the app. Each workflow’s
-          page shows its recent runs, the failed ones with what went wrong.
+          A list of the runs that failed comes in a later version of the app. Each workflow’s page
+          shows its recent runs, the failed ones with what went wrong.
         </Text>
       </Card>
     </Screen>

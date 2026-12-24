@@ -16,9 +16,10 @@ export function lockAfterLabel(minutes: LockAfter): string {
 
 /**
  * Whether the app locks as it comes back: it went to the background at `leftAt`, and
- * was away at least the chosen time. Never having left, it stays as it is.
+ * was away at least the chosen time. Never having left, it stays as it is. A clock set
+ * back meanwhile says nothing of how long it was, so it locks.
  */
-export function shouldLock(leftAt: number | null, now: number, after: LockAfter): boolean {
+export function shouldLock(leftAt: number | null, now: number, after: number): boolean {
   if (leftAt === null) return false
-  return now - leftAt >= after * 60_000
+  return now < leftAt || now - leftAt >= after * 60_000
 }

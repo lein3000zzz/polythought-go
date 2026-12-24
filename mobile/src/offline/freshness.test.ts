@@ -18,10 +18,10 @@ describe('freshness', () => {
     })
   })
 
-  it('marks it too when the server could not be reached', () => {
+  it('marks it too when the last update failed', () => {
     const f = freshness({ online: true, updatedAt: earlier, failed: true, now })
     expect(f.kind).toBe('stale')
-    expect(f.kind !== 'live' && f.text).toMatch(/^The server could not be reached\. Showing data as of/)
+    expect(f.kind !== 'live' && f.text).toMatch(/^The last update failed\. Showing data as of/)
   })
 
   it('says when nothing was kept to show', () => {

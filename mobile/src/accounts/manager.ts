@@ -15,6 +15,8 @@ export type ManagerDeps = {
 
 export type AccountsState = {
   loaded: boolean
+  /** The phone's storage could not be read: load() tries again. */
+  failed: boolean
   accounts: Account[]
   active: Account | undefined
 }
@@ -35,7 +37,12 @@ export class AccountManager {
   private readonly deps: ManagerDeps
   private readonly sessions = new Map<string, Session>()
   private readonly listeners = new Set<() => void>()
-  private state: AccountsState = { loaded: false, accounts: [], active: undefined }
+  private state: AccountsState = {
+    loaded: false,
+    failed: false,
+    accounts: [],
+    active: undefined,
+  }
   // Changes one after another, so two never save over each other.
   private queue: Promise<unknown> = Promise.resolve()
 
@@ -54,9 +61,15 @@ export class AccountManager {
 
   async load(): Promise<void> {
     await this.serial(async () => {
-      const accounts = await this.deps.store.accounts()
-      const activeId = await this.deps.store.activeId()
-      this.set(accounts, activeId)
+      try {
+        const accounts = await this.deps.store.accounts()
+        const activeId = await this.deps.store.activeId()
+        this.set(accounts, activeId)
+      } catch {
+        // Not taken for a phone with no accounts, which the next one added would make true.
+        this.state = { ...this.state, failed: true }
+        for (const l of this.listeners) l()
+      }
     })
   }
 
@@ -67,7 +80,7 @@ export class AccountManager {
       s = new Session({
         server: account.server,
         loadTokens: () => this.deps.store.tokens(account.id),
-        saveTokens: (t) => this.deps.store.saveTokens(account.id, t),
+        saveTokens: (t) => this.saveTokens(account.id, t),
         onSignedOut: (reason) => void this.markSignedOut(account.id, reason),
         fetch: this.deps.fetch,
         now: this.deps.now,
@@ -78,9 +91,17 @@ export class AccountManager {
     return s
   }
 
+  /** Stores a session's tokens, but never those of an account the phone forgot meanwhile. */
+  private async saveTokens(id: string, tokens: Tokens): Promise<void> {
+    await this.serial(async () => {
+      if (!this.state.accounts.some((a) => a.id === id && !a.signedOut)) return
+      await this.deps.store.saveTokens(id, tokens)
+    })
+  }
+
   /**
    * Adds an account just signed in, and uses it. One of the same user on the same server
-   * is replaced, signed out there first if it was still signed in.
+   * is replaced, signed out there if it was still signed in.
    */
   async add(account: Account, tokens: Tokens): Promise<void> {
     const old = this.state.accounts.find(
@@ -90,7 +111,6 @@ export class AccountManager {
         a.userId !== undefined &&
         a.userId === account.userId,
     )
-    if (old) await this.signOut(old.id, { force: true })
 
     await this.serial(async () => {
       await this.deps.store.saveTokens(account.id, tokens)
@@ -100,6 +120,8 @@ export class AccountManager {
       await this.deps.store.setActiveId(account.id)
       this.set(accounts, account.id)
     })
+
+    if (old) await this.signOut(old.id, { force: true })
   }
 
   async switchTo(id: string): Promise<void> {
@@ -184,6 +206,7 @@ export class AccountManager {
   }
 
   private async dropSecrets(account: Account) {
+    this.sessions.get(account.id)?.close()
     this.sessions.delete(account.id)
     await this.deps.store.deleteTokens(account.id)
     await this.deps.deleteKey(account.keyAlias).catch(() => undefined)
@@ -192,7 +215,7 @@ export class AccountManager {
 
   private set(accounts: Account[], activeId: string | null) {
     const active = accounts.find((a) => a.id === activeId) ?? accounts[0]
-    this.state = { loaded: true, accounts, active }
+    this.state = { loaded: true, failed: false, accounts, active }
     for (const l of this.listeners) l()
   }
 

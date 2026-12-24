@@ -9,8 +9,7 @@ type DeviceTokens = components['schemas']['DeviceTokens']
 type User = components['schemas']['User']
 
 export type Credentials =
-  | { kind: 'password'; email: string; password: string }
-  | { kind: 'code'; code: string }
+  { kind: 'password'; email: string; password: string } | { kind: 'code'; code: string }
 
 export type SignInDeps = {
   /** Makes a signing key under the alias, giving its public key: SPKI DER in base64. */
@@ -71,7 +70,11 @@ export async function signIn(
 
   let issued: DeviceTokens
   try {
-    issued = await postJSON<DeviceTokens>(fetchImpl, `${server.origin}/api/v1/devices/${path}`, body)
+    issued = await postJSON<DeviceTokens>(
+      fetchImpl,
+      `${server.origin}/api/v1/devices/${path}`,
+      body,
+    )
   } catch (e) {
     await deps.deleteKey(keyAlias).catch(() => undefined)
     throw e

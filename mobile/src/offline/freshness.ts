@@ -1,8 +1,6 @@
 /** What a screen says of how current its data is. */
 export type Freshness =
-  | { kind: 'live' }
-  | { kind: 'stale'; text: string }
-  | { kind: 'none'; text: string }
+  { kind: 'live' } | { kind: 'stale'; text: string } | { kind: 'none'; text: string }
 
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const dayAndTime = new Intl.DateTimeFormat(undefined, {
@@ -19,7 +17,7 @@ export function formatAsOf(at: number, now: number): string {
 }
 
 /**
- * How current a screen's data is. Offline, or when the server could not be reached, it
+ * How current a screen's data is. Offline, or when the last try to fetch it failed, it
  * shows what it had, marked with when it was fetched; with nothing kept, it says so.
  */
 export function freshness({
@@ -37,7 +35,7 @@ export function freshness({
 }): Freshness {
   if (online && !failed) return { kind: 'live' }
 
-  const why = online ? 'The server could not be reached.' : 'You are offline.'
+  const why = online ? 'The last update failed.' : 'You are offline.'
 
   if (updatedAt === 0) return { kind: 'none', text: `${why} Nothing is saved to show yet.` }
 

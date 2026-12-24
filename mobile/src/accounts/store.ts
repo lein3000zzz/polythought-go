@@ -77,7 +77,8 @@ function isTokens(v: unknown): v is Tokens {
   return (
     typeof t.accessToken === 'string' &&
     typeof t.refreshToken === 'string' &&
-    typeof t.expiresAt === 'number'
+    typeof t.expiresAt === 'number' &&
+    (t.refreshSent === undefined || t.refreshSent === true)
   )
 }
 

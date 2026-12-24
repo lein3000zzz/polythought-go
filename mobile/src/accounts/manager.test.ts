@@ -148,7 +148,11 @@ describe('AccountManager', () => {
     const server = fakeServer('https://one.example.com')
     server.on('GET /me', () => apiError(401, 'unauthenticated'))
     server.on('POST /devices/refresh', () =>
-      apiError(401, 'unauthenticated', 'the refresh token was used already, so the phone was signed out'),
+      apiError(
+        401,
+        'unauthenticated',
+        'the refresh token was used already, so the phone was signed out',
+      ),
     )
     const { manager, dropped } = setup(server.fetch)
     const a = account('a', server.origin)
@@ -184,6 +188,53 @@ describe('AccountManager', () => {
     await manager.add(account('new', server.origin, { userId: 'u1' }), tokens(2))
 
     expect(manager.getState().accounts.map((x) => x.id)).toEqual(['new'])
-    expect(server.log).toEqual([{ method: 'DELETE', path: '/me/devices/device-old', token: 'pd_1' }])
+    expect(server.log).toEqual([
+      { method: 'DELETE', path: '/me/devices/device-old', token: 'pd_1' },
+    ])
+  })
+
+  it('never stores tokens of an account forgotten while they were on their way', async () => {
+    const server = fakeServer('https://one.example.com')
+    let answer = () => {}
+    let sent = () => {}
+    const asked = new Promise<void>((r) => {
+      sent = r
+    })
+    server.on('GET /version', () => json({ version: '0.2.0', compatibility: 1 }))
+    server.on('POST /devices/refresh', async () => {
+      await new Promise<void>((r) => {
+        answer = r
+        sent()
+      })
+      return json({ accessToken: 'pd_2', refreshToken: 'pdr_2', expiresIn: 3600 })
+    })
+    const { manager } = setup(server.fetch)
+    await manager.add(account('a', server.origin), tokens(1))
+    const session = manager.session(manager.getState().active!)
+    const refreshing = session.refresh().catch(() => undefined)
+    await asked
+
+    await manager.markSignedOut('a', 'revoked')
+    answer()
+    await refreshing
+
+    expect(mockSecureValues.has('account.a.tokens')).toBe(false)
+    await expect(session.request(`${server.origin}/api/v1/me`)).rejects.toMatchObject({
+      name: 'SignedOutError',
+    })
+  })
+
+  it('does not take storage it cannot read for a phone with no accounts', async () => {
+    const { manager } = setup()
+    await manager.add(account('a', 'https://one.example.com'), tokens(1))
+
+    const again = setup().manager
+    jest.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error('keystore busy'))
+    await again.load()
+    expect(again.getState()).toMatchObject({ loaded: false, failed: true })
+
+    await again.load()
+    expect(again.getState()).toMatchObject({ loaded: true, failed: false })
+    expect(again.getState().active?.id).toBe('a')
   })
 })
