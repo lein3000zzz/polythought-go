@@ -270,6 +270,11 @@ MOBILE_GRADLE := EXPO_NO_TELEMETRY=1 ./gradlew --console=plain -Dorg.gradle.jvma
 MOBILE_APKS   := mobile/android/app/build/outputs/apk
 # Signed with the debug key, which anyone has: its name says so, so nobody takes it for a release.
 MOBILE_APK    := $(MOBILE_APKS)/polythought-debug-key.apk
+# A release's, before it is signed: nothing installs it.
+MOBILE_UNSIGNED := $(MOBILE_APKS)/polythought-unsigned.apk
+# As app.config.ts reads it: v1.2.3 is 1.2.3, and none is this checkout's own.
+MOBILE_VERSION = $(or $(patsubst v%,%,$(POLYTHOUGHT_APP_VERSION)),0.0.0-dev)
+MOBILE_SDK    := test -d "$$ANDROID_HOME" || { echo "ANDROID_HOME is not the Android SDK's directory: see mobile/README.md"; exit 1; }
 
 .PHONY: mobile-install
 mobile-install: ## Install the Android app's dependencies
@@ -285,11 +290,22 @@ mobile-check: ## Android app typecheck, lint, format, API types up to date, test
 
 .PHONY: mobile-build
 mobile-build: ## Generate mobile/android, test the native modules and build an APK to try on a phone, signed with the debug key
-	@test -d "$$ANDROID_HOME" || { echo "ANDROID_HOME is not the Android SDK's directory: see mobile/README.md"; exit 1; }
-	CI=1 EXPO_NO_TELEMETRY=1 $(PNPM) --dir mobile native
-	cd mobile/android && $(MOBILE_GRADLE) -PreactNativeArchitectures=$(MOBILE_ABIS) \
+	@$(MOBILE_SDK)
+	CI=1 EXPO_NO_TELEMETRY=1 POLYTHOUGHT_APP_RELEASE= $(PNPM) --dir mobile native
+	cd mobile/android && POLYTHOUGHT_APP_RELEASE= $(MOBILE_GRADLE) -PreactNativeArchitectures=$(MOBILE_ABIS) \
 		:device-key:testDebugUnitTest :http-client:testDebugUnitTest :qr-scanner:testDebugUnitTest :app:assembleRelease
-	$(MAKE) --no-print-directory mobile-dependencies mobile-apk
+	$(MAKE) --no-print-directory mobile-dependencies
+	mobile/scripts/check-apk.sh $(MOBILE_APKS)/release/app-release.apk "$(MOBILE_VERSION)-debug-key" debug
+	cp $(MOBILE_APKS)/release/app-release.apk $(MOBILE_APK)
+
+.PHONY: mobile-release
+mobile-release: ## Build the APK of a release (POLYTHOUGHT_APP_VERSION, such as v1.2.3), unsigned, for mobile/scripts/sign-apk.sh
+	@$(MOBILE_SDK)
+	CI=1 EXPO_NO_TELEMETRY=1 POLYTHOUGHT_APP_RELEASE=1 $(PNPM) --dir mobile native
+	cd mobile/android && POLYTHOUGHT_APP_RELEASE=1 $(MOBILE_GRADLE) -PreactNativeArchitectures=$(MOBILE_ABIS) :app:assembleRelease
+	$(MAKE) --no-print-directory mobile-dependencies
+	mobile/scripts/check-apk.sh $(MOBILE_APKS)/release/app-release-unsigned.apk "$(MOBILE_VERSION)" none
+	cp $(MOBILE_APKS)/release/app-release-unsigned.apk $(MOBILE_UNSIGNED)
 
 # Google's packages that report usage, or pull in ones that do.
 MOBILE_REFUSED := com\.google\.(mlkit|firebase|android\.(gms|play|datatransport))
@@ -301,20 +317,6 @@ mobile-dependencies: ## Fail if the Android app would ship ML Kit, Play services
 	@grep -q 'com\.google\.zxing:core' mobile/android/build/dependencies.txt
 	@if grep -E '$(MOBILE_REFUSED)' mobile/android/build/dependencies.txt; then \
 		echo "the app would ship the packages above, which report to Google"; exit 1; fi
-
-.PHONY: mobile-apk
-mobile-apk: ## Fail if the APK cannot run by itself, can be debugged, or is not signed with the debug key; then name it (after mobile-build)
-	@apk=$(MOBILE_APKS)/release/app-release.apk; tools="$$(ls -d "$$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"; \
-	unzip -l "$$apk" | grep -q ' assets/index\.android\.bundle$$' \
-		|| { echo "$$apk has no JavaScript in it: it would run only next to Metro"; exit 1; }; \
-	badging="$$("$${tools}aapt2" dump badging "$$apk")" || exit 1; \
-	if echo "$$badging" | grep -q '^application-debuggable'; then \
-		echo "$$apk can be debugged: anyone with a cable could read its requests"; exit 1; fi; \
-	echo "$$badging" | grep -q "versionName='[^']*-debug-key'" \
-		|| { echo "$$apk does not say in its version that it is signed with the debug key"; exit 1; }; \
-	"$${tools}apksigner" verify --print-certs "$$apk" | grep -q 'CN=Android Debug' \
-		|| { echo "$$apk is not signed with the debug key, as its name says"; exit 1; }; \
-	cp "$$apk" $(MOBILE_APK) && echo "built $(MOBILE_APK)"
 
 ## Docs site (docs/, needs Node 26 and pnpm)
 
