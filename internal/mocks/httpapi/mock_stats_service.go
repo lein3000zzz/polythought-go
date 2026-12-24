@@ -51,8 +51,8 @@ func (_m *MockStatsService) EXPECT() *MockStatsService_Expecter {
 }
 
 // Instance provides a mock function for the type MockStatsService
-func (_mock *MockStatsService) Instance(ctx context.Context, p auth.Principal) (stats.Instance, error) {
-	ret := _mock.Called(ctx, p)
+func (_mock *MockStatsService) Instance(ctx context.Context, p auth.Principal, zone string) (stats.Instance, error) {
+	ret := _mock.Called(ctx, p, zone)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Instance")
@@ -60,16 +60,16 @@ func (_mock *MockStatsService) Instance(ctx context.Context, p auth.Principal) (
 
 	var r0 stats.Instance
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal) (stats.Instance, error)); ok {
-		return returnFunc(ctx, p)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, string) (stats.Instance, error)); ok {
+		return returnFunc(ctx, p, zone)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal) stats.Instance); ok {
-		r0 = returnFunc(ctx, p)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, string) stats.Instance); ok {
+		r0 = returnFunc(ctx, p, zone)
 	} else {
 		r0 = ret.Get(0).(stats.Instance)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal) error); ok {
-		r1 = returnFunc(ctx, p)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, string) error); ok {
+		r1 = returnFunc(ctx, p, zone)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -84,11 +84,12 @@ type MockStatsService_Instance_Call struct {
 // Instance is a helper method to define mock.On call
 //   - ctx context.Context
 //   - p auth.Principal
-func (_e *MockStatsService_Expecter) Instance(ctx any, p any) *MockStatsService_Instance_Call {
-	return &MockStatsService_Instance_Call{Call: _e.mock.On("Instance", ctx, p)}
+//   - zone string
+func (_e *MockStatsService_Expecter) Instance(ctx any, p any, zone any) *MockStatsService_Instance_Call {
+	return &MockStatsService_Instance_Call{Call: _e.mock.On("Instance", ctx, p, zone)}
 }
 
-func (_c *MockStatsService_Instance_Call) Run(run func(ctx context.Context, p auth.Principal)) *MockStatsService_Instance_Call {
+func (_c *MockStatsService_Instance_Call) Run(run func(ctx context.Context, p auth.Principal, zone string)) *MockStatsService_Instance_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -98,9 +99,14 @@ func (_c *MockStatsService_Instance_Call) Run(run func(ctx context.Context, p au
 		if args[1] != nil {
 			arg1 = args[1].(auth.Principal)
 		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -111,14 +117,14 @@ func (_c *MockStatsService_Instance_Call) Return(instance stats.Instance, err er
 	return _c
 }
 
-func (_c *MockStatsService_Instance_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal) (stats.Instance, error)) *MockStatsService_Instance_Call {
+func (_c *MockStatsService_Instance_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, zone string) (stats.Instance, error)) *MockStatsService_Instance_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // Overview provides a mock function for the type MockStatsService
-func (_mock *MockStatsService) Overview(ctx context.Context, p auth.Principal) (stats.Overview, error) {
-	ret := _mock.Called(ctx, p)
+func (_mock *MockStatsService) Overview(ctx context.Context, p auth.Principal, zone string) (stats.Overview, error) {
+	ret := _mock.Called(ctx, p, zone)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Overview")
@@ -126,16 +132,16 @@ func (_mock *MockStatsService) Overview(ctx context.Context, p auth.Principal) (
 
 	var r0 stats.Overview
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal) (stats.Overview, error)); ok {
-		return returnFunc(ctx, p)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, string) (stats.Overview, error)); ok {
+		return returnFunc(ctx, p, zone)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal) stats.Overview); ok {
-		r0 = returnFunc(ctx, p)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, string) stats.Overview); ok {
+		r0 = returnFunc(ctx, p, zone)
 	} else {
 		r0 = ret.Get(0).(stats.Overview)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal) error); ok {
-		r1 = returnFunc(ctx, p)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, string) error); ok {
+		r1 = returnFunc(ctx, p, zone)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -150,11 +156,12 @@ type MockStatsService_Overview_Call struct {
 // Overview is a helper method to define mock.On call
 //   - ctx context.Context
 //   - p auth.Principal
-func (_e *MockStatsService_Expecter) Overview(ctx any, p any) *MockStatsService_Overview_Call {
-	return &MockStatsService_Overview_Call{Call: _e.mock.On("Overview", ctx, p)}
+//   - zone string
+func (_e *MockStatsService_Expecter) Overview(ctx any, p any, zone any) *MockStatsService_Overview_Call {
+	return &MockStatsService_Overview_Call{Call: _e.mock.On("Overview", ctx, p, zone)}
 }
 
-func (_c *MockStatsService_Overview_Call) Run(run func(ctx context.Context, p auth.Principal)) *MockStatsService_Overview_Call {
+func (_c *MockStatsService_Overview_Call) Run(run func(ctx context.Context, p auth.Principal, zone string)) *MockStatsService_Overview_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -164,9 +171,14 @@ func (_c *MockStatsService_Overview_Call) Run(run func(ctx context.Context, p au
 		if args[1] != nil {
 			arg1 = args[1].(auth.Principal)
 		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -177,14 +189,14 @@ func (_c *MockStatsService_Overview_Call) Return(overview stats.Overview, err er
 	return _c
 }
 
-func (_c *MockStatsService_Overview_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal) (stats.Overview, error)) *MockStatsService_Overview_Call {
+func (_c *MockStatsService_Overview_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, zone string) (stats.Overview, error)) *MockStatsService_Overview_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // OverviewOf provides a mock function for the type MockStatsService
-func (_mock *MockStatsService) OverviewOf(ctx context.Context, p auth.Principal, id domain.UserID) (domain.User, stats.Overview, error) {
-	ret := _mock.Called(ctx, p, id)
+func (_mock *MockStatsService) OverviewOf(ctx context.Context, p auth.Principal, id domain.UserID, zone string) (domain.User, stats.Overview, error) {
+	ret := _mock.Called(ctx, p, id, zone)
 
 	if len(ret) == 0 {
 		panic("no return value specified for OverviewOf")
@@ -193,21 +205,21 @@ func (_mock *MockStatsService) OverviewOf(ctx context.Context, p auth.Principal,
 	var r0 domain.User
 	var r1 stats.Overview
 	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.UserID) (domain.User, stats.Overview, error)); ok {
-		return returnFunc(ctx, p, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.UserID, string) (domain.User, stats.Overview, error)); ok {
+		return returnFunc(ctx, p, id, zone)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.UserID) domain.User); ok {
-		r0 = returnFunc(ctx, p, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, auth.Principal, domain.UserID, string) domain.User); ok {
+		r0 = returnFunc(ctx, p, id, zone)
 	} else {
 		r0 = ret.Get(0).(domain.User)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.UserID) stats.Overview); ok {
-		r1 = returnFunc(ctx, p, id)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, auth.Principal, domain.UserID, string) stats.Overview); ok {
+		r1 = returnFunc(ctx, p, id, zone)
 	} else {
 		r1 = ret.Get(1).(stats.Overview)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, auth.Principal, domain.UserID) error); ok {
-		r2 = returnFunc(ctx, p, id)
+	if returnFunc, ok := ret.Get(2).(func(context.Context, auth.Principal, domain.UserID, string) error); ok {
+		r2 = returnFunc(ctx, p, id, zone)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -223,11 +235,12 @@ type MockStatsService_OverviewOf_Call struct {
 //   - ctx context.Context
 //   - p auth.Principal
 //   - id domain.UserID
-func (_e *MockStatsService_Expecter) OverviewOf(ctx any, p any, id any) *MockStatsService_OverviewOf_Call {
-	return &MockStatsService_OverviewOf_Call{Call: _e.mock.On("OverviewOf", ctx, p, id)}
+//   - zone string
+func (_e *MockStatsService_Expecter) OverviewOf(ctx any, p any, id any, zone any) *MockStatsService_OverviewOf_Call {
+	return &MockStatsService_OverviewOf_Call{Call: _e.mock.On("OverviewOf", ctx, p, id, zone)}
 }
 
-func (_c *MockStatsService_OverviewOf_Call) Run(run func(ctx context.Context, p auth.Principal, id domain.UserID)) *MockStatsService_OverviewOf_Call {
+func (_c *MockStatsService_OverviewOf_Call) Run(run func(ctx context.Context, p auth.Principal, id domain.UserID, zone string)) *MockStatsService_OverviewOf_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -241,10 +254,15 @@ func (_c *MockStatsService_OverviewOf_Call) Run(run func(ctx context.Context, p 
 		if args[2] != nil {
 			arg2 = args[2].(domain.UserID)
 		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -255,7 +273,7 @@ func (_c *MockStatsService_OverviewOf_Call) Return(user domain.User, overview st
 	return _c
 }
 
-func (_c *MockStatsService_OverviewOf_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, id domain.UserID) (domain.User, stats.Overview, error)) *MockStatsService_OverviewOf_Call {
+func (_c *MockStatsService_OverviewOf_Call) RunAndReturn(run func(ctx context.Context, p auth.Principal, id domain.UserID, zone string) (domain.User, stats.Overview, error)) *MockStatsService_OverviewOf_Call {
 	_c.Call.Return(run)
 	return _c
 }

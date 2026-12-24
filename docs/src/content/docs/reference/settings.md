@@ -289,7 +289,7 @@ The most outcome tokens one market trigger may watch.
 
 ### Highest and lowest P&L, checked every
 
-How often each trading workflow's profit and loss is checked, to keep its highest and lowest for the dashboard. A peak between checks is missed, and a workflow holding a position with no price is skipped until it has one. Applies from the next check.
+How often each trading workflow's profit and loss is checked, to keep its highest and lowest for the dashboard, and what it was at midnight for today's profit. A peak between checks is missed, and a workflow holding a position with no price is skipped until it has one. Checked less than once an hour, today's profit is not known in most time zones. Applies from the next check.
 
 | | |
 |---|---|

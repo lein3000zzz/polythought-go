@@ -60,6 +60,7 @@ SHA-256 hash, so the database alone signs nobody in.
 | Tasks for agents | with their waiting execution: until answered, failed, or the node's timeout |
 | Agents' and tokens' confirmations | always, what was asked and how it was decided |
 | What nodes remember | each value until its expiry, swept every ten minutes |
+| Each trading workflow's profit, once a quarter of an hour, for today's | a day and a half |
 | Orders, fills and holdings | always, including those of deleted workflows' live trading |
 | The Config page's history, plugins' audit | always |
 

@@ -210,13 +210,15 @@ func (r *Ledger) OwnerTraderTotals(ctx context.Context, owner domain.UserID) ([]
 		Trader   string          `alias:"trader"`
 		Orders   int64           `alias:"orders"`
 		Volume   decimal.Decimal `alias:"volume"`
+		First    time.Time       `alias:"first"`
 	}
 
 	// On paper, since the account's reset, as TraderTotals has it for each workflow.
 	since := o.Mode.EQ(jet.String(string(domain.ModeLive))).OR(pa.ResetAt.IS_NULL()).OR(o.CreatedAt.GT_EQ(pa.ResetAt))
 
 	err = jet.SELECT(o.WorkflowID.AS("workflow"), o.Mode.AS("mode"), o.Trader.AS("trader"),
-		jet.COUNT(jet.DISTINCT(o.ID)).AS("orders"), jet.SUM(f.Dollars).AS("volume")).
+		jet.COUNT(jet.DISTINCT(o.ID)).AS("orders"), jet.SUM(f.Dollars).AS("volume"),
+		jet.MIN(jet.TimestampzExp(jet.COALESCE(f.FilledAt, o.CreatedAt))).AS("first")).
 		FROM(o.INNER_JOIN(f, f.OrderID.EQ(o.ID)).LEFT_JOIN(pa, pa.WorkflowID.EQ(o.WorkflowID))).
 		WHERE(o.OwnerID.EQ(jet.UUID(oid)).
 			AND(o.OrderType.NOT_EQ(jet.String(string(domain.OrderSettle)))).
@@ -234,6 +236,7 @@ func (r *Ledger) OwnerTraderTotals(ctx context.Context, owner domain.UserID) ([]
 		out[i] = domain.TraderTotal{
 			WorkflowID: domain.WorkflowID(row.Workflow.String()), Mode: domain.TradingMode(row.Mode),
 			Trader: domain.WalletAddress(row.Trader), Orders: int(row.Orders), Volume: row.Volume,
+			First: row.First.UTC(),
 		}
 	}
 

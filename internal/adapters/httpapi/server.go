@@ -422,7 +422,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 func (s *Server) routes() {
 	h := s.hertz
 
-	h.Use(s.limitBody(s.maxBody), s.observe, s.authenticate, s.checkOrigin, s.checkScope, s.checkPhone)
+	h.Use(noStore, s.limitBody(s.maxBody), s.observe, s.authenticate, s.checkOrigin, s.checkScope, s.checkPhone)
 	h.NoRoute(func(ctx context.Context, c *app.RequestContext) { s.fail(ctx, c, domain.ErrNotFound) })
 
 	h.GET("/healthz", s.health)

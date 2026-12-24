@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"time"
@@ -15,9 +16,9 @@ import (
 // StatsService is how the user's workflows are doing, together (D429), and for admins
 // every user's (D431).
 type StatsService interface {
-	Overview(ctx context.Context, p auth.Principal) (stats.Overview, error)
-	Instance(ctx context.Context, p auth.Principal) (stats.Instance, error)
-	OverviewOf(ctx context.Context, p auth.Principal, id domain.UserID) (domain.User, stats.Overview, error)
+	Overview(ctx context.Context, p auth.Principal, zone string) (stats.Overview, error)
+	Instance(ctx context.Context, p auth.Principal, zone string) (stats.Instance, error)
+	OverviewOf(ctx context.Context, p auth.Principal, id domain.UserID, zone string) (domain.User, stats.Overview, error)
 	Workflows(ctx context.Context, p auth.Principal) ([]stats.AdminWorkflow, time.Time, error)
 }
 
@@ -64,17 +65,41 @@ type extremeDTO struct {
 	At     time.Time `json:"at" format:"date-time"`
 } // @name PnLExtreme
 
+type todayDTO struct {
+	// Known is false where its profit as the day started was not kept, as on the first day
+	// after an upgrade or with the server off at midnight, or a position has no price now.
+	// Profit and From are absent then.
+	Known  bool   `json:"known"`
+	Profit string `json:"profit,omitempty" validate:"optional" example:"3.1"`
+	// From is when it counts from: the check closest to midnight, or its first order or its
+	// paper account's reset, if that was today.
+	From *time.Time `json:"from,omitempty" validate:"optional" format:"date-time"`
+} // @name TodayProfit
+
+type todayTotalDTO struct {
+	// Known is false when that of any of the workflows added up is not known. Profit is
+	// absent then.
+	Known   bool   `json:"known"`
+	Profit  string `json:"profit,omitempty" validate:"optional" example:"3.1"`
+	Unknown int    `json:"unknown"` // the workflows whose profit today is not known
+} // @name TodayTotal
+
 type workflowStatsDTO struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Active bool   `json:"active"`
+	// Mode is the mode it is set to trade in, before its first order too: live uses real
+	// money. None where it has no node that places orders.
+	Mode string `json:"mode" enums:"paper,live,none"`
 	// Trading is what it made in the mode it trades in now; absent until it has traded in it.
 	Trading *tradingResultDTO `json:"trading,omitempty" validate:"optional"`
 	// High and Low are its highest and lowest profit in that mode, with when, as sampled
 	// and as it stands now; on paper since its account's last reset (D430). With Trading.
 	High *extremeDTO `json:"high,omitempty" validate:"optional"`
 	Low  *extremeDTO `json:"low,omitempty" validate:"optional"`
-	Runs runStatsDTO `json:"runs"`
+	// Today is its profit now less its profit as the day started, in that mode. With Trading.
+	Today *todayDTO   `json:"today,omitempty" validate:"optional"`
+	Runs  runStatsDTO `json:"runs"`
 } // @name WorkflowStats
 
 type statsTotalsDTO struct {
@@ -88,6 +113,8 @@ type statsTotalsDTO struct {
 	Orders     int    `json:"orders"`
 	Wins       int    `json:"wins"`
 	Closed     int    `json:"closed"`
+	// Today adds up the workflows' profits today, since DayStart.
+	Today todayTotalDTO `json:"today"`
 } // @name StatsTotals
 
 type traderResultDTO struct {
@@ -118,6 +145,9 @@ type workflowsOverviewDTO struct {
 	Day  runCountsDTO `json:"day"`
 	Week runCountsDTO `json:"week"`
 	At   time.Time    `json:"at" format:"date-time"`
+	// DayStart is when today started: midnight in TimeZone, the one asked for.
+	DayStart time.Time `json:"dayStart" format:"date-time"`
+	TimeZone string    `json:"timeZone" example:"Europe/London"`
 } // @name WorkflowsOverview
 
 type userTotalsDTO struct {
@@ -142,6 +172,9 @@ type instanceStatsDTO struct {
 	Day   runCountsDTO   `json:"day"`
 	Week  runCountsDTO   `json:"week"`
 	At    time.Time      `json:"at" format:"date-time"`
+	// DayStart is when today started: midnight in TimeZone, the one asked for.
+	DayStart time.Time `json:"dayStart" format:"date-time"`
+	TimeZone string    `json:"timeZone" example:"Europe/London"`
 } // @name InstanceStats
 
 type userOverviewDTO struct {
@@ -158,6 +191,27 @@ func toTotals(t stats.Totals) statsTotalsDTO {
 	return statsTotalsDTO{
 		Workflows: t.Workflows, Profit: t.Profit.String(), Realized: t.Realized.String(), Unrealized: t.Unrealized.String(),
 		Positions: t.Positions, Unpriced: t.Unpriced, Volume: t.Volume.String(), Orders: t.Orders, Wins: t.Wins, Closed: t.Closed,
+		Today: toTodayTotal(t.Today),
+	}
+}
+
+func toTodayTotal(t stats.TodayTotal) todayTotalDTO {
+	out := todayTotalDTO{Known: t.Known(), Unknown: t.Unknown}
+	if out.Known {
+		out.Profit = t.Profit.String()
+	}
+
+	return out
+}
+
+func toToday(t *stats.Today) *todayDTO {
+	switch {
+	case t == nil:
+		return nil
+	case !t.Known:
+		return &todayDTO{}
+	default:
+		return &todayDTO{Known: true, Profit: t.Profit.String(), From: &t.From}
 	}
 }
 
@@ -166,6 +220,7 @@ func toOverviewDTO(o stats.Overview) workflowsOverviewDTO {
 		Workflows: make([]workflowStatsDTO, len(o.Workflows)),
 		Traders:   make([]traderResultDTO, len(o.Traders)),
 		Paper:     toTotals(o.Paper), Live: toTotals(o.Live), Day: toRunCounts(o.Day), Week: toRunCounts(o.Week), At: o.At,
+		DayStart: o.DayStart, TimeZone: o.Zone,
 	}
 
 	for i, t := range o.Traders {
@@ -178,7 +233,7 @@ func toOverviewDTO(o stats.Overview) workflowsOverviewDTO {
 
 	for i, w := range o.Workflows {
 		dto := workflowStatsDTO{
-			ID: string(w.ID), Name: w.Name, Active: w.Active,
+			ID: string(w.ID), Name: w.Name, Active: w.Active, Mode: cmp.Or(string(w.Mode), "none"),
 			Runs: runStatsDTO{Day: toRunCounts(w.Runs.Day), Week: toRunCounts(w.Runs.Week)},
 		}
 
@@ -193,7 +248,7 @@ func toOverviewDTO(o stats.Overview) workflowsOverviewDTO {
 			}
 		}
 
-		dto.High, dto.Low = toExtreme(w.High), toExtreme(w.Low)
+		dto.High, dto.Low, dto.Today = toExtreme(w.High), toExtreme(w.Low), toToday(w.Today)
 		out.Workflows[i] = dto
 	}
 
@@ -210,12 +265,14 @@ func toExtreme(e *stats.Extreme) *extremeDTO {
 
 // workflowsStats says how all the user's workflows are doing (D429): what each made
 // trading, in the mode it trades in now, and how its runs went lately, with the totals
-// on paper and live apart.
+// on paper and live apart, and what they made today.
 //
 //	@Summary	How the workflows are doing
 //	@ID			getWorkflowsStats
 //	@Tags		workflows
+//	@Param		tz	query		string	false	"The time zone whose midnight starts today, by its IANA name, such as Europe/London; UTC unless given"
 //	@Success	200	{object}	workflowsOverviewDTO
+//	@Failure	400	{object}	errorBody	"invalid_input: no such time zone"
 //	@Failure	401	{object}	errorBody	"unauthenticated"
 //	@Security	SessionCookie
 //	@Security	APIToken
@@ -223,7 +280,7 @@ func toExtreme(e *stats.Extreme) *extremeDTO {
 func (s *Server) workflowsStats(ctx context.Context, c *app.RequestContext) {
 	p, _ := principal(c)
 
-	o, err := s.stats.Overview(ctx, p)
+	o, err := s.stats.Overview(ctx, p, c.Query("tz"))
 	if err != nil {
 		s.fail(ctx, c, err)
 		return
@@ -238,7 +295,9 @@ func (s *Server) workflowsStats(ctx context.Context, c *app.RequestContext) {
 //	@Summary	How every user's workflows are doing
 //	@ID			getInstanceStats
 //	@Tags		admin
+//	@Param		tz	query		string	false	"The time zone whose midnight starts today, by its IANA name; UTC unless given"
 //	@Success	200	{object}	instanceStatsDTO
+//	@Failure	400	{object}	errorBody	"invalid_input: no such time zone"
 //	@Failure	401	{object}	errorBody	"unauthenticated"
 //	@Failure	403	{object}	errorBody	"not an admin"
 //	@Security	SessionCookie
@@ -247,7 +306,7 @@ func (s *Server) workflowsStats(ctx context.Context, c *app.RequestContext) {
 func (s *Server) instanceStats(ctx context.Context, c *app.RequestContext) {
 	p, _ := principal(c)
 
-	in, err := s.stats.Instance(ctx, p)
+	in, err := s.stats.Instance(ctx, p, c.Query("tz"))
 	if err != nil {
 		s.fail(ctx, c, err)
 		return
@@ -256,6 +315,7 @@ func (s *Server) instanceStats(ctx context.Context, c *app.RequestContext) {
 	out := instanceStatsDTO{
 		Users: make([]userTotalsDTO, len(in.Users)),
 		Paper: toTotals(in.Paper), Live: toTotals(in.Live), Day: toRunCounts(in.Day), Week: toRunCounts(in.Week), At: in.At,
+		DayStart: in.DayStart, TimeZone: in.Zone,
 	}
 
 	for i, t := range in.Users {
@@ -276,7 +336,9 @@ func (s *Server) instanceStats(ctx context.Context, c *app.RequestContext) {
 //	@ID			getUserStats
 //	@Tags		admin
 //	@Param		id	path		string	true	"the user's ID"
+//	@Param		tz	query		string	false	"The time zone whose midnight starts today, by its IANA name; UTC unless given"
 //	@Success	200	{object}	userOverviewDTO
+//	@Failure	400	{object}	errorBody	"invalid_input: no such time zone"
 //	@Failure	401	{object}	errorBody	"unauthenticated"
 //	@Failure	403	{object}	errorBody	"not an admin"
 //	@Failure	404	{object}	errorBody	"no such user"
@@ -286,7 +348,7 @@ func (s *Server) instanceStats(ctx context.Context, c *app.RequestContext) {
 func (s *Server) userStats(ctx context.Context, c *app.RequestContext) {
 	p, _ := principal(c)
 
-	u, o, err := s.stats.OverviewOf(ctx, p, domain.UserID(c.Param("id")))
+	u, o, err := s.stats.OverviewOf(ctx, p, domain.UserID(c.Param("id")), c.Query("tz"))
 	if err != nil {
 		s.fail(ctx, c, err)
 		return

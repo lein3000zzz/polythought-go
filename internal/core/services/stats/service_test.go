@@ -122,7 +122,7 @@ func TestOverview(t *testing.T) {
 		Now: func() time.Time { return now },
 	})
 
-	o, err := svc.Overview(context.Background(), alice)
+	o, err := svc.Overview(context.Background(), alice, "")
 	require.NoError(t, err)
 
 	assert.Equal(t, now.Add(-time.Hour), r.hour)
@@ -170,7 +170,7 @@ func TestOverview(t *testing.T) {
 	assert.Equal(t, domain.RunCounts{Runs: 39, Failed: 2}, o.Week)
 	assert.Equal(t, now, o.At)
 
-	empty, err := svc.Overview(context.Background(), auth.Principal{User: domain.User{ID: "bob"}})
+	empty, err := svc.Overview(context.Background(), auth.Principal{User: domain.User{ID: "bob"}}, "")
 	require.NoError(t, err)
 	assert.Empty(t, empty.Workflows, "only the user's own")
 }
@@ -268,13 +268,13 @@ func TestInstance(t *testing.T) {
 		Now:   func() time.Time { return now },
 	})
 
-	_, err := svc.Instance(context.Background(), alice)
+	_, err := svc.Instance(context.Background(), alice, "")
 	require.ErrorIs(t, err, domain.ErrForbidden, "admins alone")
 
-	_, _, err = svc.OverviewOf(context.Background(), alice, "alice")
+	_, _, err = svc.OverviewOf(context.Background(), alice, "alice", "")
 	require.ErrorIs(t, err, domain.ErrForbidden)
 
-	in, err := svc.Instance(context.Background(), root)
+	in, err := svc.Instance(context.Background(), root, "")
 	require.NoError(t, err)
 
 	require.Len(t, in.Users, 1, "bob has no workflows")
@@ -292,12 +292,12 @@ func TestInstance(t *testing.T) {
 	assert.Equal(t, domain.RunCounts{Runs: 39, Failed: 2}, in.Week)
 	assert.Equal(t, now, in.At)
 
-	u, o, err := svc.OverviewOf(context.Background(), root, "alice")
+	u, o, err := svc.OverviewOf(context.Background(), root, "alice", "")
 	require.NoError(t, err)
 	assert.Equal(t, domain.UserID("alice"), u.ID)
 	assert.Len(t, o.Workflows, 3, "as her dashboard has it")
 
-	_, _, err = svc.OverviewOf(context.Background(), root, "nobody")
+	_, _, err = svc.OverviewOf(context.Background(), root, "nobody", "")
 	require.ErrorIs(t, err, domain.ErrNotFound)
 }
 

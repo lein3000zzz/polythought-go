@@ -3483,12 +3483,21 @@
                     "day": {
                         "$ref": "#/components/schemas/RunCounts"
                     },
+                    "dayStart": {
+                        "description": "DayStart is when today started: midnight in TimeZone, the one asked for.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
                     "live": {
                         "$ref": "#/components/schemas/StatsTotals"
                     },
                     "paper": {
                         "$ref": "#/components/schemas/StatsTotals",
                         "description": "Paper and Live add up every user's, never one into the other."
+                    },
+                    "timeZone": {
+                        "example": "Europe/London",
+                        "type": "string"
                     },
                     "users": {
                         "description": "Users are those with workflows, each one's added up.",
@@ -3505,8 +3514,10 @@
                 "required": [
                     "at",
                     "day",
+                    "dayStart",
                     "live",
                     "paper",
+                    "timeZone",
                     "users",
                     "week"
                 ],
@@ -7011,6 +7022,10 @@
                     "realized": {
                         "type": "string"
                     },
+                    "today": {
+                        "$ref": "#/components/schemas/TodayTotal",
+                        "description": "Today adds up the workflows' profits today, since DayStart."
+                    },
                     "unpriced": {
                         "type": "integer"
                     },
@@ -7034,6 +7049,7 @@
                     "positions",
                     "profit",
                     "realized",
+                    "today",
                     "unpriced",
                     "unrealized",
                     "volume",
@@ -7584,6 +7600,48 @@
                         "description": "Workflow is the graph, not saved, whose trigger to read; left out, the saved one's."
                     }
                 },
+                "type": "object"
+            },
+            "TodayProfit": {
+                "properties": {
+                    "from": {
+                        "description": "From is when it counts from: the check closest to midnight, or its first order or its\npaper account's reset, if that was today.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "known": {
+                        "description": "Known is false where its profit as the day started was not kept, as on the first day\nafter an upgrade or with the server off at midnight, or a position has no price now.\nProfit and From are absent then.",
+                        "type": "boolean"
+                    },
+                    "profit": {
+                        "example": "3.1",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "known"
+                ],
+                "type": "object"
+            },
+            "TodayTotal": {
+                "properties": {
+                    "known": {
+                        "description": "Known is false when that of any of the workflows added up is not known. Profit is\nabsent then.",
+                        "type": "boolean"
+                    },
+                    "profit": {
+                        "example": "3.1",
+                        "type": "string"
+                    },
+                    "unknown": {
+                        "description": "the workflows whose profit today is not known",
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "known",
+                    "unknown"
+                ],
                 "type": "object"
             },
             "TradeArchiveStatus": {
@@ -8867,11 +8925,24 @@
                     "low": {
                         "$ref": "#/components/schemas/PnLExtreme"
                     },
+                    "mode": {
+                        "description": "Mode is the mode it is set to trade in, before its first order too: live uses real\nmoney. None where it has no node that places orders.",
+                        "enum": [
+                            "paper",
+                            "live",
+                            "none"
+                        ],
+                        "type": "string"
+                    },
                     "name": {
                         "type": "string"
                     },
                     "runs": {
                         "$ref": "#/components/schemas/RunStats"
+                    },
+                    "today": {
+                        "$ref": "#/components/schemas/TodayProfit",
+                        "description": "Today is its profit now less its profit as the day started, in that mode. With Trading."
                     },
                     "trading": {
                         "$ref": "#/components/schemas/TradingResult",
@@ -8881,6 +8952,7 @@
                 "required": [
                     "active",
                     "id",
+                    "mode",
                     "name",
                     "runs"
                 ],
@@ -8951,12 +9023,21 @@
                         "$ref": "#/components/schemas/RunCounts",
                         "description": "Day and Week are all their runs, started in the last day and the last week."
                     },
+                    "dayStart": {
+                        "description": "DayStart is when today started: midnight in TimeZone, the one asked for.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
                     "live": {
                         "$ref": "#/components/schemas/StatsTotals"
                     },
                     "paper": {
                         "$ref": "#/components/schemas/StatsTotals",
                         "description": "Paper and Live add up the workflows trading in each mode, never one into the other."
+                    },
+                    "timeZone": {
+                        "example": "Europe/London",
+                        "type": "string"
                     },
                     "traders": {
                         "description": "Traders are what copying each trader came to across the workflows, in each mode,\nthe most profitable first, copied from no one last.",
@@ -8980,8 +9061,10 @@
                 "required": [
                     "at",
                     "day",
+                    "dayStart",
                     "live",
                     "paper",
+                    "timeZone",
                     "traders",
                     "week",
                     "workflows"
@@ -11328,6 +11411,16 @@
         "/admin/stats": {
             "get": {
                 "operationId": "getInstanceStats",
+                "parameters": [
+                    {
+                        "description": "The time zone whose midnight starts today, by its IANA name; UTC unless given",
+                        "in": "query",
+                        "name": "tz",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "content": {
@@ -11338,6 +11431,16 @@
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input: no such time zone"
                     },
                     "401": {
                         "content": {
@@ -11386,6 +11489,14 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "description": "The time zone whose midnight starts today, by its IANA name; UTC unless given",
+                        "in": "query",
+                        "name": "tz",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
@@ -11398,6 +11509,16 @@
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input: no such time zone"
                     },
                     "401": {
                         "content": {
@@ -21248,6 +21369,16 @@
         "/workflows/stats": {
             "get": {
                 "operationId": "getWorkflowsStats",
+                "parameters": [
+                    {
+                        "description": "The time zone whose midnight starts today, by its IANA name, such as Europe/London; UTC unless given",
+                        "in": "query",
+                        "name": "tz",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "content": {
@@ -21258,6 +21389,16 @@
                             }
                         },
                         "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "invalid_input: no such time zone"
                     },
                     "401": {
                         "content": {
