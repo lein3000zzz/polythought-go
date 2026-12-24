@@ -1,6 +1,7 @@
 package dev.lein3000.polythought.httpclient
 
 import java.io.File
+import java.util.concurrent.TimeUnit
 import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
@@ -21,13 +22,24 @@ import okio.BufferedSink
  * server's other addresses, and one with an IPv6 address that leads nowhere would never be
  * reached (AppHttpClientTest).
  *
+ * An address that says nothing is given up after CONNECT_SECONDS, for the next one: React
+ * Native sets no limit, and the app's own would end the request before the next was tried.
+ *
+ * Over HTTP/2 all requests share a connection, and one gone silent looks well: a request
+ * given up leaves it there for the next. A ping it does not answer closes it.
+ *
  * Kept apart from Android so it can be tested on the JVM against a real server.
  */
 object AppHttpClient {
+  const val CONNECT_SECONDS = 5L
+  const val PING_SECONDS = 15L
+
   fun configure(builder: OkHttpClient.Builder): OkHttpClient = builder
     .followRedirects(false)
     .followSslRedirects(false)
     .cache(null)
+    .connectTimeout(CONNECT_SECONDS, TimeUnit.SECONDS)
+    .pingInterval(PING_SECONDS, TimeUnit.SECONDS)
     .addInterceptor(SendOnce)
     .build()
 
