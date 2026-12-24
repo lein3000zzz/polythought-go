@@ -152,7 +152,9 @@ cookie.
 
 The app's Content-Security-Policy lets scripts come only from its own origin, frames from
 none, and connections only to its own API. The docs' policy is the same, plus their few
-inline scripts by hash, written when they build. Request bodies are capped at 1 MiB, except
+inline scripts by hash, written when they build. The API's answers carry accounts' data, so
+they say `Cache-Control: no-store`, and no browser's or app's HTTP cache keeps them on disk.
+The exceptions are the event stream and the Python SDK's files, which say `no-cache`. Request bodies are capped at 1 MiB, except
 plugin archives, which stream.
 
 Rate limits are per address and per action: signing in (per address, and per address and

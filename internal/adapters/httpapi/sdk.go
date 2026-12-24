@@ -52,6 +52,7 @@ func (s *Server) pythonWheel(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 
+	c.Header("Cache-Control", "no-cache") // no account's: kept, but asked for again, as the index is
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
 	c.Data(http.StatusOK, "application/octet-stream", data)
 }
