@@ -200,6 +200,31 @@ func TestPushTargets(t *testing.T) {
 		assert.Len(t, targetsOf(alice.ID), 1, "alice's kept")
 	})
 
+	t.Run("signing every phone out racing a save fails neither", func(t *testing.T) {
+		for range 20 {
+			target := phone
+			target.DeviceID, target.UserID = device(bob.ID, "Racing").ID, bob.ID
+
+			var (
+				wg      sync.WaitGroup
+				saveErr error
+			)
+
+			wg.Go(func() { saveErr = repo.SavePushTarget(ctx, target) })
+			wg.Go(func() {
+				_, err := devices.RevokeAll(ctx, bob.ID, at.Add(5*time.Hour))
+				assert.NoError(t, err)
+			})
+			wg.Wait()
+
+			if saveErr != nil {
+				require.ErrorIs(t, saveErr, domain.ErrNotFound)
+			}
+
+			require.Empty(t, targetsOf(bob.ID), "no phone signed out takes alerts")
+		}
+	})
+
 	t.Run("a device removed takes its target", func(t *testing.T) {
 		_, err := db.Pool.Exec(ctx, `DELETE FROM devices WHERE id = $1`, string(pixel.ID))
 		require.NoError(t, err)

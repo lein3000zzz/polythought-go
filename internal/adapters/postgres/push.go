@@ -70,7 +70,9 @@ func (r *PushTargets) PushTargets(ctx context.Context, user domain.UserID) ([]do
 
 // SavePushTarget holds the device's row while it saves, as Rotate does: a revocation
 // waits for the save to end, and then drops the target with the device's tokens, or the
-// save waits for the revocation, and finds no device.
+// save waits for the revocation, and finds no device. The user's row comes first, as
+// RevokeAll takes it: the insert's foreign key needs it too, and taken after the device's
+// the two would wait for each other.
 func (r *PushTargets) SavePushTarget(ctx context.Context, t domain.PushTarget) error {
 	uid, err := parseID(t.UserID)
 	if err != nil {
@@ -88,11 +90,21 @@ func (r *PushTargets) SavePushTarget(ctx context.Context, t domain.PushTarget) e
 	}
 
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
-		d := table.Devices
+		u, d := table.Users, table.Devices
 
-		var devices []model.Devices
+		var (
+			users   []model.Users
+			devices []model.Devices
+		)
 
-		err := jet.SELECT(d.ID).FROM(d).
+		err := jet.SELECT(u.ID).FROM(u).WHERE(u.ID.EQ(jet.UUID(uid))).
+			FOR(jet.KEY_SHARE()).
+			QueryContext(ctx, r.db.conn(ctx), &users)
+		if err != nil && !errors.Is(err, qrm.ErrNoRows) {
+			return err
+		}
+
+		err = jet.SELECT(d.ID).FROM(d).
 			WHERE(d.ID.EQ(jet.UUID(did)).AND(d.UserID.EQ(jet.UUID(uid))).AND(d.RevokedAt.IS_NULL())).
 			FOR(jet.SHARE()).
 			QueryContext(ctx, r.db.conn(ctx), &devices)
