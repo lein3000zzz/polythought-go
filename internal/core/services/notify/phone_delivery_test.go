@@ -134,6 +134,7 @@ func TestPhoneDelivery(t *testing.T) {
 	var (
 		mu         sync.Mutex
 		registered string
+		key        string
 	)
 
 	sender, err := webpush.New(observability.NoopUtility(), webpush.Config{
@@ -143,6 +144,20 @@ func TestPhoneDelivery(t *testing.T) {
 			defer mu.Unlock()
 
 			return registered
+		},
+		Key: func() string {
+			mu.Lock()
+			defer mu.Unlock()
+
+			return key
+		},
+		SaveKey: func(_ context.Context, made string) error {
+			mu.Lock()
+			defer mu.Unlock()
+
+			key = made
+
+			return nil
 		},
 		Save: func(_ context.Context, saved string) error {
 			mu.Lock()

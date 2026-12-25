@@ -1846,7 +1846,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * How this phone turns alerts on
+         * @description Only the phone itself, with its own token. The phone subscribes to its push service, Google's or a UnifiedPush distributor, with the server's public key, then registers the endpoint it was given. The service takes pushes to it from this server alone. The key stays the same unless an admin clears it: the phone then subscribes again.
+         */
+        get: operations["getDevicePush"];
         /**
          * Turn alerts on for this phone
          * @description Only the phone itself, with its own token: never a browser, an API token or another phone. One target for each phone: an FCM token, sent to through the push relay, or a UnifiedPush endpoint, sent to straight. Each alert is sealed with Web Push encryption (RFC 8291, aes128gcm) to p256dh and auth. Where an endpoint points is checked again as each alert goes. The phone registers again whenever its token or endpoint changes. Revoking the phone drops its target.
@@ -5823,6 +5827,16 @@ export interface components {
              *     stamped.
              */
             version: string;
+        };
+        PushSetup: {
+            /** @description Enabled says whether an admin lets alerts go to phones. */
+            enabled: boolean;
+            /**
+             * @description VAPIDPublicKey is the server's public key for Web Push (RFC 8292), an uncompressed
+             *     P-256 point in base64url, 87 characters. The phone subscribes to its push service with
+             *     it, and again once it changes.
+             */
+            vapidPublicKey: string;
         };
         PushTargetRequest: {
             /** @description Auth is its auth secret, 16 bytes, in base64url. */
@@ -12667,6 +12681,47 @@ export interface operations {
             };
             /** @description not_found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getDevicePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device ID: the phone's own */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSetup"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description forbidden: not this phone */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

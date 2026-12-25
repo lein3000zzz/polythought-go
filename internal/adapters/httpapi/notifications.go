@@ -22,6 +22,7 @@ type NotificationService interface {
 	PushOn() bool
 
 	// Where a phone takes alerts, which it registers itself.
+	PushSetup(ctx context.Context, p auth.Principal, id domain.DeviceID) (notify.PushSetup, error)
 	RegisterPush(ctx context.Context, p auth.Principal, id domain.DeviceID, t domain.PushTarget) error
 	UnregisterPush(ctx context.Context, p auth.Principal, id domain.DeviceID) error
 	TestPush(ctx context.Context, p auth.Principal, id domain.DeviceID) error

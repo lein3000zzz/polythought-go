@@ -21,6 +21,32 @@ var errNoPhones = fmt.Errorf("%w: this server sends no alerts to phones", domain
 // pushTest is a test alert's kind: not one a user switches on or off.
 var pushTest = Kind{Key: "push_test"}
 
+// PushSetup is what a phone needs to turn its alerts on: whether an admin lets them go to
+// phones, and the server's public key, which it subscribes to its push service with.
+type PushSetup struct {
+	Enabled   bool
+	PublicKey string
+}
+
+// PushSetup tells the phone id how to take alerts from this server. Only the phone itself
+// asks: it subscribes again once the key is another than it subscribed with.
+func (s *Service) PushSetup(ctx context.Context, p auth.Principal, id domain.DeviceID) (PushSetup, error) {
+	if s.phone == nil {
+		return PushSetup{}, errNoPhones
+	}
+
+	if err := itself(p, id); err != nil {
+		return PushSetup{}, err
+	}
+
+	key, err := s.phone.deps.Sender.PublicKey(ctx)
+	if err != nil {
+		return PushSetup{}, err
+	}
+
+	return PushSetup{Enabled: s.PushOn(), PublicKey: key}, nil
+}
+
 // RegisterPush keeps where the phone id takes alerts, replacing what it registered before.
 // Only the phone itself registers. Its target is kept while an admin has alerts to phones
 // off too, for when they turn them on.

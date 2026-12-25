@@ -183,15 +183,17 @@ func TestSettingsDefaults(t *testing.T) {
 		config.KeyPushEnabled:         true,
 		config.KeyPushRelayURL:        "https://push.lein3000.dev",
 		config.KeyPushRegistration:    "",
+		config.KeyPushVAPIDKey:        "",
 	} {
 		assert.Equal(t, want, spec(t, key).Default, key)
 	}
 
-	assert.Len(t, registry(t).Specs(), 135, "every setting has a default checked above")
+	assert.Len(t, registry(t).Specs(), 136, "every setting has a default checked above")
 
 	for _, key := range []string{
 		config.KeyTelegramToken, config.KeyBuilderAPIKey, config.KeyBuilderSecret, config.KeyBuilderPassphrase, config.KeyPolygonRPC,
 		config.KeyMailPassword, config.KeyUpdaterToken, config.KeyOutboundProxy, config.KeyPushRegistration,
+		config.KeyPushVAPIDKey,
 	} {
 		assert.True(t, spec(t, key).Secret, key)
 	}
@@ -294,6 +296,7 @@ func TestSettingsValidation(t *testing.T) {
 		{config.KeyPushRelayURL, "https://push.example.com/?k=1", "is not an http or https address"},
 		{config.KeyPushRegistration, `{"relay":"https://push.example.com"}`, "has no installation ID and key"},
 		{config.KeyPushRegistration, "an ID and a key", "is not a relay registration"},
+		{config.KeyPushVAPIDKey, "a key", "is not a VAPID private key"},
 	}
 
 	for _, tc := range tests {

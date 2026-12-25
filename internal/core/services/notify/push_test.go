@@ -36,6 +36,36 @@ func registered(t *testing.T, kind domain.PushKind, address string) domain.PushT
 
 const longToken = "fGx1aB2cD3:APA91bHq_token-of-a-phone-0123456789"
 
+func TestPushSetup(t *testing.T) {
+	ctx := context.Background()
+
+	s, d := newPhoneService(t)
+
+	got, err := s.PushSetup(ctx, onAlicePhone, "phone")
+	require.NoError(t, err)
+	assert.Equal(t, notify.PushSetup{Enabled: true, PublicKey: "the-server-key"}, got)
+
+	// Off by an admin: said, and the key still given.
+	d.on.Store(false)
+
+	got, err = s.PushSetup(ctx, onAlicePhone, "phone")
+	require.NoError(t, err)
+	assert.Equal(t, notify.PushSetup{PublicKey: "the-server-key"}, got)
+
+	// The phone itself alone.
+	for name, p := range map[string]auth.Principal{
+		"at a browser":  atAliceDesk,
+		"another phone": {User: aliceUser, DeviceID: "tablet"},
+	} {
+		_, err := s.PushSetup(ctx, p, "phone")
+		require.ErrorIs(t, err, domain.ErrForbidden, name)
+	}
+
+	d.pusher.keyErr = errors.New("the key was not kept")
+	_, err = s.PushSetup(ctx, onAlicePhone, "phone")
+	require.ErrorIs(t, err, d.pusher.keyErr)
+}
+
 func TestRegisterPush(t *testing.T) {
 	ctx := context.Background()
 

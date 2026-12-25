@@ -60,6 +60,7 @@ var routeScopes = map[string]access{
 	"GET /api/v1/me/devices":                browserOnly,
 	"POST /api/v1/me/devices/pairing":       browserOnly, // whoever has the code signs in as the user
 	"DELETE /api/v1/me/devices/:id":         browserOnly,
+	"GET /api/v1/me/devices/:id/push":       phoneOnly,
 	"PUT /api/v1/me/devices/:id/push":       phoneOnly, // the phone's own, which the service holds it to
 	"DELETE /api/v1/me/devices/:id/push":    phoneOnly,
 	"POST /api/v1/me/devices/:id/push/test": browserOnly, // and the phone itself

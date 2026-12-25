@@ -19,6 +19,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/services/settings"
 	"github.com/lein3000zzz/polythought-go/internal/pushrelay"
+	"github.com/lein3000zzz/polythought-go/internal/vapid"
 )
 
 // Keys of the settings the server itself reads.
@@ -174,6 +175,7 @@ const (
 	KeyPushEnabled      = "push.enabled"
 	KeyPushRelayURL     = "push.relay_url"
 	KeyPushRegistration = "push.relay_registration"
+	KeyPushVAPIDKey     = "push.vapid_key"
 )
 
 // DefaultPushRelay is the official push relay, whose Firebase project the official app is
@@ -1043,6 +1045,13 @@ func Settings() (*settings.Registry, error) {
 				"sends, and again when the relay changes. Clear it to register again.",
 			Kind: settings.KindString, Secret: true, Default: "", Check: relayRegistration,
 		},
+		settings.Spec{
+			Key: KeyPushVAPIDKey, Group: groupPush, Label: "Server key",
+			Description: "The private key the server signs phone alerts with (VAPID), made when the first phone turns " +
+				"alerts on. A phone's push service takes alerts from the holder of this key alone. Change or clear it " +
+				"only if it leaked: each phone gets no alerts until its app is opened again.",
+			Kind: settings.KindString, Secret: true, Default: "", Check: vapidKey,
+		},
 	)
 	if err != nil {
 		return nil, err
@@ -1237,6 +1246,18 @@ func relayRegistration(v any) error {
 	}
 
 	_, err := pushrelay.ParseSaved(v.(string))
+
+	return err
+}
+
+// vapidKey checks the server's key for alerts: empty, or a P-256 private key as Web Push
+// tools write it.
+func vapidKey(v any) error {
+	if v.(string) == "" {
+		return nil
+	}
+
+	_, err := vapid.ParseKey(v.(string))
 
 	return err
 }

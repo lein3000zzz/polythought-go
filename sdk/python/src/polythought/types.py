@@ -216,6 +216,7 @@ __all__ = [
     "PricePoint",
     "Problem",
     "PublicVersion",
+    "PushSetup",
     "PushTargetRequest",
     "RegisterRequest",
     "Registration",
@@ -2417,6 +2418,15 @@ class PublicVersion(TypedDict):
     compatibility: int
     # Version is as its release was tagged, such as 0.1.2; dev for a build no release stamped.
     version: str
+
+
+class PushSetup(TypedDict):
+    # Enabled says whether an admin lets alerts go to phones.
+    enabled: bool
+    # VAPIDPublicKey is the server's public key for Web Push (RFC 8292), an uncompressed P-256
+    # point in base64url, 87 characters. The phone subscribes to its push service with it, and
+    # again once it changes.
+    vapidPublicKey: str
 
 
 class PushTargetRequest(TypedDict):

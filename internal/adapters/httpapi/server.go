@@ -443,6 +443,7 @@ func (s *Server) routes() {
 	v1.GET("/me/devices", s.requireAuth, s.listDevices)
 	v1.POST("/me/devices/pairing", s.requireAuth, s.createPairing)
 	v1.DELETE("/me/devices/:id", s.requireAuth, s.revokeDevice)
+	v1.GET("/me/devices/:id/push", s.requireAuth, s.devicePush)
 	v1.PUT("/me/devices/:id/push", s.requireAuth, s.setDevicePush)
 	v1.DELETE("/me/devices/:id/push", s.requireAuth, s.removeDevicePush)
 	v1.POST("/me/devices/:id/push/test", s.requireAuth, s.testDevicePush)

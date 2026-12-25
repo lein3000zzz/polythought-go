@@ -23,6 +23,7 @@ import (
 	"github.com/lein3000zzz/polythought-go/internal/core/domain"
 	"github.com/lein3000zzz/polythought-go/internal/core/ports"
 	"github.com/lein3000zzz/polythought-go/internal/pushrelay"
+	"github.com/lein3000zzz/polythought-go/internal/vapid"
 )
 
 const (
@@ -56,6 +57,13 @@ type Config struct {
 	// none; Save keeps a new one, or none.
 	Registration func() string
 	Save         func(ctx context.Context, saved string) error
+	// Key is this server's VAPID private key as it is kept, empty for none yet; SaveKey keeps
+	// the one made. Pushes to endpoints are signed with it.
+	Key     func() string
+	SaveKey func(ctx context.Context, key string) error
+	// Contact is the URL a push service's operator may turn to about what is sent; empty for
+	// none.
+	Contact string
 	// AllowPrivate lets UnifiedPush endpoints be inside the server's network; Proxy is the
 	// outbound proxy the internet is reached through, empty for none.
 	AllowPrivate func() bool
@@ -75,6 +83,8 @@ type Sender struct {
 	local   *http.Client
 	kit     *redkit.Kit
 	log     logging.Logger
+
+	keyMu sync.Mutex // held while a VAPID key is made, so one is
 
 	mu      sync.Mutex
 	unsaved pushrelay.Saved // a registration made that could not be kept, used until it is
@@ -259,8 +269,48 @@ func sameRelay(a, b string) bool {
 	return a != "" && strings.TrimRight(a, "/") == strings.TrimRight(b, "/")
 }
 
+// PublicKey is the key phones subscribe to their push service with, so that it takes pushes
+// to them from this server alone.
+func (s *Sender) PublicKey(ctx context.Context) (string, error) {
+	k, err := s.key(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	return k.Public(), nil
+}
+
+// key is this server's VAPID key: the one kept, else one made now and kept. One that could
+// not be kept is not used, as every phone subscribed with it would stop at a restart.
+func (s *Sender) key(ctx context.Context) (vapid.Key, error) {
+	s.keyMu.Lock()
+	defer s.keyMu.Unlock()
+
+	if kept := s.cfg.Key(); kept != "" {
+		k, err := vapid.ParseKey(kept)
+		if err != nil {
+			return vapid.Key{}, fmt.Errorf("push: the server's key for alerts %w", err)
+		}
+
+		return k, nil
+	}
+
+	k, err := vapid.NewKey()
+	if err != nil {
+		return vapid.Key{}, err
+	}
+
+	if err := s.cfg.SaveKey(ctx, k.String()); err != nil {
+		return vapid.Key{}, fmt.Errorf("push: the server's key for alerts not kept: %w", err)
+	}
+
+	s.log.Info(ctx, "Made the server's key for alerts to phones")
+
+	return k, nil
+}
+
 // toEndpoint posts to a UnifiedPush endpoint, an address the phone gave, as a Web Push
-// request (RFC 8030). Errors name the endpoint's host alone: its path is what lets anyone
+// request (RFC 8030) signed with the server's VAPID key (RFC 8292). Errors name the endpoint's host alone: its path is what lets anyone
 // push to the phone.
 func (s *Sender) toEndpoint(ctx context.Context, t domain.PushTarget, body []byte) (err error) {
 	done := s.kit.Start(ctx, opEndpoint)
@@ -278,11 +328,22 @@ func (s *Sender) toEndpoint(ctx context.Context, t domain.PushTarget, body []byt
 		c = s.local // never across the internet in clear
 	}
 
+	key, err := s.key(ctx)
+	if err != nil {
+		return err
+	}
+
+	signed, err := key.Authorization(t.Address, s.cfg.Contact, time.Now())
+	if err != nil {
+		return fmt.Errorf("push: the endpoint at %s: %w", host, err)
+	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("push: the endpoint at %s: %w", host, err)
 	}
 
+	req.Header.Set("Authorization", signed)
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("Content-Encoding", "aes128gcm")
 	req.Header.Set("TTL", strconv.Itoa(int(s.cfg.TTL/time.Second)))
