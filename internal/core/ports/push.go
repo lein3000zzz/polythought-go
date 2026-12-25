@@ -28,4 +28,7 @@ type PushTargetRepository interface {
 // may work if tried again. Any other error is the send failing for good.
 type PushSender interface {
 	Push(ctx context.Context, t domain.PushTarget, plaintext []byte) error
+	// PublicKey is the server's VAPID public key, in base64url: a phone subscribes to its
+	// push service with it, and the service then takes pushes from this server alone.
+	PublicKey(ctx context.Context) (string, error)
 }

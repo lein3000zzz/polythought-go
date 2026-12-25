@@ -126,7 +126,11 @@ with an API token, or for another phone. It gives an FCM token or a UnifiedPush 
 the key and auth secret that each alert is encrypted to. An endpoint must be https, at most
 2048 characters, with no user or password in it. Where it points is checked again as each
 alert is sent, as for webhooks. The server keeps one target for each phone, the auth secret
-sealed, and a new registration replaces the last. **Settings, Devices** shows whether each
+sealed, and a new registration replaces the last. The server has one key pair for alerts, made
+when the first phone asks for it: the phone subscribes to its push service with the public half,
+and every alert to an endpoint is signed with the private half (VAPID, RFC 8292). So a push
+service that checks the signature, as Google's does, takes alerts for that phone from this
+server alone, even if the endpoint leaks. **Settings, Devices** shows whether each
 phone takes alerts, and how, but never its token or endpoint. From there the user can send any
 phone a test alert, and a phone can send one to itself: three at once, then one a minute.
 Revoking a phone drops its target with its tokens, so no alert goes to it after. The

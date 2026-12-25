@@ -1664,3 +1664,15 @@ The server's registration with the push relay: its installation ID and key, made
 | Kind | text, secret: stored encrypted and never shown |
 | Default | empty |
 | Applies | at once |
+
+### Server key
+
+The private key the server signs phone alerts with (VAPID), made when the first phone turns alerts on. A phone's push service takes alerts from the holder of this key alone. Change or clear it only if it leaked: each phone gets no alerts until its app is opened again.
+
+| | |
+|---|---|
+| Key | `push.vapid_key` |
+| Environment variable | `POLYTHOUGHT_PUSH_VAPID_KEY` |
+| Kind | text, secret: stored encrypted and never shown |
+| Default | empty |
+| Applies | at once |

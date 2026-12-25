@@ -96,6 +96,10 @@ func (p *pushed) Push(_ context.Context, t domain.PushTarget, _ []byte) error {
 	return nil
 }
 
+func (p *pushed) PublicKey(context.Context) (string, error) {
+	return "the-server-key", nil
+}
+
 // pushServer is the API with the notify service behind it, as it runs, and the auth
 // service mocked: who may register a phone's alerts, and what is taken, are the service's
 // and the API's together.
@@ -144,6 +148,18 @@ func TestDevicePush(t *testing.T) {
 	fcm := pushBody(t, map[string]string{"kind": "fcm", "token": fcmToken, "p256dh": key, "auth": auth})
 	endpoint := "https://ntfy.example/upSecretPath?up=1"
 	unifiedPush := pushBody(t, map[string]string{"kind": "unifiedpush", "endpoint": endpoint, "p256dh": key, "auth": auth})
+
+	t.Run("a phone reads how to turn its alerts on, for itself alone", func(t *testing.T) {
+		srv, authSvc, _, _ := pushServer(t)
+		asPhone(authSvc)
+
+		w := request{method: http.MethodGet, path: "/api/v1/me/devices/d-1/push", headers: phoneBearer}.do(t, srv)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		assert.JSONEq(t, `{"enabled":true,"vapidPublicKey":"the-server-key"}`, w.Body.String())
+
+		w = request{method: http.MethodGet, path: "/api/v1/me/devices/d-2/push", headers: phoneBearer}.do(t, srv)
+		assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	})
 
 	t.Run("a phone registers its own, and replaces it", func(t *testing.T) {
 		srv, authSvc, targets, _ := pushServer(t)

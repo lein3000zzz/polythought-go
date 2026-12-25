@@ -6366,6 +6366,23 @@
                 ],
                 "type": "object"
             },
+            "PushSetup": {
+                "properties": {
+                    "enabled": {
+                        "description": "Enabled says whether an admin lets alerts go to phones.",
+                        "type": "boolean"
+                    },
+                    "vapidPublicKey": {
+                        "description": "VAPIDPublicKey is the server's public key for Web Push (RFC 8292), an uncompressed\nP-256 point in base64url, 87 characters. The phone subscribes to its push service with\nit, and again once it changes.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "enabled",
+                    "vapidPublicKey"
+                ],
+                "type": "object"
+            },
             "PushTargetRequest": {
                 "properties": {
                     "auth": {
@@ -17161,6 +17178,62 @@
                     }
                 ],
                 "summary": "Turn alerts off for this phone",
+                "tags": [
+                    "devices"
+                ]
+            },
+            "get": {
+                "description": "Only the phone itself, with its own token. The phone subscribes to its push service, Google's or a UnifiedPush distributor, with the server's public key, then registers the endpoint it was given. The service takes pushes to it from this server alone. The key stays the same unless an admin clears it: the phone then subscribes again.",
+                "operationId": "getDevicePush",
+                "parameters": [
+                    {
+                        "description": "Device ID: the phone's own",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PushSetup"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "unauthenticated"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "forbidden: not this phone"
+                    }
+                },
+                "security": [
+                    {
+                        "DeviceToken": []
+                    }
+                ],
+                "summary": "How this phone turns alerts on",
                 "tags": [
                     "devices"
                 ]

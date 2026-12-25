@@ -85,6 +85,16 @@ type pushTargetRequest struct {
 	Auth string `json:"auth"`
 } // @name PushTargetRequest
 
+// pushSetupDTO is what a phone needs to turn its alerts on.
+type pushSetupDTO struct {
+	// Enabled says whether an admin lets alerts go to phones.
+	Enabled bool `json:"enabled"`
+	// VAPIDPublicKey is the server's public key for Web Push (RFC 8292), an uncompressed
+	// P-256 point in base64url, 87 characters. The phone subscribes to its push service with
+	// it, and again once it changes.
+	VAPIDPublicKey string `json:"vapidPublicKey"`
+} // @name PushSetup
+
 // toPushTarget reads a phone's request: the address of its kind, and its key and secret
 // decoded. What the address and keys must be, the service checks.
 func (r pushTargetRequest) toPushTarget() (domain.PushTarget, error) {
@@ -359,6 +369,30 @@ func (s *Server) revokeDevice(ctx context.Context, c *app.RequestContext) {
 	c.Status(http.StatusNoContent)
 }
 
+// devicePush tells the phone how to take alerts from this server.
+//
+//	@Summary		How this phone turns alerts on
+//	@Description	Only the phone itself, with its own token. The phone subscribes to its push service, Google's or a UnifiedPush distributor, with the server's public key, then registers the endpoint it was given. The service takes pushes to it from this server alone. The key stays the same unless an admin clears it: the phone then subscribes again.
+//	@ID				getDevicePush
+//	@Tags			devices
+//	@Param			id	path		string	true	"Device ID: the phone's own"
+//	@Success		200	{object}	pushSetupDTO
+//	@Failure		401	{object}	errorBody	"unauthenticated"
+//	@Failure		403	{object}	errorBody	"forbidden: not this phone"
+//	@Security		DeviceToken
+//	@Router			/me/devices/{id}/push [get]
+func (s *Server) devicePush(ctx context.Context, c *app.RequestContext) {
+	p, _ := principal(c)
+
+	setup, err := s.notifications.PushSetup(ctx, p, domain.DeviceID(c.Param("id")))
+	if err != nil {
+		s.fail(ctx, c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, pushSetupDTO{Enabled: setup.Enabled, VAPIDPublicKey: setup.PublicKey})
+}
+
 // setDevicePush registers where the phone takes alerts, replacing what it registered
 // before.
 //
@@ -510,6 +544,7 @@ var phoneRoutes = map[string]phoneAccess{
 	// The phone's own.
 	"POST /api/v1/devices/challenge":        phoneAllowed,
 	"DELETE /api/v1/me/devices/:id":         phoneAllowed, // itself, signing out: the service refuses another
+	"GET /api/v1/me/devices/:id/push":       phoneAllowed,
 	"PUT /api/v1/me/devices/:id/push":       phoneAllowed, // its own alerts, as the service holds it to
 	"DELETE /api/v1/me/devices/:id/push":    phoneAllowed,
 	"POST /api/v1/me/devices/:id/push/test": phoneAllowed,

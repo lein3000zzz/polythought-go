@@ -103,16 +103,21 @@ func (r *targets) left() []string {
 // pusher stands in for the sender: what each device got, and errors to answer with, in
 // turn, by device.
 type pusher struct {
-	mu    sync.Mutex
-	got   map[string][]notify.Alert
-	errs  map[string][]error
-	tries atomic.Int32
-	hold  chan struct{}            // while open, every push waits for it
-	holds map[string]chan struct{} // and pushes to a device, for its own
+	mu     sync.Mutex
+	got    map[string][]notify.Alert
+	errs   map[string][]error
+	tries  atomic.Int32
+	keyErr error
+	hold   chan struct{}            // while open, every push waits for it
+	holds  map[string]chan struct{} // and pushes to a device, for its own
 }
 
 func newPusher() *pusher {
 	return &pusher{got: map[string][]notify.Alert{}, errs: map[string][]error{}, holds: map[string]chan struct{}{}}
+}
+
+func (p *pusher) PublicKey(context.Context) (string, error) {
+	return "the-server-key", p.keyErr
 }
 
 func (p *pusher) Push(ctx context.Context, t domain.PushTarget, plain []byte) error {

@@ -5,6 +5,7 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -129,6 +130,9 @@ type settings struct {
 	saves   int
 	saveErr error
 	private bool
+	key     string
+	keys    int
+	contact string
 }
 
 func (s *settings) get(read func() string) func() string {
@@ -159,6 +163,21 @@ func newSender(t *testing.T, st *settings) *Sender {
 
 			return nil
 		},
+		Key: st.get(func() string { return st.key }),
+		SaveKey: func(_ context.Context, key string) error {
+			st.mu.Lock()
+			defer st.mu.Unlock()
+
+			if st.saveErr != nil {
+				return st.saveErr
+			}
+
+			st.key = key
+			st.keys++
+
+			return nil
+		},
+		Contact: st.contact,
 		AllowPrivate: func() bool {
 			st.mu.Lock()
 			defer st.mu.Unlock()
@@ -346,6 +365,83 @@ func TestPushToAnEndpoint(t *testing.T) {
 		assert.Equal(t, "aes128gcm", e.headers[0].Get("Content-Encoding"))
 		assert.Equal(t, "3600", e.headers[0].Get("TTL"))
 		assert.Equal(t, "application/octet-stream", e.headers[0].Get("Content-Type"))
+	})
+
+	t.Run("signed with the server's key, made once and kept", func(t *testing.T) {
+		t.Parallel()
+
+		e := &endpoint{status: http.StatusCreated}
+		srv := httptest.NewServer(e)
+		t.Cleanup(srv.Close)
+
+		st := &settings{private: true, contact: "https://example.com/contact"}
+		s := newSender(t, st)
+
+		// Phones asking for it at once, before there is one: all told of the same.
+		public := make([]string, 8)
+
+		var wg sync.WaitGroup
+		for i := range public {
+			wg.Go(func() { public[i], _ = s.PublicKey(ctx) })
+		}
+
+		wg.Wait()
+
+		for _, k := range public {
+			assert.Len(t, k, 87)
+			assert.Equal(t, public[0], k)
+		}
+
+		assert.Equal(t, 1, st.keys)
+
+		require.NoError(t, s.Push(ctx, p.target(domain.PushUnifiedPush, srv.URL+"/up?secret=1"), []byte("x")))
+
+		signed := e.headers[0].Get("Authorization")
+		token, found := strings.CutPrefix(signed, "vapid t=")
+		require.True(t, found, signed)
+
+		token, k, _ := strings.Cut(token, ", k=")
+		assert.Equal(t, public[0], k)
+
+		parts := strings.Split(token, ".")
+		require.Len(t, parts, 3)
+
+		raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+		require.NoError(t, err)
+
+		var claims struct{ Aud, Sub string }
+		require.NoError(t, json.Unmarshal(raw, &claims))
+		assert.Equal(t, srv.URL, claims.Aud, "the origin alone, not the phone's address")
+		assert.Equal(t, "https://example.com/contact", claims.Sub)
+
+		// After a restart, the key kept.
+		again, err := newSender(t, st).PublicKey(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, public[0], again)
+
+		// Cleared: another is made.
+		st.mu.Lock()
+		st.key = ""
+		st.mu.Unlock()
+
+		again, err = s.PublicKey(ctx)
+		require.NoError(t, err)
+		assert.NotEqual(t, public[0], again)
+	})
+
+	t.Run("a key that cannot be kept is given to no phone", func(t *testing.T) {
+		t.Parallel()
+
+		e := &endpoint{status: http.StatusCreated}
+		srv := httptest.NewServer(e)
+		t.Cleanup(srv.Close)
+
+		s := newSender(t, &settings{private: true, saveErr: errors.New("the database is down")})
+
+		_, err := s.PublicKey(ctx)
+		require.ErrorContains(t, err, "the database is down")
+		require.ErrorContains(t, s.Push(ctx, p.target(domain.PushUnifiedPush, srv.URL+"/up"), []byte("x")), "the database is down")
+		assert.Empty(t, e.bodies)
 	})
 
 	t.Run("over https, through the guard", func(t *testing.T) {

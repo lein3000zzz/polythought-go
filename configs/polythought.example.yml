@@ -845,3 +845,10 @@ push:
   # it first sends, and again when the relay changes. Clear it to register again.
   # Environment: POLYTHOUGHT_PUSH_RELAY_REGISTRATION.
   # relay_registration: ""
+
+  # The private key the server signs phone alerts with (VAPID), made when the first
+  # phone turns alerts on. A phone's push service takes alerts from the holder of this
+  # key alone. Change or clear it only if it leaked: each phone gets no alerts until its
+  # app is opened again.
+  # Environment: POLYTHOUGHT_PUSH_VAPID_KEY.
+  # vapid_key: ""

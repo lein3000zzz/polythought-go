@@ -91,6 +91,28 @@ func TestPhoneRegistersForPush(t *testing.T) {
 
 	assert.Equal(t, "off", atBrowser(), "off until the phone turns alerts on")
 
+	// The phone reads the server's key, the same each time; a browser does not.
+	type setup struct {
+		Enabled        bool
+		VAPIDPublicKey string
+	}
+
+	readSetup := func() (s setup) {
+		t.Helper()
+
+		a := p.call(http.MethodGet, push, "", false)
+		require.Equal(t, http.StatusOK, a.status, string(a.body))
+		require.NoError(t, json.Unmarshal(a.body, &s))
+
+		return s
+	}
+
+	first := readSetup()
+	assert.True(t, first.Enabled)
+	assert.Len(t, first.VAPIDPublicKey, 87)
+	assert.Equal(t, first, readSetup())
+	b.call(http.MethodGet, push, nil, http.StatusForbidden, nil)
+
 	// Never registered at a browser.
 	b.call(http.MethodPut, push, target, http.StatusForbidden, nil)
 

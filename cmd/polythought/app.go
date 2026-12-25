@@ -289,6 +289,9 @@ func (a *app) init(ctx context.Context) error {
 		Save: func(ctx context.Context, saved string) error {
 			return a.settings.Keep(ctx, config.KeyPushRegistration, saved)
 		},
+		Key:          func() string { return a.settings.Current().String(config.KeyPushVAPIDKey) },
+		SaveKey:      func(ctx context.Context, key string) error { return a.settings.Keep(ctx, config.KeyPushVAPIDKey, key) },
+		Contact:      "https://github.com/" + meta.Repository,
 		AllowPrivate: func() bool { return a.settings.Current().Bool(config.KeyWebhookAllowPrivate) },
 		Proxy:        func() string { return a.settings.Current().String(config.KeyOutboundProxy) },
 	})

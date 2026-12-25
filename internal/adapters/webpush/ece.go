@@ -1,7 +1,9 @@
 // Package webpush seals alerts for phones as Web Push does (RFC 8291): to the phone's
 // P-256 key and auth secret, in the aes128gcm content coding (RFC 8188), so only the
 // phone reads them, whichever service carries them. It sends them too: through the push
-// relay to Firebase Cloud Messaging, or straight to a UnifiedPush endpoint.
+// relay to Firebase Cloud Messaging, or straight to the endpoint a phone gave, signed with
+// the server's own key (package vapid): a UnifiedPush distributor's, or Google's, which
+// takes Web Push without a Firebase project.
 //
 // Everything here is the standard library: crypto/ecdh, crypto/hkdf and AES-GCM.
 package webpush
