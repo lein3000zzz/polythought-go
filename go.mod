@@ -11,17 +11,17 @@ toolchain go1.27.5
 require (
 	github.com/anthropics/anthropic-sdk-go v1.84.0
 	github.com/cloudwego/hertz v0.10.6
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/elastic/go-seccomp-bpf v1.6.0
-	github.com/ethereum/go-ethereum v1.17.11
+	github.com/ethereum/go-ethereum v1.17.12
 	github.com/evanw/esbuild v0.28.2
 	github.com/go-jet/jet/v2 v2.16.1
-	github.com/go-telegram/bot v1.31.1
+	github.com/go-telegram/bot v1.33.0
 	github.com/google/jsonschema-go v0.4.4
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/go-hclog v1.6.3
 	github.com/hashicorp/go-plugin v1.8.0
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/jedisct1/go-minisign v0.3.2
 	github.com/knadh/koanf/parsers/yaml v1.1.1
 	github.com/knadh/koanf/providers/confmap v1.0.1
@@ -45,14 +45,14 @@ require (
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0
 	golang.org/x/time v0.16.0
-	google.golang.org/genai v1.82.0
+	google.golang.org/genai v1.85.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )
@@ -109,7 +109,7 @@ require (
 	github.com/invopop/jsonschema v0.14.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/klauspost/compress v1.20.4 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
 	github.com/knadh/koanf/maps v0.1.2 // indirect
